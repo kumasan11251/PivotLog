@@ -25,6 +25,7 @@ export const COLLECTIONS = {
   WEEKLY_INSIGHTS: 'weeklyInsights',
   MONTHLY_INSIGHTS: 'monthlyInsights',
   HABITS: 'habits',
+  WEEKLY_GOALS: 'weeklyGoals',
   USAGE: 'usage',
   SUBSCRIPTION: 'subscription',
   APP_CONFIG: 'appConfig',
@@ -39,6 +40,7 @@ export const USER_SUBCOLLECTIONS = [
   COLLECTIONS.WEEKLY_INSIGHTS,
   COLLECTIONS.MONTHLY_INSIGHTS,
   COLLECTIONS.HABITS,
+  COLLECTIONS.WEEKLY_GOALS,
   COLLECTIONS.USAGE,
   COLLECTIONS.SUBSCRIPTION,
 ] as const;

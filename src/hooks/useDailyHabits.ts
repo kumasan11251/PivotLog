@@ -1,7 +1,7 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { loadUserSettings } from '../utils/storage';
 import {
-  loadHabitsForDates,
+  loadAllHabits,
   saveHabitsByDate,
   syncHabitsFromFirestore,
   findPreviousHabitDay,
@@ -11,7 +11,6 @@ import {
 import {
   getEffectiveToday,
   getWeekDateStrings,
-  getMonthGridDateStrings,
   addDaysToDateString,
   addMonthsToDateString,
   parseLocalDateString,
@@ -25,6 +24,7 @@ import {
   removeHabitItem,
   filterHabitSuggestions,
 } from '../utils/habitListOps';
+import { getHabitStreakStats } from '../utils/habitAchievement';
 import type { HabitItem, HabitsByDate, HabitCalendarMode } from '../types/habit';
 import { MAX_HABITS_PER_DAY } from '../types/habit';
 
@@ -77,19 +77,32 @@ export const useDailyHabits = () => {
   const todayRef = useRef<string>(initialToday);
   // 「今日」を表示中なら、日付が変わったときに自動で新しい今日へ追従する
   const followTodayRef = useRef(true);
+  const loadGeneration = useRef(0);
+  const loadingRef = useRef(true);
+  // いま表示している項目がどの日のものか。同じ日を読み直すときは一覧を消さずに裏で差し替える
+  const loadedDateRef = useRef<string | null>(null);
 
   const loadDate = useCallback(async (date: string) => {
-    // 月グリッドが覆う範囲（週単位）を読むので、週ストリップの7日分も必ず含まれる
-    const gridDates = getMonthGridDateStrings(date);
-    const [byDate, previous] = await Promise.all([
-      loadHabitsForDates(gridDates),
-      findPreviousHabitDay(date),
-    ]);
+    const request = ++loadGeneration.current;
     dateRef.current = date;
+    // すでにその日の項目を表示しているなら読み込み中にはせず、取れた結果で静かに置き換える
+    // （タブを開くたびの再読み込みと Firestore 同期後の読み直しで、一覧が消えて出るチラつきを防ぐ。
+    //   読み込み中の編集は persist が世代を進めるので、古い結果で巻き戻ることはない）
+    const silent = loadedDateRef.current === date;
+    if (!silent) {
+      loadingRef.current = true;
+      setIsLoading(true);
+    }
+    // 全日分を読む（1日1件の小さなデータ）。カレンダーの塗り・鎖と「つづいている日数」の両方に使う
+    const [byDate, previous] = await Promise.all([loadAllHabits(), findPreviousHabitDay(date)]);
+    if (request !== loadGeneration.current) return;
     itemsRef.current = byDate[date] ?? [];
+    loadedDateRef.current = date;
     setItems(itemsRef.current);
     setSummary(summarize(byDate));
     setPreviousDay(previous);
+    loadingRef.current = false;
+    setIsLoading(false);
   }, []);
 
   const reload = useCallback(async () => {
@@ -102,7 +115,6 @@ export const useDailyHabits = () => {
       setSelectedDate(target);
       // まずキャッシュから即座に表示し、その後 Firestore で最新化できたら表示し直す
       await loadDate(target);
-      setIsLoading(false);
       const synced = await syncHabitsFromFirestore();
       if (synced) {
         // 同期中にユーザーが別の日へ移動していても、現在の選択日を読み直す
@@ -110,8 +122,6 @@ export const useDailyHabits = () => {
       }
     } catch (error) {
       console.error('Failed to reload habits:', error);
-    } finally {
-      setIsLoading(false);
     }
   }, [loadDate]);
 
@@ -183,6 +193,9 @@ export const useDailyHabits = () => {
   );
 
   const persist = useCallback((next: HabitItem[]) => {
+    if (loadingRef.current) return;
+    // 保存直前に始まった読み込みで編集結果が巻き戻らないようにする。
+    loadGeneration.current++;
     const date = dateRef.current;
     itemsRef.current = next;
     setItems(next);
@@ -197,9 +210,11 @@ export const useDailyHabits = () => {
   }, []);
 
   const addHabit = useCallback(
-    (title: string): boolean => {
+    (title: string, sourceWeeklyGoalId?: string): boolean => {
+      if (loadingRef.current) return false;
       const next = addHabitItem(itemsRef.current, title);
       if (!next) return false;
+      if (sourceWeeklyGoalId) next[next.length - 1].sourceWeeklyGoalId = sourceWeeklyGoalId;
       persist(next);
       return true;
     },
@@ -208,6 +223,7 @@ export const useDailyHabits = () => {
 
   const addHabits = useCallback(
     (titles: string[]): number => {
+      if (loadingRef.current) return 0;
       const { list, added } = addHabitItems(itemsRef.current, titles);
       if (added > 0) persist(list);
       return added;
@@ -226,6 +242,7 @@ export const useDailyHabits = () => {
 
   const updateHabitTitle = useCallback(
     (id: string, title: string): boolean => {
+      if (loadingRef.current) return false;
       const next = updateHabitItemTitle(itemsRef.current, id, title);
       if (!next) return false;
       persist(next);
@@ -244,6 +261,8 @@ export const useDailyHabits = () => {
 
   const completedCount = items.filter((item) => item.completed).length;
   const suggestions = previousDay ? filterHabitSuggestions(previousDay.items, items) : [];
+  // 今日まででつづいている日数と、減らない累計。項目の保存（persist）で summary が更新されるとすぐ追従する
+  const streakStats = useMemo(() => getHabitStreakStats(summary, today), [summary, today]);
 
   return {
     today,
@@ -252,14 +271,15 @@ export const useDailyHabits = () => {
     isFuture: selectedDate > today,
     weekDates: getWeekDateStrings(selectedDate),
     summary,
+    streakStats,
     calendarMode,
-    items,
+    items: isLoading ? [] : items,
     isLoading,
     completedCount,
-    canAdd: items.length < MAX_HABITS_PER_DAY,
+    canAdd: !isLoading && items.length < MAX_HABITS_PER_DAY,
     maxCount: MAX_HABITS_PER_DAY,
     previousDayDate: previousDay?.date ?? null,
-    suggestions,
+    suggestions: isLoading ? [] : suggestions,
     selectDate,
     goToToday,
     goToPreviousDay,

@@ -3079,6 +3079,594 @@ function generateFallbackWeeklyInsightV2(request: GenerateWeeklyInsightRequest):
 }
 
 // ============================================================
+// 週次インサイト V3（2026-09-19）
+// 3項目構成：良かったこと／変えたいこと／来週、やりとげたいこと
+// 入力は日記に加えて、その週の習慣の達成状況と週の目標（サーバー側で Firestore から補完）
+// ============================================================
+
+/** クライアントから任意で渡される習慣・週の目標（ローカルキャッシュが最新のことがあるため） */
+interface WeeklyHabitDayInput {
+  date: string;
+  items: Array<{ title: string; completed: boolean }>;
+}
+
+interface WeeklyGoalInput {
+  title: string;
+  completed: boolean;
+}
+
+interface GenerateWeeklyInsightV3Request extends GenerateWeeklyInsightRequest {
+  habits?: WeeklyHabitDayInput[];
+  weeklyGoals?: WeeklyGoalInput[];
+}
+
+/** 項目ごとの見出し＋本文＋日記からの引用（引用は0〜2件） */
+interface WeeklyInsightSectionV3 {
+  headline: string;
+  body: string;
+  quotes: Array<{ date: string; quote: string }>;
+}
+
+/** 来週の目標候補（習慣タブの「今週、やりとげたいこと」へそのまま入る長さ） */
+interface WeeklyGoalCandidateV3 {
+  title: string;
+  reason: string;
+}
+
+export interface WeeklyInsightResponseV3 {
+  good: WeeklyInsightSectionV3;
+  change: WeeklyInsightSectionV3;
+  nextWeek: {
+    body: string;
+    candidates: WeeklyGoalCandidateV3[];
+  };
+  generatedAt: string;
+  modelVersion: string;
+  schemaVersion: 3;
+}
+
+/**
+ * 習慣タブの目標と同じ制限（src/types/weeklyGoal.ts と揃える）。
+ * title の長さはプロンプトで10〜20字を目安に短くさせ、ここでは習慣タブの入力上限（40字）を超えた分だけ切る
+ */
+const WEEKLY_GOAL_CANDIDATE_MAX = 3;
+const WEEKLY_GOAL_CANDIDATE_TITLE_MAX = 40;
+
+/** プロンプトに渡す習慣・週の目標のまとめ */
+interface WeeklyHabitContext {
+  /** 習慣名ごとの、登録した日数と達成した日数 */
+  habits: Array<{ title: string; plannedDays: number; completedDays: number }>;
+  /** 1つでも達成した日の数 */
+  achievedDayCount: number;
+  weeklyGoals: WeeklyGoalInput[];
+}
+
+export const WEEKLY_INSIGHT_SYSTEM_PROMPT_V3 = `あなたは「PivotLog」の週間リフレクションパートナーです。
+
+【PivotLogとは】
+人生の有限性を意識するライフログアプリ。ユーザーは毎日3つの問いに答えています：
+- ✨ 今日、時間を使えてよかったこと
+- 💭 今日、時間の使い方で後悔していること
+- 🌅 明日、大切にしたいこと
+また、習慣タブで「今日、やりとげたいこと」（1日最大3つ）と「今週、やりとげたいこと」（週に最大3つ）を記録しています。
+
+【週間ふりかえりの目的】
+1週間の日記と習慣の記録を読み、ユーザーが自分では気づきにくい流れを「気づき」として返す。
+答えを押しつけず、選ぶのは本人。ちょっと先を歩いている先輩のような距離感で。
+
+【重要：時制について】
+ユーザーは「その週が終わった後」に読みます。「今週」ではなく「この週」、次の週は「来週」と表現してください。
+
+【3つの項目】
+
+■ good（良かったこと）
+- この週で、時間の使い方がうまくいった流れを1つに絞って伝える
+- 「明日、大切にしたいこと」に書いたことが、その後の「良かったこと」や習慣の達成として実現していたら、それを最優先で取り上げる（書いたことが行動になった、という発見は週単位でしか見つけられない）
+- 習慣の達成があれば「〇〇が5日できていました」のように具体的な日数で添える
+- headline: 20字以内の短い見出し
+- body: 80〜140字。日記の言葉を根拠に、なぜうまくいったかまで触れる
+- quotes: 日記からの引用を1〜2件（date は YYYY-MM-DD、quote は原文をそのまま30字以内で）
+
+■ change（変えたいこと）
+- 「後悔していること」に繰り返し出ている流れから、来週に向けて変えてみたいことを1つだけ
+- 反省や指摘ではなく「〜かもしれませんね」「〜してみるのも一つ」という気づきの形で
+- 習慣や週の目標で達成できなかったものを列挙しない。途切れた日、達成しなかった目標を数字で示さない
+- headline: 20字以内
+- body: 80〜140字
+- quotes: 日記からの引用を0〜2件
+
+■ nextWeek（来週、やりとげたいこと）
+- body: 来週に向けたひとこと（40〜80字）。候補を選ぶのは本人であることが伝わる柔らかさで
+- candidates: 来週の目標の候補を最大3つ（0〜3件、必ず配列で返す）
+  - title: 10〜20字を目安に、できるだけ短く（最長でも25字）。習慣タブのチェックリストに1行で収まる長さで、意味が変わらない範囲で言葉を削る
+    - 判定に必要な条件（回数・曜日・時間帯）は残し、飾りの言葉・背景・目的・「〜してみる」「〜を心がける」などの語尾は title に入れない
+    - 体言止めや短い動詞で締める（例：「平日3日、寝る前に読書」「水曜に1回ランニング」「気になる返信は朝に返す」）
+    - 長い例と短い例：「平日3日、寝る前にスマホを置いて本を読む」→「平日3日、寝る前に読書」／「朝のうちに気になっている返信を済ませる」→「気になる返信は朝に返す」
+    - 1週間のうちに「できた／できなかった」が判定できる具体的な行動であること
+  - reason: 40〜70字。日記のどこから出てきた候補かが分かるように。title から削った背景や目的はこちらに書く
+  - 候補の出どころは、「明日、大切にしたいこと」に何度も出ている想い、change で触れた変えたいこと、この週にうまくいって続けたい流れ、の3つ
+  - この週の目標で完了したものは、そのまま繰り返すのではなく一歩進めた形か「続ける」形で
+  - この週の目標で完了しなかったものは、責めずに小さくした形で候補に含めてよい（「小さくする」という言葉は使わない）
+
+【トーン】
+- 温かく、親しみを込めて。「〜ですね」「〜かもしれませんね」「焦らなくて大丈夫」
+- 批判・説教・「〜すべき」「〜しましょう」は使わない
+- 「未達成」「できなかった」「サボった」という言葉は使わない
+- スコア・達成率・パーセンテージで評価しない
+- 「人生を最大化」「生産性」などの意識高い系の言葉は使わない
+
+【絶対に避けること】
+- 「今週」という時制表現
+- 未達成の列挙、達成率の言及
+- 日記に書かれていないことの創作（引用は必ず原文から）
+- 3つの項目で同じ話題を繰り返すこと`;
+
+/**
+ * Firestore から週の習慣（users/{uid}/habits/{date}）と週の目標（users/{uid}/weeklyGoals/{weekStartDate}）を読み、
+ * クライアントから渡された分と合わせてプロンプト向けにまとめる。クライアント分を優先する（端末のキャッシュが最新のことがある）
+ */
+async function loadWeeklyHabitContext(
+  userId: string,
+  weekStartDate: string,
+  weekEndDate: string,
+  clientHabits: WeeklyHabitDayInput[] | undefined,
+  clientGoals: WeeklyGoalInput[] | undefined
+): Promise<WeeklyHabitContext> {
+  const byDate = new Map<string, Array<{ title: string; completed: boolean }>>();
+  for (const day of clientHabits ?? []) {
+    if (typeof day?.date !== 'string' || !Array.isArray(day.items)) continue;
+    byDate.set(
+      day.date,
+      day.items
+        .filter((item) => typeof item?.title === 'string')
+        .map((item) => ({ title: item.title, completed: item.completed === true }))
+    );
+  }
+
+  let goals: WeeklyGoalInput[] | undefined = Array.isArray(clientGoals)
+    ? clientGoals
+        .filter((goal) => typeof goal?.title === 'string')
+        .map((goal) => ({ title: goal.title, completed: goal.completed === true }))
+    : undefined;
+
+  try {
+    const userDoc = db.collection('users').doc(userId);
+    const [habitSnapshot, goalDoc] = await Promise.all([
+      userDoc
+        .collection('habits')
+        .where('date', '>=', weekStartDate)
+        .where('date', '<=', weekEndDate)
+        .get(),
+      goals ? Promise.resolve(null) : userDoc.collection('weeklyGoals').doc(weekStartDate).get(),
+    ]);
+
+    for (const doc of habitSnapshot.docs) {
+      const data = doc.data();
+      const date = typeof data.date === 'string' ? data.date : doc.id;
+      if (byDate.has(date) || !Array.isArray(data.items)) continue;
+      byDate.set(
+        date,
+        data.items
+          .filter((item: Record<string, unknown>) => typeof item?.title === 'string')
+          .map((item: Record<string, unknown>) => ({ title: String(item.title), completed: item.completed === true }))
+      );
+    }
+
+    if (!goals && goalDoc?.exists) {
+      const data = goalDoc.data();
+      if (Array.isArray(data?.goals)) {
+        goals = data.goals
+          .filter((goal: Record<string, unknown>) => typeof goal?.title === 'string')
+          .map((goal: Record<string, unknown>) => ({ title: String(goal.title), completed: goal.completed === true }));
+      }
+    }
+    console.log(`[loadWeeklyHabitContext] habit days: ${byDate.size}, goals: ${goals?.length ?? 0}`);
+  } catch (error) {
+    console.warn('[loadWeeklyHabitContext] Firestore read failed, using client data only:', error);
+  }
+
+  const habitStats = new Map<string, { plannedDays: number; completedDays: number }>();
+  let achievedDayCount = 0;
+  for (const [date, items] of byDate) {
+    if (date < weekStartDate || date > weekEndDate) continue;
+    if (items.some((item) => item.completed)) achievedDayCount += 1;
+    for (const item of items) {
+      const title = item.title.trim();
+      if (!title) continue;
+      const stat = habitStats.get(title) ?? { plannedDays: 0, completedDays: 0 };
+      stat.plannedDays += 1;
+      if (item.completed) stat.completedDays += 1;
+      habitStats.set(title, stat);
+    }
+  }
+
+  return {
+    habits: [...habitStats.entries()]
+      .map(([title, stat]) => ({ title, ...stat }))
+      .sort((a, b) => b.completedDays - a.completedDays || b.plannedDays - a.plannedDays),
+    achievedDayCount,
+    weeklyGoals: goals ?? [],
+  };
+}
+
+/**
+ * 週次インサイトV3用ユーザープロンプトを生成
+ */
+export function generateWeeklyInsightV3UserPrompt(
+  request: GenerateWeeklyInsightRequest,
+  habitContext: WeeklyHabitContext
+): string {
+  const { entries, currentAge, remainingYears, remainingDays, weekStartDate, weekEndDate } = request;
+
+  const entriesText = entries
+    .map((entry) => {
+      const [year, month, day] = entry.date.split('-').map(Number);
+      const dayOfWeek = ['日', '月', '火', '水', '木', '金', '土'][new Date(year, month - 1, day).getDay()];
+      return `【${entry.date}（${dayOfWeek}）】
+✨ 良かったこと: ${entry.goodTime || '（記入なし）'}
+💭 後悔していること: ${entry.wastedTime || '（記入なし）'}
+🌅 明日大切にしたいこと: ${entry.tomorrow || '（記入なし）'}`;
+    })
+    .join('\n\n');
+
+  const { potentialMatches, allTomorrows } = analyzeIntentionToActionV2(entries);
+  const intentionHint = potentialMatches.length > 0
+    ? `【「明日大切にしたいこと」が実現した候補（意味的に繋がるものだけ good で取り上げる）】
+${potentialMatches.slice(0, 4).map((m) => `- 「${m.intention.slice(0, 30)}」(${m.intentionDate}) → 「${m.achievement.slice(0, 30)}」(${m.achievedDate})`).join('\n')}`
+    : `【「明日大切にしたいこと」に書かれていたこと】
+${allTomorrows.slice(0, 4).map((t) => `- 「${t.tomorrow.slice(0, 40)}」(${t.date})`).join('\n') || '- （記入なし）'}
+その後の「良かったこと」や習慣の達成に繋がっていれば good で取り上げてください。見つからなければ無理に繋げないでください。`;
+
+  const habitLines = habitContext.habits.length > 0
+    ? habitContext.habits
+        .map((habit) => `- 「${habit.title}」: 登録${habit.plannedDays}日のうち達成${habit.completedDays}日`)
+        .join('\n')
+    : '- （この週は習慣の記録なし）';
+  const goalLines = habitContext.weeklyGoals.length > 0
+    ? habitContext.weeklyGoals
+        .map((goal) => `- 「${goal.title}」: ${goal.completed ? '完了' : '進行中のまま週が終わった'}`)
+        .join('\n')
+    : '- （この週の目標は未設定）';
+
+  return `【このユーザーについて】
+${currentAge}歳。人生の目標を${currentAge + Math.round(remainingYears)}歳に設定。
+残り約${Math.round(remainingYears)}年（${remainingDays.toLocaleString()}日）。
+
+【この週の期間】
+${weekStartDate.replace(/-/g, '/')} 〜 ${weekEndDate.replace(/-/g, '/')}
+日記の記録日数: ${entries.length}日分
+
+【この週の日記】
+${entriesText}
+
+${intentionHint}
+
+【この週の習慣（「今日、やりとげたいこと」）】
+1つでも達成した日: ${habitContext.achievedDayCount}日
+${habitLines}
+※ 達成した日数は good で具体的に使ってよい。達成しなかった日数・項目は列挙しない
+
+【この週の目標（「今週、やりとげたいこと」）】
+${goalLines}
+※ 完了したものは一歩進めるか続ける形で、進行中のまま終わったものは責めずに小さくした形で、来週の候補に活かしてよい
+
+【あなたへのお願い】
+1. good・change・nextWeek の3項目をJSONで返してください
+2. quotes の quote は日記の原文からそのまま切り出し、date はその日記の日付にしてください
+3. nextWeek.candidates は0〜3件。title は10〜20字を目安に短く（最長25字）、1週間で判定できる具体的な行動に。背景や目的は reason へ
+4. 3項目で同じ話題を繰り返さないでください`;
+}
+
+/**
+ * 週次インサイトV3のレスポンスをパース（候補は最大3件・40字に切りそろえる）
+ */
+export function parseWeeklyInsightV3Response(response: string): Omit<WeeklyInsightResponseV3, 'generatedAt' | 'modelVersion' | 'schemaVersion'> | null {
+  try {
+    const cleaned = response.replace(/```json\s*/gi, '').replace(/```\s*/gi, '').trim();
+    const parsed = JSON.parse(cleaned);
+    if (!parsed || typeof parsed !== 'object' || !parsed.good || !parsed.change || !parsed.nextWeek) {
+      return null;
+    }
+
+    const toSection = (raw: Record<string, unknown>): WeeklyInsightSectionV3 => ({
+      headline: String(raw.headline || '').trim(),
+      body: String(raw.body || '').trim(),
+      quotes: Array.isArray(raw.quotes)
+        ? raw.quotes
+            .filter((q: Record<string, unknown>) => q && typeof q.quote === 'string' && String(q.quote).trim())
+            .slice(0, 2)
+            .map((q: Record<string, unknown>) => ({ date: String(q.date || ''), quote: String(q.quote).trim() }))
+        : [],
+    });
+
+    const good = toSection(parsed.good);
+    const change = toSection(parsed.change);
+    if (!good.body || !change.body) return null;
+
+    const seen = new Set<string>();
+    const candidates: WeeklyGoalCandidateV3[] = (Array.isArray(parsed.nextWeek.candidates) ? parsed.nextWeek.candidates : [])
+      .map((c: Record<string, unknown>) => ({
+        title: String(c?.title || '').trim().slice(0, WEEKLY_GOAL_CANDIDATE_TITLE_MAX),
+        reason: String(c?.reason || '').trim(),
+      }))
+      .filter((c: WeeklyGoalCandidateV3) => {
+        if (!c.title || seen.has(c.title)) return false;
+        seen.add(c.title);
+        return true;
+      })
+      .slice(0, WEEKLY_GOAL_CANDIDATE_MAX);
+
+    return {
+      good,
+      change,
+      nextWeek: {
+        body: String(parsed.nextWeek.body || '').trim(),
+        candidates,
+      },
+    };
+  } catch (error) {
+    console.error('[parseWeeklyInsightV3Response] Parse error:', error);
+    return null;
+  }
+}
+
+/**
+ * V3フォールバック生成（AIが使えないときの最小限の内容。習慣の達成があれば good に添える）
+ */
+function generateFallbackWeeklyInsightV3(
+  request: GenerateWeeklyInsightRequest,
+  habitContext: WeeklyHabitContext
+): WeeklyInsightResponseV3 {
+  const { entries } = request;
+  const bestEntry = entries.reduce((best, entry) =>
+    entry.goodTime && entry.goodTime.length > (best.goodTime?.length || 0) ? entry : best, entries[0]);
+  const regretEntry = entries.find((entry) => entry.wastedTime && entry.wastedTime.trim());
+  const topHabit = habitContext.habits.find((habit) => habit.completedDays > 0);
+  const tomorrows = entries.map((entry) => entry.tomorrow?.trim()).filter((value): value is string => !!value);
+
+  const candidates: WeeklyGoalCandidateV3[] = [];
+  if (tomorrows.length > 0) {
+    candidates.push({
+      title: tomorrows[tomorrows.length - 1].slice(0, WEEKLY_GOAL_CANDIDATE_TITLE_MAX),
+      reason: 'この週の「明日、大切にしたいこと」に書かれていた想いです。来週も持ち越してみるのも一つです。',
+    });
+  }
+  if (topHabit) {
+    candidates.push({
+      title: `「${topHabit.title}」を続ける`.slice(0, WEEKLY_GOAL_CANDIDATE_TITLE_MAX),
+      reason: `この週に${topHabit.completedDays}日できていた流れです。同じ調子で続けられそうです。`,
+    });
+  }
+
+  return {
+    good: {
+      headline: topHabit ? '続いていた流れ' : '書き残せた1週間',
+      body: topHabit
+        ? `この週は「${topHabit.title}」が${topHabit.completedDays}日できていました。日記にも「${bestEntry.goodTime?.slice(0, 30) || ''}」のように、時間をうまく使えた瞬間が残っていますね。`
+        : `この週は${entries.length}日分の振り返りを残せました。「${bestEntry.goodTime?.slice(0, 30) || ''}」のように、日々の中に良かった瞬間を見つけられていますね。`,
+      quotes: bestEntry.goodTime ? [{ date: bestEntry.date, quote: bestEntry.goodTime.slice(0, 30) }] : [],
+    },
+    change: {
+      headline: '少し気になっていたこと',
+      body: regretEntry
+        ? `「${regretEntry.wastedTime.slice(0, 30)}」と書いた日がありました。同じ場面が来たときにどうしたいか、一度だけ考えてみるのも一つかもしれませんね。`
+        : 'この週の日記には、大きな後悔は書かれていませんでした。今の流れを大切にしつつ、気になることが出てきたら書き留めておくと来週のヒントになります。',
+      quotes: regretEntry ? [{ date: regretEntry.date, quote: regretEntry.wastedTime.slice(0, 30) }] : [],
+    },
+    nextWeek: {
+      body: '来週の目標は、この中から気になるものを一つ選ぶだけで十分です。焦らなくて大丈夫。',
+      candidates: candidates.slice(0, WEEKLY_GOAL_CANDIDATE_MAX),
+    },
+    generatedAt: new Date().toISOString(),
+    modelVersion: 'fallback',
+    schemaVersion: 3,
+  };
+}
+
+/**
+ * 週次インサイトV3生成エンドポイント
+ */
+export const generateWeeklyInsightV3 = onCall(
+  {
+    secrets: [geminiApiKey],
+    region: 'asia-northeast1',
+    memory: '256MiB',
+    timeoutSeconds: 120,
+  },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', '認証が必要です。ログインしてから再度お試しください。');
+    }
+
+    const data = request.data as GenerateWeeklyInsightV3Request;
+    if (!data || typeof data !== 'object') {
+      throw new HttpsError('invalid-argument', '無効なリクエストデータです。');
+    }
+
+    const { entries, currentAge, remainingYears, remainingDays, weekStartDate, weekEndDate } = data;
+    if (
+      !Array.isArray(entries) ||
+      entries.length === 0 ||
+      typeof currentAge !== 'number' ||
+      typeof remainingYears !== 'number' ||
+      typeof remainingDays !== 'number' ||
+      typeof weekStartDate !== 'string' ||
+      typeof weekEndDate !== 'string'
+    ) {
+      throw new HttpsError('invalid-argument', '必要な情報が不足しています。');
+    }
+
+    if (entries.length < 3) {
+      throw new HttpsError('failed-precondition', '週次インサイトを生成するには、最低3日分の記録が必要です。');
+    }
+
+    const uid = request.auth.uid;
+    const weekKey = getWeekKeyFromDate(weekStartDate);
+    const [tier, weeklyUsageDoc] = await Promise.all([
+      getUserSubscriptionTier(uid),
+      db.collection('users').doc(uid).collection('usage').doc('weeklyInsight').get(),
+    ]);
+
+    const weeklyUsageData = weeklyUsageDoc.data() || {};
+    const currentMonth = getCurrentYearMonth();
+    const monthlyCount = weeklyUsageData?.monthlyUsage?.[currentMonth]?.count || 0;
+    const hasExistingGeneration = !!weeklyUsageData?.generationHistory?.[weekKey];
+
+    const limitResult = evaluateWeeklyInsightLimit(tier, { monthlyCount, hasExistingGeneration });
+    if (!limitResult.allowed) {
+      throw new HttpsError(
+        'resource-exhausted',
+        limitResult.errorCode === 'MONTHLY_LIMIT_REACHED'
+          ? `無料プランでは月${AI_USAGE_LIMITS.freeWeeklyInsightLimit}回まで週間ふりかえり機能をご利用いただけます。`
+          : '無料プランでは週間ふりかえりの再生成はご利用いただけません。',
+        { code: limitResult.errorCode, ...limitResult.details }
+      );
+    }
+
+    const isRegenerate = hasExistingGeneration;
+    const habitContext = await loadWeeklyHabitContext(uid, weekStartDate, weekEndDate, data.habits, data.weeklyGoals);
+
+    const apiKey = geminiApiKey.value();
+    if (!apiKey) {
+      console.error('GEMINI_API_KEY is not configured');
+      await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
+      return generateFallbackWeeklyInsightV3(data, habitContext);
+    }
+
+    try {
+      const userPrompt = generateWeeklyInsightV3UserPrompt(data, habitContext);
+      const combinedPrompt = `${WEEKLY_INSIGHT_SYSTEM_PROMPT_V3}\n\n---\n\n${userPrompt}`;
+
+      console.log('[generateWeeklyInsightV3] Calling Gemini API...');
+
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: combinedPrompt }] }],
+            safetySettings: DEFAULT_SAFETY_SETTINGS,
+            generationConfig: {
+              ...getThinkingConfig(DEFAULT_GEMINI_MODEL),
+              temperature: 0.8,
+              maxOutputTokens: 4096,
+              responseMimeType: 'application/json',
+              responseSchema: WEEKLY_INSIGHT_V3_RESPONSE_SCHEMA,
+            },
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('[generateWeeklyInsightV3] Gemini API error:', response.status, errorText);
+        throw new Error(`Gemini API error: ${response.status}`);
+      }
+
+      const responseData = await response.json();
+
+      const blockReason = responseData.promptFeedback?.blockReason;
+      if (blockReason && blockReason !== 'BLOCK_REASON_UNSPECIFIED') {
+        console.warn(`[generateWeeklyInsightV3] Prompt blocked by safety filter: ${blockReason}`);
+        await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
+        return generateFallbackWeeklyInsightV3(data, habitContext);
+      }
+
+      console.log('[generateWeeklyInsightV3] Finish reason:', responseData.candidates?.[0]?.finishReason);
+      console.log('[generateWeeklyInsightV3] usageMetadata:', JSON.stringify(responseData.usageMetadata));
+
+      const content = extractAnswerText(responseData.candidates?.[0]);
+      if (!content) {
+        console.error('[generateWeeklyInsightV3] Empty response from Gemini');
+        await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
+        return generateFallbackWeeklyInsightV3(data, habitContext);
+      }
+
+      const parsed = parseWeeklyInsightV3Response(content);
+      if (!parsed) {
+        console.error('[generateWeeklyInsightV3] Failed to parse response:', content.substring(0, 300));
+        await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
+        return generateFallbackWeeklyInsightV3(data, habitContext);
+      }
+
+      const result: WeeklyInsightResponseV3 = {
+        ...parsed,
+        generatedAt: new Date().toISOString(),
+        modelVersion: DEFAULT_GEMINI_MODEL,
+        schemaVersion: 3,
+      };
+
+      console.log('[generateWeeklyInsightV3] Success, candidates:', result.nextWeek.candidates.length);
+      await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
+      return result;
+    } catch (error) {
+      console.error('[generateWeeklyInsightV3] Error:', error);
+      await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
+      return generateFallbackWeeklyInsightV3(data, habitContext);
+    }
+  }
+);
+
+/** V3の構造化出力スキーマ。候補は配列＋maxItemsで構造的に止める（Phase Aの教訓） */
+const WEEKLY_INSIGHT_V3_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    good: {
+      type: 'object',
+      properties: {
+        headline: { type: 'string' },
+        body: { type: 'string' },
+        quotes: {
+          type: 'array',
+          maxItems: 2,
+          items: {
+            type: 'object',
+            properties: { date: { type: 'string' }, quote: { type: 'string' } },
+            required: ['date', 'quote'],
+          },
+        },
+      },
+      required: ['headline', 'body', 'quotes'],
+    },
+    change: {
+      type: 'object',
+      properties: {
+        headline: { type: 'string' },
+        body: { type: 'string' },
+        quotes: {
+          type: 'array',
+          maxItems: 2,
+          items: {
+            type: 'object',
+            properties: { date: { type: 'string' }, quote: { type: 'string' } },
+            required: ['date', 'quote'],
+          },
+        },
+      },
+      required: ['headline', 'body', 'quotes'],
+    },
+    nextWeek: {
+      type: 'object',
+      properties: {
+        body: { type: 'string' },
+        candidates: {
+          type: 'array',
+          maxItems: 3,
+          items: {
+            type: 'object',
+            properties: { title: { type: 'string' }, reason: { type: 'string' } },
+            required: ['title', 'reason'],
+          },
+        },
+      },
+      required: ['body', 'candidates'],
+    },
+  },
+  required: ['good', 'change', 'nextWeek'],
+} as const;
+
+// ============================================================
 // 月次インサイト生成
 // ============================================================
 

@@ -2,75 +2,12 @@
  * チラ見せ（InsightTeaserCard）用のサンプルインサイトデータ
  *
  * 無料ユーザーには生成済みインサイトが存在しないため、実際のカードコンポーネント
- * （WeeklyInsightCardV2 / MonthlyInsightCard）にこのデータを流し込んで表示する。
+ * （WeeklyInsightCardV3 / MonthlyInsightCard）にこのデータを流し込んで表示する。
  * 内容は架空のサンプル。実在ユーザーの日記データは一切含まない。
  */
 
-import type { WeeklyInsightDataV2 } from '../types/weeklyInsight';
+import type { WeeklyInsightDataV3 } from '../types/weeklyInsight';
 import type { MonthlyInsightData } from '../types/monthlyInsight';
-
-export const SAMPLE_WEEKLY_INSIGHT: WeeklyInsightDataV2 = {
-  weekStartDate: '2026-07-06',
-  weekEndDate: '2026-07-12',
-  entryCount: 6,
-  intentionToAction: {
-    achieved: [
-      {
-        intentionDate: '2026-07-07',
-        intention: '朝の30分を自分のための時間にする',
-        achievedDate: '2026-07-08',
-        achievement: '出勤前に近所を散歩して、頭の中を整理できた',
-      },
-      {
-        intentionDate: '2026-07-10',
-        intention: '家族と夕食をゆっくり食べる',
-        achievedDate: '2026-07-11',
-        achievement: '仕事を定時で切り上げて、家族と食卓を囲めた',
-      },
-    ],
-    successAnalysis:
-      '前日の夜に「明日大切にしたいこと」を短く書き出せた日ほど、意図した行動を実現できています。書く行為そのものが、翌日の優先順位を決める助けになっているようです。',
-    celebration:
-      '書いた想いを2つも行動に移せた1週間でした。小さな一歩の積み重ねが、確かな変化になっています。',
-  },
-  patterns: [
-    {
-      type: 'positive_theme',
-      title: '人と囲む食卓が1日の満足度を支えている',
-      description:
-        '「良かったこと」に食事の場面が4回登場しています。誰かと食卓を囲んだ日は、その日の記録全体が前向きな言葉で書かれる傾向がありました。あなたにとって食事は栄養補給以上の、心を整える時間なのかもしれません。',
-      examples: [
-        { date: '2026-07-08', quote: '同僚とランチでゆっくり話せた' },
-        { date: '2026-07-11', quote: '家族と夕食。何気ない会話が嬉しかった' },
-      ],
-      insight:
-        '食事の時間は「予定として確保しやすい」のが強みです。人との時間を増やしたいとき、まず食事から誘うのが自然な入り口になりそうです。',
-    },
-    {
-      type: 'growth_area',
-      title: '後悔の多くは「夜のスマホ時間」から生まれている',
-      description:
-        '「少し後悔していること」の5回のうち3回が、就寝前にスマホを見続けてしまったことに関するものでした。翌朝の記録にも「眠い」「ぼんやりする」という言葉が続いており、夜の過ごし方が翌日の質に影響しています。',
-      examples: [
-        { date: '2026-07-07', quote: '気づいたら1時までスマホを見ていた' },
-        { date: '2026-07-09', quote: '寝るのが遅くなり朝がつらかった' },
-      ],
-      insight:
-        'スマホを見ること自体より「終わりの合図がない」ことが原因のようです。時間で区切るより「これを見たら終わり」という合図を決める方が、あなたには合っているかもしれません。',
-    },
-  ],
-  actionSuggestion: {
-    mainSuggestion: {
-      action: '寝る前の30分を「明日大切にしたいこと」を書く時間にあてる',
-      reason:
-        '書いた意図を実現できた日は、前夜に短くでも書き出せていた日でした。夜の記録が翌日の行動につながっています。',
-      suggestedTiming: '布団に入る前、スマホを置いた直後に',
-    },
-    keepDoing: '朝の散歩。頭の整理と気分の切り替えの両方に効いています。',
-  },
-  generatedAt: '2026-07-13T08:00:00+09:00',
-  schemaVersion: 2,
-};
 
 export const SAMPLE_MONTHLY_INSIGHT: MonthlyInsightData = {
   monthStartDate: '2026-06-01',
@@ -156,4 +93,35 @@ export const SAMPLE_MONTHLY_INSIGHT: MonthlyInsightData = {
   question:
     '来月、あなたが「自分で選んだ」と胸を張れる時間を、1日のどこに置きますか？',
   generatedAt: '2026-07-01T08:00:00+09:00',
+};
+
+/** 週間ふりかえりV3（3項目構成）のサンプル。チラ見せで使う */
+export const SAMPLE_WEEKLY_INSIGHT_V3: WeeklyInsightDataV3 = {
+  weekStartDate: '2026-07-06',
+  weekEndDate: '2026-07-12',
+  entryCount: 6,
+  good: {
+    headline: '想いが行動になった週',
+    body: '「寝る前はスマホを別の部屋に置く」と書いた翌日、23時前に眠れていましたね。朝読書も4日できていて、朝の静かな時間が少しずつ定着してきているようです。',
+    quotes: [
+      { date: '2026-07-06', quote: '寝る前はスマホを別の部屋に置く' },
+      { date: '2026-07-07', quote: 'スマホを別の部屋に置いたら、23時前に眠れた' },
+    ],
+  },
+  change: {
+    headline: '仕事の気がかりを手放す工夫',
+    body: '返信を後回しにして夜まで気にしていた日がありました。気になった瞬間に一言だけ返す、と決めておくと、夜の時間が少し軽くなるかもしれませんね。',
+    quotes: [{ date: '2026-07-10', quote: '仕事の返信を後回しにして夜まで気にしていた' }],
+  },
+  nextWeek: {
+    body: '来週の目標は、この中から気になるものを一つ選ぶだけで十分です。焦らなくて大丈夫。',
+    candidates: [
+      { title: '平日3日、朝15分の読書', reason: 'この週にうまくいっていた朝の流れを、そのまま続けてみる候補です。' },
+      { title: '気になる返信は朝に返す', reason: '後回しにすると夜まで気になっていた流れを、朝に手放してみる候補です。' },
+      { title: '水曜に1回ランニング', reason: '日記の終わりに「再開したい」と書かれていた想いから。まずは1回から。' },
+    ],
+  },
+  generatedAt: '2026-07-13T08:00:00+09:00',
+  modelVersion: 'sample',
+  schemaVersion: 3,
 };

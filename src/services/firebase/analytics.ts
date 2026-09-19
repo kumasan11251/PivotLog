@@ -56,6 +56,27 @@ export type AnalyticsEventParams = {
    * 効果は App Store Connect / Play Console の評価件数と突き合わせて読む
    */
   review_prompt_attempted: { trigger: ReviewPromptTrigger };
+  /**
+   * 週間ふりかえり（V3）の「来週、やりとげたいこと」候補に対する本人の選択。
+   * action: adopt=追加 / dismiss=選ばない（smaller は旧バージョンの「小さくする」。現行UIからは送らない）。
+   * from: insight=ふりかえり画面から / habit=習慣タブの候補チップから
+   */
+  weekly_insight_goal_resolved: { action: 'adopt' | 'smaller' | 'dismiss'; from: 'insight' | 'habit' };
+  /**
+   * 週末のふりかえりカード（日曜のホーム）の表示。1日1回、内容が読み込めた時点で送る。
+   * variant: sunday=5ステップ版 / monday=先週のふりかえりが未生成のときの1行版。settled: 済み（対象なし含む）のステップ数
+   */
+  weekend_review_card_viewed: { variant: 'sunday' | 'monday'; settled: number };
+  /**
+   * 週末のふりかえりの各ステップへ進んだ。
+   * from: card=ホームのカード / diary=日記保存後の「次へ」 / insight=ふりかえり末尾の「来週を仕上げる」 / notification=日曜の通知
+   */
+  weekend_review_step_tapped: {
+    step: 'diary' | 'habits' | 'weekly_goals' | 'generate' | 'next_week';
+    from: 'card' | 'diary' | 'insight' | 'notification';
+  };
+  /** 週末のふりかえりの5ステップが全部済んだ（1日1回） */
+  weekend_review_completed: undefined;
   /** タイムホップ（あの日の自分）カードの展開 */
   timehop_viewed: { distance: 'week' | 'month' | 'year' };
   /**

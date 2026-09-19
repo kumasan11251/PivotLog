@@ -21,6 +21,7 @@ import type { AIConsentStatus } from '../types/aiConsent';
 import { CURRENT_CONSENT_VERSION } from '../types/aiConsent';
 import { addToSyncQueue, clearSyncQueue } from './syncQueue';
 import { clearAllHabits } from './habitStorage';
+import { clearWeeklyGoals } from './weeklyGoalStorage';
 import {
   normalizeReviewPromptHistory,
   type ReviewPromptAttempt,
@@ -68,6 +69,8 @@ const SKIPPED_UPDATE_VERSION_KEY = '@pivot_log_skipped_update_version';
 const REVIEW_PROMPT_HISTORY_KEY = '@pivot_log_review_prompt_history';
 const PERSPECTIVE_HISTORY_KEY = '@pivot_log_perspective_history';
 const LIFE_MILESTONE_SEEN_KEY = '@pivot_log_life_milestone_seen';
+const WEEKLY_GOALS_EXPANDED_KEY = '@pivot_log_weekly_goals_expanded';
+const WEEKEND_REVIEW_KEY = '@pivot_log_weekend_review';
 
 export interface PerspectiveHistoryEntry {
   date: string;
@@ -651,6 +654,7 @@ export const deleteDiaryEntry = async (id: string): Promise<void> => {
  */
 export const deleteAllUserData = async (): Promise<void> => {
   try {
+    await clearWeeklyGoals();
     if (isLoggedIn()) {
       // UID付きキャッシュキーを削除
       const cacheKeys = ['settings', 'display', 'diaries', 'ai_consent', 'onboarding', 'perspective_history'].map(getCacheKey);
@@ -723,6 +727,30 @@ export const saveDiaryViewMode = async (mode: DiaryViewMode): Promise<void> => {
 /**
  * 記録一覧画面の表示モードを読み込み（未設定時は 'calendar'）
  */
+/**
+ * 習慣タブの「今週、やりとげたいこと」を開いたまま／閉じたままにしているか（端末単位・同期なし）
+ * 一度も操作していなければ null（呼び出し側で既定を決める）
+ */
+export const saveWeeklyGoalsExpanded = async (expanded: boolean): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(WEEKLY_GOALS_EXPANDED_KEY, expanded ? 'open' : 'closed');
+  } catch (error) {
+    console.error('Failed to save weekly goals expanded state:', error);
+  }
+};
+
+export const loadWeeklyGoalsExpanded = async (): Promise<boolean | null> => {
+  try {
+    const value = await AsyncStorage.getItem(WEEKLY_GOALS_EXPANDED_KEY);
+    if (value === 'open') return true;
+    if (value === 'closed') return false;
+    return null;
+  } catch (error) {
+    console.error('Failed to load weekly goals expanded state:', error);
+    return null;
+  }
+};
+
 export const loadDiaryViewMode = async (): Promise<DiaryViewMode> => {
   try {
     const value = await AsyncStorage.getItem(DIARY_VIEW_MODE_KEY);
@@ -914,6 +942,47 @@ export const saveLifeMilestoneSeen = async (seenKey: string): Promise<void> => {
     await AsyncStorage.setItem(LIFE_MILESTONE_SEEN_KEY, seenKey);
   } catch (error) {
     console.error('節目カードの表示履歴の保存に失敗しました:', error);
+  }
+};
+
+// =============== 週末のふりかえりカードの進み具合 ===============
+// 日曜のホームに出すステップカードのうち、自動で判定できない「習慣・目標を見に行った」印と、
+// 完了イベントを送ったかを端末単位で持つ。日付が変わればまっさら。アカウントや Firestore とは同期しない。
+
+export type WeekendReviewStepKey = 'diary' | 'habits' | 'weeklyGoals' | 'generate' | 'nextWeek';
+
+export interface WeekendReviewRecord {
+  /** 記録した日（1日の開始時刻を考慮した今日、YYYY-MM-DD） */
+  date: string;
+  /** カードから開いて見に行ったステップ */
+  viewedSteps: WeekendReviewStepKey[];
+  /** 全ステップ済みの計測イベントを送ったか（1日1回） */
+  completedLogged: boolean;
+}
+
+export const emptyWeekendReviewRecord = (date: string): WeekendReviewRecord => ({ date, viewedSteps: [], completedLogged: false });
+
+/**
+ * 週末のふりかえりカードの記録を読み込む。別の日の記録は捨てて、その日のまっさらな記録を返す
+ */
+export const loadWeekendReviewRecord = async (date: string): Promise<WeekendReviewRecord> => {
+  try {
+    const json = await AsyncStorage.getItem(WEEKEND_REVIEW_KEY);
+    if (!json) return emptyWeekendReviewRecord(date);
+    const parsed = JSON.parse(json) as Partial<WeekendReviewRecord>;
+    if (parsed.date !== date || !Array.isArray(parsed.viewedSteps)) return emptyWeekendReviewRecord(date);
+    return { date, viewedSteps: parsed.viewedSteps, completedLogged: parsed.completedLogged === true };
+  } catch (error) {
+    console.error('週末のふりかえりの記録の読み込みに失敗しました:', error);
+    return emptyWeekendReviewRecord(date);
+  }
+};
+
+export const saveWeekendReviewRecord = async (record: WeekendReviewRecord): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(WEEKEND_REVIEW_KEY, JSON.stringify(record));
+  } catch (error) {
+    console.error('週末のふりかえりの記録の保存に失敗しました:', error);
   }
 };
 

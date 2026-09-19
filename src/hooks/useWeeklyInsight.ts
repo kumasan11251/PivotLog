@@ -11,18 +11,12 @@ import {
 } from '../services/firebase/firestore';
 import { useWeeklyInsightContext } from '../contexts/WeeklyInsightContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
-import type {
-  WeeklyInsightData,
-  WeeklyInsightDataV2,
-  WeeklyInsightState,
-} from '../types/weeklyInsight';
+import type { WeeklyInsightState, WeeklyInsightUnion } from '../types/weeklyInsight';
+import { documentToWeeklyInsight } from '../utils/weeklyInsightDocument';
 import { DEFAULT_AI_USAGE_LIMITS } from '../types/subscription';
 import { checkWeeklyInsightLimit, getWeeklyInsightMonthlyCount } from '../services/firebase/aiUsage';
 import { showLimitAlert } from './useAIReflection';
 import type { UsageLimitReason } from '../types/subscription';
-
-/** V1またはV2のインサイトデータ */
-type WeeklyInsightUnion = WeeklyInsightData | WeeklyInsightDataV2;
 
 // ユーティリティ関数を再エクスポート（後方互換性のため）
 export {
@@ -37,30 +31,34 @@ export {
   getNextWeekKey,
   isWeekBeforeCurrent,
   isLastWeek,
+  isCurrentWeek,
+  getReviewableWeekKey,
+  isWeekReviewable,
   type WeekInfo,
 } from '../utils/weekUtils';
 
 import {
   MIN_ENTRIES_FOR_INSIGHT,
-  getWeekKey,
   getWeekInfoFromKey,
   getPreviousWeekKey,
   getNextWeekKey,
-  isWeekBeforeCurrent,
+  isCurrentWeek,
+  getReviewableWeekKey,
+  isWeekReviewable,
   type WeekInfo,
 } from '../utils/weekUtils';
 
 interface UseWeeklyInsightOptions {
-  /** 自動で先週のインサイトを読み込むか */
-  autoLoadLastWeek?: boolean;
-  /** 初期表示する週（指定がなければ先週） */
+  /** 自動でふりかえり対象週のインサイトを読み込むか */
+  autoLoadReviewWeek?: boolean;
+  /** 初期表示する週（指定がなければ直近のふりかえり対象週。月〜土は先週、日曜は今週） */
   initialWeekKey?: string;
   /** プレミアムアップグレード導線のコールバック */
   onUpgrade?: () => void;
 }
 
 interface UseWeeklyInsightReturn {
-  /** 現在表示中のインサイトデータ（V1またはV2） */
+  /** 現在表示中のインサイトデータ（V1 / V2 / V3） */
   insight: WeeklyInsightUnion | null;
   /** 最近のインサイト一覧 */
   recentInsights: WeeklyInsightDocument[];
@@ -70,8 +68,12 @@ interface UseWeeklyInsightReturn {
   error: string | null;
   /** 現在選択中の週の記録数 */
   currentWeekEntryCount: number;
+  /** 現在選択中の週に日記を書いた日付 (YYYY-MM-DD) の一覧 */
+  currentWeekEntryDates: string[];
   /** インサイト生成可能か */
   canGenerateInsight: boolean;
+  /** 今週をふりかえる日曜に、その日（週の最終日）の日記がまだ書かれていないか */
+  isWeekEndEntryMissing: boolean;
   /** 現在選択中の週のインサイトを読み込み/生成 */
   loadOrGenerateCurrentWeekInsight: () => Promise<void>;
   /** 特定の週のインサイトを読み込み */
@@ -80,24 +82,24 @@ interface UseWeeklyInsightReturn {
   loadRecentInsights: () => Promise<void>;
   /** 現在選択中の週情報 */
   currentWeekInfo: WeekInfo;
-  /** 先週の週情報 */
-  lastWeekInfo: WeekInfo;
+  /** 直近のふりかえり対象週の情報（月〜土は先週、日曜は今週） */
+  reviewWeekInfo: WeekInfo;
   /** 週を選択（ナビゲーション用） */
   selectWeek: (weekKey: string) => void;
   /** 前の週に移動 */
   goToPreviousWeek: () => void;
   /** 次の週に移動 */
   goToNextWeek: () => void;
-  /** 次の週に移動可能か（今週以降には移動不可） */
+  /** 次の週に移動可能か（ふりかえり対象にできる週まで。日曜だけ今週に進める） */
   canGoToNextWeek: boolean;
   /** 現在選択中の週がキャッシュ済み（生成済み）か */
   isCurrentWeekCached: boolean;
   /** キャッシュ状態を再チェック */
   refreshCacheStatus: () => Promise<void>;
-  /** 先週の記録数（バナー表示用・後方互換性） */
-  lastWeekEntryCount: number;
-  /** 先週のインサイトを読み込み/生成（後方互換性） */
-  loadOrGenerateLastWeekInsight: () => Promise<void>;
+  /** ふりかえり対象週の記録数（一覧のボタン表示用） */
+  reviewWeekEntryCount: number;
+  /** ふりかえり対象週のインサイトを読み込み/生成 */
+  loadOrGenerateReviewWeekInsight: () => Promise<void>;
   /** インサイトを再生成（キャッシュを無視） */
   regenerateCurrentWeekInsight: () => Promise<void>;
   /** 再生成が許可されているか（キャッシュ済みの場合） */
@@ -115,7 +117,7 @@ interface UseWeeklyInsightReturn {
 export const useWeeklyInsight = (
   options: UseWeeklyInsightOptions = {}
 ): UseWeeklyInsightReturn => {
-  const { autoLoadLastWeek = false, initialWeekKey, onUpgrade } = options;
+  const { autoLoadReviewWeek = false, initialWeekKey, onUpgrade } = options;
 
   // Contextからバックグラウンド生成機能を取得
   const {
@@ -134,6 +136,7 @@ export const useWeeklyInsight = (
   const [state, setState] = useState<WeeklyInsightState>('idle');
   const [error, setError] = useState<string | null>(null);
   const [currentWeekEntryCount, setCurrentWeekEntryCount] = useState(0);
+  const [currentWeekEntryDates, setCurrentWeekEntryDates] = useState<string[]>([]);
   const [isCurrentWeekCached, setIsCurrentWeekCached] = useState(false);
   const [monthlyUsed, setMonthlyUsed] = useState(0);
   const [limitReason, setLimitReason] = useState<UsageLimitReason | null>(null);
@@ -147,21 +150,14 @@ export const useWeeklyInsight = (
     };
   }, []);
 
-  // 先週の週情報を計算（useMemoで最適化）
-  const lastWeekInfo = useMemo((): WeekInfo => {
-    const today = new Date();
-    const lastWeek = new Date(today);
-    lastWeek.setDate(today.getDate() - 7);
-    const weekKey = getWeekKey(lastWeek);
-
-    return {
-      ...getWeekInfoFromKey(weekKey),
-    };
+  // 直近のふりかえり対象週（月〜土は先週、日曜は今週）
+  const reviewWeekInfo = useMemo((): WeekInfo => {
+    return getWeekInfoFromKey(getReviewableWeekKey(new Date()));
   }, []);
 
   // 現在選択中の週
   const [currentWeekKey, setCurrentWeekKey] = useState<string>(
-    initialWeekKey || lastWeekInfo.weekKey
+    initialWeekKey || reviewWeekInfo.weekKey
   );
 
   // 現在選択中の週情報を計算
@@ -169,10 +165,10 @@ export const useWeeklyInsight = (
     return getWeekInfoFromKey(currentWeekKey);
   }, [currentWeekKey]);
 
-  // 次の週に移動可能か（今週以降には移動不可）
+  // 次の週に移動可能か（ふりかえり対象にできる週まで。日曜だけ今週に進める）
   const canGoToNextWeek = useMemo(() => {
     const nextKey = getNextWeekKey(currentWeekKey);
-    return isWeekBeforeCurrent(nextKey);
+    return isWeekReviewable(nextKey);
   }, [currentWeekKey]);
 
   // 現在選択中の週の記録数を確認
@@ -183,6 +179,7 @@ export const useWeeklyInsight = (
         currentWeekInfo.endDate
       );
       setCurrentWeekEntryCount(entries.length);
+      setCurrentWeekEntryDates(entries.map((e) => e.date));
 
       // キャッシュチェック
       const cached = await getWeeklyInsightFromFirestore(currentWeekKey);
@@ -246,6 +243,10 @@ export const useWeeklyInsight = (
   // インサイト生成可能かどうか
   const canGenerateInsight = currentWeekEntryCount >= MIN_ENTRIES_FOR_INSIGHT;
 
+  // 今週（日曜）をふりかえるとき、日曜の日記がまだなければ「書いてから」を促すための判定
+  const isWeekEndEntryMissing =
+    isCurrentWeek(currentWeekKey) && !currentWeekEntryDates.includes(currentWeekInfo.endDate);
+
   // 週を選択
   const selectWeek = useCallback((weekKey: string) => {
     setCurrentWeekKey(weekKey);
@@ -254,6 +255,7 @@ export const useWeeklyInsight = (
     setState('loading'); // loading に変更（idle だと一瞬「データなし」が表示される）
     setError(null);
     setCurrentWeekEntryCount(0); // 新しい週の記録数はcheckCurrentWeekEntriesで再取得される
+    setCurrentWeekEntryDates([]);
     setIsCurrentWeekCached(false); // キャッシュ状態もリセット
   }, []);
 
@@ -294,41 +296,7 @@ export const useWeeklyInsight = (
 
       if (cachedInsight) {
         if (isMountedRef.current) {
-          // V2キャッシュの場合
-          if (cachedInsight.schemaVersion === 2 && cachedInsight.intentionToAction && cachedInsight.actionSuggestion) {
-            setInsight({
-              weekStartDate: cachedInsight.weekStartDate,
-              weekEndDate: cachedInsight.weekEndDate,
-              entryCount: cachedInsight.entryCount,
-              intentionToAction: cachedInsight.intentionToAction,
-              patterns: cachedInsight.patterns.map(p => ({
-                type: p.type as WeeklyInsightDataV2['patterns'][0]['type'],
-                title: p.title,
-                description: p.description,
-                examples: p.examples || [],
-                insight: p.insight || '',
-              })),
-              actionSuggestion: cachedInsight.actionSuggestion,
-              generatedAt: cachedInsight.generatedAt,
-              modelVersion: cachedInsight.modelVersion,
-              schemaVersion: 2,
-            });
-          } else {
-            // V1キャッシュの場合（後方互換性）
-            setInsight({
-              weekStartDate: cachedInsight.weekStartDate,
-              weekEndDate: cachedInsight.weekEndDate,
-              entryCount: cachedInsight.entryCount,
-              summary: cachedInsight.summary,
-              patterns: cachedInsight.patterns.map(p => ({
-                ...p,
-                type: p.type as WeeklyInsightData['patterns'][0]['type'],
-              })),
-              question: cachedInsight.question,
-              generatedAt: cachedInsight.generatedAt,
-              modelVersion: cachedInsight.modelVersion,
-            });
-          }
+          setInsight(documentToWeeklyInsight(cachedInsight));
           setIsCurrentWeekCached(true);
           setState('loaded');
         }
@@ -367,56 +335,22 @@ export const useWeeklyInsight = (
     }
   }, [currentWeekKey, isPremium, onUpgrade, getGenerationStatus, startGeneration, getGeneratedInsight]);
 
-  // 後方互換性: 先週のインサイトを読み込み/生成
-  const loadOrGenerateLastWeekInsight = useCallback(async () => {
-    // 先週を選択してから生成
-    if (currentWeekKey !== lastWeekInfo.weekKey) {
-      setCurrentWeekKey(lastWeekInfo.weekKey);
+  // ふりかえり対象週のインサイトを読み込み/生成
+  const loadOrGenerateReviewWeekInsight = useCallback(async () => {
+    // 対象週を選択してから生成
+    if (currentWeekKey !== reviewWeekInfo.weekKey) {
+      setCurrentWeekKey(reviewWeekInfo.weekKey);
     }
     setState('loading');
     setError(null);
 
     try {
       // キャッシュを確認
-      const cachedInsight = await getWeeklyInsightFromFirestore(lastWeekInfo.weekKey);
+      const cachedInsight = await getWeeklyInsightFromFirestore(reviewWeekInfo.weekKey);
 
       if (cachedInsight) {
         if (isMountedRef.current) {
-          // V2キャッシュの場合
-          if (cachedInsight.schemaVersion === 2 && cachedInsight.intentionToAction && cachedInsight.actionSuggestion) {
-            setInsight({
-              weekStartDate: cachedInsight.weekStartDate,
-              weekEndDate: cachedInsight.weekEndDate,
-              entryCount: cachedInsight.entryCount,
-              intentionToAction: cachedInsight.intentionToAction,
-              patterns: cachedInsight.patterns.map(p => ({
-                type: p.type as WeeklyInsightDataV2['patterns'][0]['type'],
-                title: p.title,
-                description: p.description,
-                examples: p.examples || [],
-                insight: p.insight || '',
-              })),
-              actionSuggestion: cachedInsight.actionSuggestion,
-              generatedAt: cachedInsight.generatedAt,
-              modelVersion: cachedInsight.modelVersion,
-              schemaVersion: 2,
-            });
-          } else {
-            // V1キャッシュの場合（後方互換性）
-            setInsight({
-              weekStartDate: cachedInsight.weekStartDate,
-              weekEndDate: cachedInsight.weekEndDate,
-              entryCount: cachedInsight.entryCount,
-              summary: cachedInsight.summary,
-              patterns: cachedInsight.patterns.map(p => ({
-                ...p,
-                type: p.type as WeeklyInsightData['patterns'][0]['type'],
-              })),
-              question: cachedInsight.question,
-              generatedAt: cachedInsight.generatedAt,
-              modelVersion: cachedInsight.modelVersion,
-            });
-          }
+          setInsight(documentToWeeklyInsight(cachedInsight));
           setIsCurrentWeekCached(true);
           setState('loaded');
         }
@@ -424,17 +358,17 @@ export const useWeeklyInsight = (
       }
 
       // Contextを通じてバックグラウンド生成を開始
-      await startGeneration(lastWeekInfo.weekKey);
+      await startGeneration(reviewWeekInfo.weekKey);
 
       // 生成完了後、キャッシュから取得
       if (isMountedRef.current) {
-        const generatedInsight = await getGeneratedInsight(lastWeekInfo.weekKey);
+        const generatedInsight = await getGeneratedInsight(reviewWeekInfo.weekKey);
         if (generatedInsight) {
           setInsight(generatedInsight);
           setIsCurrentWeekCached(true);
           setState('loaded');
         } else {
-          const status = getGenerationStatus(lastWeekInfo.weekKey);
+          const status = getGenerationStatus(reviewWeekInfo.weekKey);
           if (status === 'error') {
             setState('error');
             setError('週次インサイトの生成に失敗しました');
@@ -451,7 +385,7 @@ export const useWeeklyInsight = (
         setState('error');
       }
     }
-  }, [lastWeekInfo, currentWeekKey, startGeneration, getGeneratedInsight, getGenerationStatus]);
+  }, [reviewWeekInfo, currentWeekKey, startGeneration, getGeneratedInsight, getGenerationStatus]);
 
   // 特定の週のインサイトを読み込み（生成なし）
   const loadInsightForWeek = useCallback(async (weekKey: string) => {
@@ -470,41 +404,7 @@ export const useWeeklyInsight = (
 
       if (cachedInsight) {
         if (isMountedRef.current) {
-          // V2キャッシュの場合
-          if (cachedInsight.schemaVersion === 2 && cachedInsight.intentionToAction && cachedInsight.actionSuggestion) {
-            setInsight({
-              weekStartDate: cachedInsight.weekStartDate,
-              weekEndDate: cachedInsight.weekEndDate,
-              entryCount: cachedInsight.entryCount,
-              intentionToAction: cachedInsight.intentionToAction,
-              patterns: cachedInsight.patterns.map(p => ({
-                type: p.type as WeeklyInsightDataV2['patterns'][0]['type'],
-                title: p.title,
-                description: p.description,
-                examples: p.examples || [],
-                insight: p.insight || '',
-              })),
-              actionSuggestion: cachedInsight.actionSuggestion,
-              generatedAt: cachedInsight.generatedAt,
-              modelVersion: cachedInsight.modelVersion,
-              schemaVersion: 2,
-            });
-          } else {
-            // V1キャッシュの場合（後方互換性）
-            setInsight({
-              weekStartDate: cachedInsight.weekStartDate,
-              weekEndDate: cachedInsight.weekEndDate,
-              entryCount: cachedInsight.entryCount,
-              summary: cachedInsight.summary,
-              patterns: cachedInsight.patterns.map(p => ({
-                ...p,
-                type: p.type as WeeklyInsightData['patterns'][0]['type'],
-              })),
-              question: cachedInsight.question,
-              generatedAt: cachedInsight.generatedAt,
-              modelVersion: cachedInsight.modelVersion,
-            });
-          }
+          setInsight(documentToWeeklyInsight(cachedInsight));
           setState('loaded');
         }
       } else {
@@ -596,13 +496,13 @@ export const useWeeklyInsight = (
     checkCurrentWeekEntries();
   }, [checkCurrentWeekEntries]);
 
-  // autoLoadLastWeekが有効な場合、自動で読み込み
+  // autoLoadReviewWeekが有効な場合、自動で読み込み
   useEffect(() => {
-    if (autoLoadLastWeek && currentWeekEntryCount >= MIN_ENTRIES_FOR_INSIGHT) {
+    if (autoLoadReviewWeek && currentWeekEntryCount >= MIN_ENTRIES_FOR_INSIGHT) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 条件付き初期データロード。同期的なsetState('loading')はUX上必要な即時フィードバック
-      loadOrGenerateLastWeekInsight();
+      loadOrGenerateReviewWeekInsight();
     }
-  }, [autoLoadLastWeek, currentWeekEntryCount, loadOrGenerateLastWeekInsight]);
+  }, [autoLoadReviewWeek, currentWeekEntryCount, loadOrGenerateReviewWeekInsight]);
 
   return {
     insight,
@@ -610,21 +510,22 @@ export const useWeeklyInsight = (
     state,
     error,
     currentWeekEntryCount,
+    currentWeekEntryDates,
     canGenerateInsight,
+    isWeekEndEntryMissing,
     loadOrGenerateCurrentWeekInsight,
     loadInsightForWeek,
     loadRecentInsights,
     currentWeekInfo,
-    lastWeekInfo,
+    reviewWeekInfo,
     selectWeek,
     goToPreviousWeek,
     goToNextWeek,
     canGoToNextWeek,
     isCurrentWeekCached,
     refreshCacheStatus: checkCurrentWeekEntries,
-    // 後方互換性
-    lastWeekEntryCount: currentWeekKey === lastWeekInfo.weekKey ? currentWeekEntryCount : 0,
-    loadOrGenerateLastWeekInsight,
+    reviewWeekEntryCount: currentWeekKey === reviewWeekInfo.weekKey ? currentWeekEntryCount : 0,
+    loadOrGenerateReviewWeekInsight,
     // 再生成機能
     regenerateCurrentWeekInsight,
     canRegenerate: isCurrentWeekCached,

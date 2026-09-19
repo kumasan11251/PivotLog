@@ -85,6 +85,9 @@ export const loadHabitsByDate = async (date: string): Promise<HabitItem[]> => {
   return all[date] ?? [];
 };
 
+/** 保存されている全日分の習慣一覧を読み込む（カレンダーの達成度・つづいている日数の計算用） */
+export const loadAllHabits = (): Promise<HabitsByDate> => loadMap(DAILY_KEY);
+
 /** 複数日の習慣一覧をまとめて読み込む（カレンダーの達成度表示用） */
 export const loadHabitsForDates = async (dates: string[]): Promise<HabitsByDate> => {
   const all = await loadMap(DAILY_KEY);

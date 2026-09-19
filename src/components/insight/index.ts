@@ -4,6 +4,7 @@
 
 // 週次インサイト
 export { WeeklyInsightCard } from './WeeklyInsightCard';
+export { WeeklyInsightCardV3 } from './WeeklyInsightCardV3';
 export { WeeklyInsightBanner } from './WeeklyInsightBanner';
 export { InsightPatternCard } from './InsightPatternCard';
 export { WeekSelector } from './WeekSelector';

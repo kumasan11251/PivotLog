@@ -88,17 +88,28 @@ export const getEffectiveTodayDate = (dayStartHour: number = 0): Date => {
 };
 
 /**
- * 指定日を含む週（日曜始まり）の7日分の日付文字列を返す
+ * 週の起点（月曜）からの経過日数を返す。月=0 … 日=6
+ * 習慣カレンダー・週の目標・週次インサイト（ISO週）で週の区切りを揃えるための共通定義
+ */
+export const getDaysSinceWeekStart = (date: Date): number => (date.getDay() + 6) % 7;
+
+/** 月曜始まりカレンダーの列ラベル。列インデックスは getDaysSinceWeekStart と対応（5=土、6=日） */
+export const WEEKDAY_LABELS_FROM_MONDAY = ['月', '火', '水', '木', '金', '土', '日'] as const;
+export const SATURDAY_COLUMN = 5;
+export const SUNDAY_COLUMN = 6;
+
+/**
+ * 指定日を含む週（月曜始まり）の7日分の日付文字列を返す
  * @param dateString YYYY-MM-DD形式の日付
  */
 export const getWeekDateStrings = (dateString: string): string[] => {
   const date = parseLocalDateString(dateString);
   if (!date) throw new Error(`Invalid local date string: ${dateString}`);
-  const sunday = new Date(date);
-  sunday.setDate(date.getDate() - date.getDay());
+  const monday = new Date(date);
+  monday.setDate(date.getDate() - getDaysSinceWeekStart(date));
   return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(sunday);
-    d.setDate(sunday.getDate() + i);
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
     return formatDateToString(d);
   });
 };
@@ -133,7 +144,7 @@ export const addMonthsToDateString = (dateString: string, months: number): strin
 };
 
 /**
- * 指定日を含む月のカレンダーグリッド（日曜始まり・7列）を返す
+ * 指定日を含む月のカレンダーグリッド（月曜始まり・7列）を返す
  * 月外のマスは null
  */
 export const getMonthGridWeeks = (dateString: string): (string | null)[][] => {
@@ -141,7 +152,7 @@ export const getMonthGridWeeks = (dateString: string): (string | null)[][] => {
   if (!date) throw new Error(`Invalid local date string: ${dateString}`);
   const year = date.getFullYear();
   const month = date.getMonth();
-  const startDayOfWeek = new Date(year, month, 1).getDay();
+  const startDayOfWeek = getDaysSinceWeekStart(new Date(year, month, 1));
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   const cells: (string | null)[] = Array.from({ length: startDayOfWeek }, () => null);
@@ -169,10 +180,10 @@ export const getMonthGridDateStrings = (dateString: string): string[] => {
   const year = date.getFullYear();
   const month = date.getMonth();
   const gridStart = new Date(year, month, 1);
-  gridStart.setDate(1 - gridStart.getDay());
+  gridStart.setDate(1 - getDaysSinceWeekStart(gridStart));
   const lastDay = new Date(year, month + 1, 0);
   const gridEnd = new Date(lastDay);
-  gridEnd.setDate(lastDay.getDate() + (6 - lastDay.getDay()));
+  gridEnd.setDate(lastDay.getDate() + (6 - getDaysSinceWeekStart(lastDay)));
 
   const result: string[] = [];
   for (const d = new Date(gridStart); d <= gridEnd; d.setDate(d.getDate() + 1)) {

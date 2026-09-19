@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Keyboard, View } from 'react-native';
+import { View } from 'react-native';
 import { useSubscription } from '../../contexts/SubscriptionContext';
 import { useAIReflection, showLimitAlert } from '../../hooks/useAIReflection';
 import { useAIReflectionLimit } from '../../hooks/useAIReflectionLimit';
 import type { DiaryFormState } from '../../hooks/useDiaryEntry';
 import { DEFAULT_AI_USAGE_LIMITS } from '../../types/subscription';
 import { hasValidAIConsent, recordAIConsent } from '../../utils/storage';
+import { dismissKeyboardAndWait } from '../../utils/keyboard';
 import AIConsentModal from '../common/AIConsentModal';
 import AIReflectionCard from './AIReflectionCard';
 import AIReflectionButton from './AIReflectionButton';
@@ -47,7 +48,9 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
   }, [getReflection, refreshUsage]);
 
   const handleGetReflection = useCallback(async () => {
-    Keyboard.dismiss();
+    // Modal表示やカード→ローディングのレイアウト変更がキーボード非表示と重ならないよう、
+    // キーボードを閉じ切ってから進める（iOSの KeyboardAvoidingView 余白崩れ対策）
+    await dismissKeyboardAndWait();
     if (!(await hasValidAIConsent())) {
       setShowConsentModal(true);
       return;

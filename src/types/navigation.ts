@@ -8,7 +8,15 @@ export type RootStackParamList = {
   Splash: undefined;
   Onboarding: undefined;
   InitialSetup: undefined;
-  Home: { initialTab?: MainTabType } | undefined;
+  Home:
+    | {
+        initialTab?: MainTabType;
+        /** 習慣タブで選択する日（YYYY-MM-DD）。週末のふりかえりから「来週の目標」などへ直接飛ぶときに使う。受け取ったら消費して消す */
+        habitDate?: string;
+        /** 習慣タブの「今週、やりとげたいこと」を開いた状態にする（habitDate と一緒に使う） */
+        expandWeeklyGoals?: boolean;
+      }
+    | undefined;
   DiaryEntry: { initialDate?: string };
   Settings: undefined;
   EditBirthday: undefined;

@@ -13,6 +13,8 @@ export interface HabitItem {
   /** 完了した時刻（ISO 8601）。未完了の場合は undefined */
   completedAt?: string;
   createdAt: string;
+  /** 週の目標から具体化した一歩の参照元（週開始日/目標ID）。 */
+  sourceWeeklyGoalId?: string;
 }
 
 /** 日付（YYYY-MM-DD）→ その日の習慣一覧 */

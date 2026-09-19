@@ -101,9 +101,13 @@ android/.../pivotlog/    # Androidネイティブ（ウィジェット, ブリ�
   - `@pivot_log_skipped_update_version` - 「あとで」でスキップしたアップデートバージョン
   - `@pivot_log_habits` - 習慣（日付→項目一覧）。ログイン中は `_cache_{uid}` 付きキーが Firestore のキャッシュ
   - `@pivot_log_life_milestone_seen` - 人生の節目カード（`src/utils/lifeMilestones.ts`）を演出付きで表示した「日付:節目キー」。端末単位・同期なし
+  - `@pivot_log_weekly_goals_expanded` - 習慣タブ「今週、やりとげたいこと」の開閉状態（`open`/`closed`）。端末単位・同期なし。未設定時は目標が空で前週候補がある週だけ自動で開く
+  - `@pivot_log_weekend_review` - 週末のふりかえりカード（`src/utils/weekendReview.ts`、テスト `npm run test:weekend-review`）の「習慣・目標を見に行った」印と完了イベント送信済みフラグ。`{date, viewedSteps, completedLogged}`。日付が変わればまっさら。端末単位・同期なし
 - **Firestore**: クラウド同期（`users/{userId}/settings`, `diaries`, `habits`, `homeDisplay`, `widget`, `subscription`）。公開設定は `appConfig/version`（最新/最低バージョン情報、未認証読み取り可）
 - 日記エントリのIDは日付文字列（`YYYY-MM-DD`）。保存時は全エントリを読み込み→更新/追加→ソート→全体書き戻し
 - 習慣は `users/{userId}/habits/{YYYY-MM-DD}` に1日1ドキュメント（`items` 配列）。読み取りは常にローカルキャッシュ、`syncHabitsFromFirestore()` でキャッシュを最新化。書き込み失敗時は同期キュー（`saveHabits`）で再送
+- **週間ふりかえり（週次インサイト）はV3が現行**（`generateWeeklyInsightV3`）。良かったこと／変えたいこと／来週、やりとげたいこと の3項目で、入力は日記＋その週の習慣（`habits`）＋週の目標（`weeklyGoals`）。保存は `users/{uid}/weeklyInsights/{weekKey}` に `schemaVersion: 3`（V1/V2の保存分は読み返しのみ。変換は `src/utils/weeklyInsightDocument.ts`）。「来週、やりとげたいこと」の候補の `title` はプロンプトで10〜20字を目安（最長25字）に短くさせ、条件以外の背景・目的は `reason` に寄せる（習慣タブの1行表示・チップで切れないため。サーバーの40字カットは習慣タブの入力上限と同じ安全網）。候補は翌週の `WeeklyGoals` に本人が採用し、追加する／選ばない は `resolutions` に `insight:{weekKey}:{生成日時ms}:{index}` キーで記録する（再生成すると別キーになり選び直せる）（`src/utils/weeklyInsightGoals.ts`、テスト `npm run test:weekly-insight-goals`）。V2のCloud Functionは旧バージョンのアプリ向けに残す。**ふりかえりの対象週は月〜土は先週、日曜は今週も選べる**（`getReviewableWeekKey` / `isWeekReviewable`、テスト `npm run test:week-utils`）。日曜に今日の日記が未記入なら生成画面で「書いてから」を促すだけで、生成は止めない
+- **週の起点は月曜で統一**（習慣カレンダー・記録一覧のカレンダー・日付選択モーダル・「今週、やりとげたいこと」・週次インサイトのISO週）。カレンダーの曜日ヘッダーは `WEEKDAY_LABELS_FROM_MONDAY` と `SATURDAY_COLUMN` / `SUNDAY_COLUMN` を使う。週の計算は `src/utils/dateUtils.ts` の `getDaysSinceWeekStart` / `getWeekDateStrings` を使い、`getDay()` を直接使った日曜始まりの計算を書かない。週の目標のキーは月曜の `YYYY-MM-DD`
 
 ### ウィジェット通信
 

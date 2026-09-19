@@ -72,7 +72,7 @@ const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh }) =>
   // isCurrentWeekCached: Firestoreにキャッシュ済み（生成済み）かどうか
   const {
     state: insightState,
-    lastWeekEntryCount,
+    reviewWeekEntryCount,
     canGenerateInsight,
     isCurrentWeekCached,
     refreshCacheStatus: refreshWeeklyCacheStatus,
@@ -226,7 +226,7 @@ const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh }) =>
 
       {/* コンパクトなインサイトボタン */}
       <CompactInsightButtons
-        weeklyEntryCount={lastWeekEntryCount}
+        weeklyEntryCount={reviewWeekEntryCount}
         weeklyState={insightState}
         hasWeeklyInsight={isCurrentWeekCached}
         canGenerateWeekly={canGenerateInsight}

@@ -92,8 +92,11 @@ export type WeekKey = string;
  * 週次インサイトのキャッシュ
  */
 export interface WeeklyInsightCache {
-  [weekKey: WeekKey]: WeeklyInsightData | WeeklyInsightDataV2;
+  [weekKey: WeekKey]: WeeklyInsightUnion;
 }
+
+/** 保存形式の違いを吸収した週次インサイト（V1 / V2 / V3） */
+export type WeeklyInsightUnion = WeeklyInsightData | WeeklyInsightDataV2 | WeeklyInsightDataV3;
 
 // ============================================
 // V2: 週間インサイト ブラッシュアップ版
@@ -189,8 +192,60 @@ export interface WeeklyInsightDataV2 {
 /**
  * V2インサイトかどうかを判定
  */
-export function isWeeklyInsightV2(
-  insight: WeeklyInsightData | WeeklyInsightDataV2
-): insight is WeeklyInsightDataV2 {
+export function isWeeklyInsightV2(insight: WeeklyInsightUnion): insight is WeeklyInsightDataV2 {
   return 'schemaVersion' in insight && insight.schemaVersion === 2;
+}
+
+// ============================================
+// V3: 3項目構成（良かったこと／変えたいこと／来週、やりとげたいこと）
+// 2026-09-19。入力は日記＋習慣の達成状況＋週の目標
+// ============================================
+
+/** 項目ごとの見出し＋本文＋日記からの引用（0〜2件） */
+export interface WeeklyInsightSectionV3 {
+  /** 20字以内の見出し */
+  headline: string;
+  /** 80〜140字の本文 */
+  body: string;
+  /** 日記の原文からの引用 */
+  quotes: Array<{ date: string; quote: string }>;
+}
+
+/** 来週の目標候補。title は習慣タブの WeeklyGoal にそのまま入る長さ（40字以内） */
+export interface WeeklyGoalCandidate {
+  title: string;
+  /** 日記のどこから出てきた候補か（40〜70字） */
+  reason: string;
+}
+
+/**
+ * 週次インサイトのデータ構造（V3）
+ * 「来週、やりとげたいこと」の候補は、習慣タブの「今週、やりとげたいこと」へ本人が選んで採用する
+ */
+export interface WeeklyInsightDataV3 {
+  weekStartDate: string;
+  weekEndDate: string;
+  entryCount: number;
+
+  /** 良かったこと（「明日大切にしたいこと」が行動になった発見を筆頭に） */
+  good: WeeklyInsightSectionV3;
+  /** 変えたいこと（後悔の流れからの気づき。未達成の列挙はしない） */
+  change: WeeklyInsightSectionV3;
+  /** 来週、やりとげたいこと */
+  nextWeek: {
+    body: string;
+    /** 0〜3件 */
+    candidates: WeeklyGoalCandidate[];
+  };
+
+  generatedAt: string;
+  modelVersion?: string;
+  schemaVersion: 3;
+}
+
+/**
+ * V3インサイトかどうかを判定
+ */
+export function isWeeklyInsightV3(insight: WeeklyInsightUnion): insight is WeeklyInsightDataV3 {
+  return 'schemaVersion' in insight && insight.schemaVersion === 3;
 }

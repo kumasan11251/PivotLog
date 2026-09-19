@@ -392,6 +392,12 @@ export default function App() {
       // バッジをクリア
       clearBadge();
 
+      // 日曜の週末版はホームに着地させ、「週末のふりかえり」カードから始めてもらう
+      const isWeekendReview = data.weekend === 1;
+      if (isWeekendReview) {
+        logAnalyticsEvent('weekend_review_step_tapped', { step: 'diary', from: 'notification' });
+      }
+
       // コールドスタート時はナビゲーションの準備完了までリトライして遷移する
       const navigateToToday = async (attempt: number) => {
         if (!navigationRef.isReady() || !navigationRef.getCurrentRoute()) {
@@ -406,6 +412,10 @@ export default function App() {
           dayStartHour = settings?.dayStartHour ?? 0;
         } catch {
           // 設定読み込み失敗時はデフォルト値（dayStartHour=0）を使用
+        }
+        if (isWeekendReview) {
+          navigationRef.navigate('Home', { initialTab: 'home' });
+          return;
         }
         const effectiveToday = getEffectiveToday(dayStartHour);
         navigationRef.navigate('DiaryEntry', { initialDate: effectiveToday });

@@ -1,0 +1,27 @@
+// 既存ルールの match /users/{uid} 内へ統合するための断片。
+// firebase.json からは参照しない。既存の本番ルールを置き換えないこと。
+match /weeklyGoals/{weekStart} {
+  function validGoal(goal) {
+    return goal.keys().hasAll(['id', 'title', 'completed'])
+      && goal.keys().hasOnly(['id', 'title', 'completed', 'sourceId'])
+      && goal.id is string && goal.id.size() > 0 && goal.id.size() <= 128
+      && goal.title is string && goal.title.size() > 0 && goal.title.size() <= 40
+      && goal.completed is bool
+      && (!('sourceId' in goal) || (goal.sourceId is string && goal.sourceId.size() <= 128));
+  }
+  function validWeek(data) {
+    return data.keys().hasAll(['goals', 'resolutions', 'mutationId'])
+      && data.keys().hasOnly(['goals', 'resolutions', 'mutationId'])
+      && data.mutationId is string && data.mutationId.size() <= 128
+      && data.goals is list && data.goals.size() <= 3
+      && (data.goals.size() < 1 || validGoal(data.goals[0]))
+      && (data.goals.size() < 2 || validGoal(data.goals[1]))
+      && (data.goals.size() < 3 || validGoal(data.goals[2]))
+      && data.resolutions is map
+      && data.resolutions.values().hasOnly(['continue', 'smaller', 'end']);
+  }
+  allow read, delete: if request.auth != null && request.auth.uid == uid;
+  allow create, update: if request.auth != null && request.auth.uid == uid
+    && weekStart.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+    && validWeek(request.resource.data);
+}

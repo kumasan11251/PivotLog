@@ -6,6 +6,7 @@
  */
 
 import type { NotificationMessage } from '../../types/reminder';
+import { getDaysSinceWeekStart } from '../../utils/dateUtils';
 
 // 通常のリマインダーメッセージ（未記録時）
 export const DAILY_REMINDER_MESSAGES: NotificationMessage[] = [
@@ -46,6 +47,22 @@ export const COMEBACK_MESSAGES: NotificationMessage[] = [
   { title: 'PivotLog', body: '空いた日々も、あなたの時間です。今日をひと言残しませんか？' },
   { title: 'PivotLog', body: 'いつでも続きが書けます。記録は消えていません' },
 ];
+
+// 日曜（週の最終日）の週末版。開いたらホームの「週末のふりかえり」カードに着地させる
+export const WEEKEND_REVIEW_MESSAGES: NotificationMessage[] = [
+  { title: 'PivotLog', body: '今週もおつかれさまでした。日記を書いたら、1週間をふりかえる時間です' },
+  { title: 'PivotLog', body: '日曜の夜は、1週間をそっと見渡すのにいい時間です' },
+  { title: 'PivotLog', body: '今日の分を書いて、今週をふりかえりませんか。来週のひとつも決めておけます' },
+];
+
+// 日曜かつ数日書いていないときの週末版（責めず、ふりかえりは書けなかった日があってもできると伝える）
+export const WEEKEND_COMEBACK_MESSAGE: NotificationMessage = {
+  title: 'PivotLog',
+  body: '書けなかった日があっても大丈夫。今週をふりかえるのは、いい時間になります',
+};
+
+/** 通知が届く日が日曜か（週の最終日。ふりかえりの導線に乗せる） */
+export const isWeekendReviewDay = (date: Date): boolean => getDaysSinceWeekStart(date) === 6;
 
 // 前日の「明日、大切にしたいこと」を引用するテンプレート
 // {quote} を実際の言葉に置き換えて使う
@@ -130,12 +147,21 @@ export const getScheduledReminderMessage = (
   dayOffset: number,
   targetDate: Date,
   options: ScheduledReminderOptions = {}
-): { message: NotificationMessage; personalized: boolean } => {
+): { message: NotificationMessage; personalized: boolean; weekend: boolean } => {
+  // 日曜は週末版を最優先（1週間のふりかえりへ誘う。引用や連続日数より導線を優先する）
+  if (isWeekendReviewDay(targetDate)) {
+    return {
+      message: dayOffset <= 1 ? getMessageByDate(WEEKEND_REVIEW_MESSAGES, targetDate) : WEEKEND_COMEBACK_MESSAGE,
+      personalized: false,
+      weekend: true,
+    };
+  }
+
   if (dayOffset <= 1) {
     // 引用があれば最優先（パーソナライズ扱い）
     const quoteMessage = buildQuoteMessage(options.tomorrowText, targetDate);
     if (quoteMessage) {
-      return { message: quoteMessage, personalized: true };
+      return { message: quoteMessage, personalized: true, weekend: false };
     }
 
     const streakDays = options.streakDays ?? 0;
@@ -148,6 +174,7 @@ export const getScheduledReminderMessage = (
       return {
         message: { title: base.title, body: base.body.replace('{milestone}', nextMilestone.toString()) },
         personalized: false,
+        weekend: false,
       };
     }
 
@@ -157,12 +184,13 @@ export const getScheduledReminderMessage = (
       return {
         message: { title: base.title, body: base.body.replace('{streak}', streakDays.toString()) },
         personalized: false,
+        weekend: false,
       };
     }
 
-    return { message: getMessageByDate(DAILY_REMINDER_MESSAGES, targetDate), personalized: false };
+    return { message: getMessageByDate(DAILY_REMINDER_MESSAGES, targetDate), personalized: false, weekend: false };
   }
 
   // 2〜7日目: 復帰メッセージ（日替わり）。完全離脱ユーザーへの「おかえりなさい通知」を兼ねる
-  return { message: getMessageByDate(COMEBACK_MESSAGES, targetDate), personalized: false };
+  return { message: getMessageByDate(COMEBACK_MESSAGES, targetDate), personalized: false, weekend: false };
 };

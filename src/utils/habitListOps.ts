@@ -42,15 +42,15 @@ export const addHabitItems = (
 
 /** 完了状態を反転 */
 export const toggleHabitItem = (list: HabitItem[], id: string): HabitItem[] =>
-  list.map((item) =>
-    item.id === id
-      ? {
-          ...item,
-          completed: !item.completed,
-          completedAt: item.completed ? undefined : new Date().toISOString(),
-        }
-      : item
-  );
+  list.map((item) => {
+    if (item.id !== id) return item;
+    if (item.completed) {
+      // Firestore は undefined の値を受け付けないので、キーごと外す
+      const { completedAt: _completedAt, ...rest } = item;
+      return { ...rest, completed: false };
+    }
+    return { ...item, completed: true, completedAt: new Date().toISOString() };
+  });
 
 /** タイトルを更新。空文字・対象なしなら null */
 export const updateHabitItemTitle = (

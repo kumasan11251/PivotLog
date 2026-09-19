@@ -33,6 +33,9 @@ export function PrivacyPage() {
           <li>
             <b>日記データ</b>: 日々の振り返り内容（良かったこと、後悔、明日やりたいこと）
           </li>
+          <li>
+            <b>習慣・目標データ</b>: 日ごとの行動、週ごとの目標、完了状態、前週からの引き継ぎ内容。端末に保存し、アカウントに紐づけてFirestoreへ同期します
+          </li>
         </LegalList>
 
         <LegalSubheading>1.2 自動的に収集される情報</LegalSubheading>

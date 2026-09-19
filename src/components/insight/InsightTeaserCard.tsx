@@ -1,7 +1,7 @@
 /**
  * InsightTeaserCard - 無料ユーザー向けインサイトのチラ見せカード
  *
- * 実際のインサイトカード（WeeklyInsightCardV2 / MonthlyInsightCard）にサンプルデータを
+ * 実際のインサイトカード（WeeklyInsightCardV3 / MonthlyInsightCard）にサンプルデータを
  * 流し込み、ぼかし風マスクで隠して表示する。プレミアム（Paywall）への導線を重ねる。
  * 無料ユーザーには生成済みインサイトが存在しないため、表示するのはサンプルデータのみ。
  */
@@ -9,11 +9,11 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { WeeklyInsightCardV2 } from './WeeklyInsightCardV2';
+import { WeeklyInsightCardV3 } from './WeeklyInsightCardV3';
 import { MonthlyInsightCard } from './MonthlyInsightCard';
 import { logAnalyticsEvent } from '../../services/firebase';
 import { useTheme } from '../../contexts/ThemeContext';
-import { SAMPLE_WEEKLY_INSIGHT, SAMPLE_MONTHLY_INSIGHT } from '../../constants/sampleInsights';
+import { SAMPLE_WEEKLY_INSIGHT_V3, SAMPLE_MONTHLY_INSIGHT } from '../../constants/sampleInsights';
 import { fonts, spacing, getColors } from '../../theme';
 
 interface InsightTeaserCardProps {
@@ -50,7 +50,7 @@ export const InsightTeaserCard: React.FC<InsightTeaserCardProps> = ({ type, onUp
       {/* 実物のインサイトカードにサンプルデータを流し込んで背景に表示 */}
       <View style={styles.sampleLayer} pointerEvents="none">
         {type === 'weekly' ? (
-          <WeeklyInsightCardV2 insight={SAMPLE_WEEKLY_INSIGHT} />
+          <WeeklyInsightCardV3 insight={SAMPLE_WEEKLY_INSIGHT_V3} allowAdopt={false} />
         ) : (
           <MonthlyInsightCard insight={SAMPLE_MONTHLY_INSIGHT} />
         )}

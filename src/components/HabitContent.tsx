@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
-  Text,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,15 +15,20 @@ import { useNavigation } from '@react-navigation/native';
 import ScreenHeader from './common/ScreenHeader';
 import PeriodSelectorBar, { type PeriodSelectorSegment } from './common/PeriodSelectorBar';
 import YearMonthPickerModal from './diary/YearMonthPickerModal';
-import HabitCalendar, { type HabitCalendarHandle } from './habit/HabitCalendar';
+import HabitCalendar, { type HabitCalendarHandle, type HabitCalendarCelebration } from './habit/HabitCalendar';
 import HabitList, { type HabitListHandle } from './habit/HabitList';
+import HabitListHeader from './habit/HabitListHeader';
+import WeeklyGoalsSection, { type WeeklyGoalsSectionHandle } from './habit/WeeklyGoalsSection';
+import { useAuth } from '../contexts/AuthContext';
+import { weeklyGoalKey } from '../utils/weeklyGoalOps';
 import { useDailyHabits } from '../hooks/useDailyHabits';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { addDaysToDateString, formatJapaneseMonthDay, parseLocalDateString } from '../utils/dateUtils';
+import { formatHabitStreakLine } from '../utils/habitAchievement';
 import type { HomeScreenNavigationProp } from '../types/navigation';
 import type { HabitCalendarMode } from '../types/habit';
-import { fonts, spacing, textBase, getColors } from '../theme';
+import { spacing, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
 
 // AndroidでLayoutAnimationを有効にする（旧アーキテクチャ向け。新アーキテクチャでは未定義）
@@ -38,22 +42,38 @@ const CALENDAR_MODE_SEGMENTS: PeriodSelectorSegment<HabitCalendarMode>[] = [
   { value: 'month', label: '月', accessibilityLabel: '月表示' },
 ];
 
+/** 外から「この日を開いて」と頼まれたとき（週末のふりかえりカードなど）。nonce が変わるたびに適用する */
+export interface HabitTabRequest {
+  /** 選択する日（YYYY-MM-DD） */
+  date: string;
+  /** その週の「やりとげたいこと」を開いた状態にする */
+  expandWeeklyGoals: boolean;
+  nonce: number;
+}
+
 interface HabitContentProps {
   /** タブが表示中かどうか（表示されたタイミングで再読み込みする） */
   isActive: boolean;
+  /** 外からの日付指定。null なら通常どおり */
+  request?: HabitTabRequest | null;
 }
 
-const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
+const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null }) => {
   const navigation = useNavigation<HomeScreenNavigationProp>();
+  const { user } = useAuth();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const dailyListRef = useRef<HabitListHandle>(null);
+  const weeklySectionRef = useRef<WeeklyGoalsSectionHandle>(null);
   const calendarRef = useRef<HabitCalendarHandle>(null);
   const scrollViewRef = useRef<ScrollView>(null);
   const scrollContentRef = useRef<View>(null);
   // フォーカス中の入力行（追加行・編集行）。blur で null に戻す
   const focusedRowRef = useRef<React.RefObject<View | null> | null>(null);
   const scrollToRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 「はみ出していたら寄せる」判定用に、スクロール位置と表示領域の高さを控えておく
+  const scrollOffsetRef = useRef(0);
+  const scrollViewportHeightRef = useRef(0);
   const reduceMotion = useReduceMotion();
   const [isYearMonthPickerVisible, setYearMonthPickerVisible] = useState(false);
   // カレンダーや習慣カードを横スワイプしている間は縦スクロールを止める（記録一覧と同じ）
@@ -63,7 +83,11 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
   const hintAnim = useMemo(() => new Animated.Value(1), []);
   const countScale = useMemo(() => new Animated.Value(1), []);
 
+  // 最後の1つを完了した瞬間、カレンダーのその日の丸が塗られ、鎖がつながる演出の合図
+  const [celebration, setCelebration] = useState<HabitCalendarCelebration | null>(null);
+
   const handleAllCompleted = () => {
+    setCelebration((prev) => ({ date: selectedDate, tick: (prev?.tick ?? 0) + 1 }));
     if (reduceMotion) return;
     hintAnim.setValue(0);
     countScale.setValue(1);
@@ -100,6 +124,7 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
     isFuture,
     weekDates,
     summary,
+    streakStats,
     calendarMode,
     items,
     completedCount,
@@ -132,6 +157,25 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
     }
   }, [isActive, reload]);
 
+  // 外からの日付指定（週末のふりかえりカードなど）。その日を選び、頼まれていれば週の目標を開く。
+  // 開く依頼は週ごとに持ち、別の週へ移ったら捨てる（あとでその週に戻ってきても勝手に開かない）
+  const [weeklyExpandRequest, setWeeklyExpandRequest] = useState<{ week: string; nonce: number } | null>(null);
+  const requestNonce = request?.nonce ?? 0;
+  useEffect(() => {
+    if (!request || !requestNonce) return;
+    dailyListRef.current?.commitPending();
+    weeklySectionRef.current?.commitPending();
+    Keyboard.dismiss();
+    selectDate(request.date);
+    setWeeklyExpandRequest(request.expandWeeklyGoals ? { week: weeklyGoalKey(request.date), nonce: requestNonce } : null);
+    // request の中身は nonce が変わるときにだけ読む
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestNonce, selectDate]);
+  const selectedWeek = weeklyGoalKey(selectedDate);
+  if (weeklyExpandRequest && weeklyExpandRequest.week !== selectedWeek) {
+    setWeeklyExpandRequest(null);
+  }
+
   // フォーカス中の入力行を画面上部へ寄せて、キーボードに隠れないようにする（日記入力画面と同じ考え方）
   const scrollFocusedRowIntoView = useCallback(() => {
     const row = focusedRowRef.current?.current;
@@ -140,6 +184,25 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
     row.measureLayout(
       content as unknown as React.ElementRef<typeof View>,
       (_fx, fy) => scrollViewRef.current?.scrollTo({ y: Math.max(0, fy - spacing.lg), animated: true }),
+      () => undefined
+    );
+  }, []);
+
+  // 要素の下端が表示領域の外にあるときだけ、下端が見える位置までスクロールする
+  // （週次候補の選択肢のように、画面最下部で開いて隠れてしまう要素向け。見えていれば動かさない）
+  const revealViewIfHidden = useCallback((viewRef: React.RefObject<View | null>) => {
+    const view = viewRef.current;
+    const content = scrollContentRef.current;
+    const viewportHeight = scrollViewportHeightRef.current;
+    if (!view || !content || viewportHeight <= 0) return;
+    view.measureLayout(
+      content as unknown as React.ElementRef<typeof View>,
+      (_fx, fy, _width, height) => {
+        const bottom = fy + height + spacing.lg;
+        const visibleBottom = scrollOffsetRef.current + viewportHeight;
+        if (bottom <= visibleBottom) return;
+        scrollViewRef.current?.scrollTo({ y: Math.max(0, bottom - viewportHeight), animated: true });
+      },
       () => undefined
     );
   }, []);
@@ -179,6 +242,7 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
   // 日付を切り替える前に、入力中・編集中の内容を確定しておく
   const commitPendingInput = () => {
     dailyListRef.current?.commitPending();
+    weeklySectionRef.current?.commitPending();
     Keyboard.dismiss();
   };
 
@@ -241,6 +305,10 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
       : `${formatJapaneseMonthDay(previousDayDate)}の項目から`
     : '';
 
+  // つづいている日数は「今」のことなので、今日を見ているときだけ
+  const streakLine = isToday ? formatHabitStreakLine(streakStats) : null;
+
+  // 見出し下は一行だけ。項目がまだ無いときは書き方を、項目があれば操作説明の代わりにつづいている日数を出す
   const hintText = (() => {
     if (isFuture) {
       return items.length === 0
@@ -250,6 +318,7 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
     if (items.length === 0) {
       return `＋から${maxCount}つまで書けます。やりとげたら項目をタップしてチェック。`;
     }
+    if (streakLine) return streakLine;
     if (allCompleted) {
       return `${dayLabel}のやりとげたいこと、すべて完了しました。`;
     }
@@ -258,44 +327,14 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
 
   // カードの上部に置く見出し（HabitList がカードの中に描く）
   const listHeader = (
-    <>
-      {/* 見出しと達成数を同じ行に（日付はカレンダーの選択で伝わるので置かない） */}
-      <View style={styles.titleRow}>
-        <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>{dayLabel}、やりとげたいこと</Text>
-        {items.length > 0 && (
-          <Animated.Text
-            style={[
-              styles.countLabel,
-              {
-                color: allCompleted ? themeColors.primary : themeColors.text.secondary,
-                transform: [{ scale: countScale }],
-              },
-            ]}
-          >
-            {completedCount} / {items.length} 完了
-          </Animated.Text>
-        )}
-      </View>
-      <Animated.Text
-        style={[
-          styles.hint,
-          {
-            color: allCompleted ? themeColors.primary : themeColors.text.secondary,
-            opacity: hintAnim,
-            transform: [
-              {
-                translateY: hintAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [6, 0],
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        {hintText}
-      </Animated.Text>
-    </>
+    <HabitListHeader
+      title={`${dayLabel}、やりとげたいこと`}
+      count={items.length > 0 ? { completed: completedCount, total: items.length } : undefined}
+      hint={hintText}
+      highlight={allCompleted}
+      countScale={countScale}
+      hintAnim={hintAnim}
+    />
   );
 
   return (
@@ -339,6 +378,13 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
         showsVerticalScrollIndicator={false}
         scrollEnabled={!isHorizontalSwiping}
         automaticallyAdjustKeyboardInsets
+        scrollEventThrottle={16}
+        onScroll={(event) => {
+          scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+        }}
+        onLayout={(event) => {
+          scrollViewportHeightRef.current = event.nativeEvent.layout.height;
+        }}
       >
         <View ref={scrollContentRef}>
           <HabitCalendar
@@ -348,6 +394,7 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
             selectedDate={selectedDate}
             today={today}
             summary={summary}
+            celebration={celebration}
             onSelectDate={handleSelectDate}
             onPreviousWeek={withCommit(goToPreviousWeek)}
             onNextWeek={withCommit(goToNextWeek)}
@@ -357,10 +404,23 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive }) => {
             onSwipeActiveChange={setIsHorizontalSwiping}
           />
 
-          <Animated.View
-            style={[styles.listSection, { borderTopColor: themeColors.border }, cardSwipe.animatedStyle]}
-            {...cardSwipe.panHandlers}
-          >
+          {/* 週の目標を先に置く。「今日」は週の意図を受けて動く、という並び */}
+          <View style={[styles.weeklySection, { borderTopColor: themeColors.border }]}>
+            <WeeklyGoalsSection
+              ref={weeklySectionRef}
+              key={`${user?.uid ?? 'guest'}/${weeklyGoalKey(selectedDate)}`}
+              uid={user?.uid ?? null}
+              week={weeklyGoalKey(selectedDate)}
+              today={today}
+              isActive={isActive}
+              expandRequest={weeklyExpandRequest?.week === selectedWeek ? weeklyExpandRequest.nonce : 0}
+              onInputFocus={handleInputFocus}
+              onInputBlur={handleInputBlur}
+              onRevealView={revealViewIfHidden}
+            />
+          </View>
+
+          <Animated.View style={[styles.dailySection, cardSwipe.animatedStyle]} {...cardSwipe.panHandlers}>
             <HabitList
               ref={dailyListRef}
               header={listHeader}
@@ -409,37 +469,16 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl,
   },
   // カレンダーとの間は記録一覧のカード上部と同じ細い区切り線
-  listSection: {
+  weeklySection: {
     marginHorizontal: spacing.padding.screen,
     marginTop: spacing.sm,
     paddingTop: spacing.lg,
     borderTopWidth: spacing.borderWidth,
   },
-  titleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  sectionTitle: {
-    flexShrink: 1,
-    fontSize: fonts.size.body,
-    fontFamily: fonts.family.bold,
-    ...textBase,
-  },
-  countLabel: {
-    flexShrink: 0,
-    fontSize: fonts.size.labelSmall,
-    fontFamily: fonts.family.bold,
-    ...textBase,
-  },
-  hint: {
-    fontSize: fonts.size.labelSmall,
-    fontFamily: fonts.family.regular,
-    lineHeight: 18,
-    marginBottom: spacing.md,
-    ...textBase,
+  // 日次カードは週のカードの下に置く（候補チップは各カードの中にあるので、カード同士の間隔だけ空ける）
+  dailySection: {
+    marginHorizontal: spacing.padding.screen,
+    marginTop: spacing.lg,
   },
 });
 

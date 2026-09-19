@@ -13,7 +13,12 @@ import { getColors, fonts, spacing, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useCalendar } from '../../hooks/useCalendar';
 import { DiaryEntry, loadDiaryEntriesByMonth } from '../../utils/storage';
-import { formatDateToString } from '../../utils/dateUtils';
+import {
+  formatDateToString,
+  WEEKDAY_LABELS_FROM_MONDAY,
+  SATURDAY_COLUMN,
+  SUNDAY_COLUMN,
+} from '../../utils/dateUtils';
 
 interface DatePickerModalProps {
   visible: boolean;
@@ -160,14 +165,14 @@ const DatePickerModal: React.FC<DatePickerModalProps> = ({
               </View>
 
               <View style={styles.weekdayHeader}>
-                {['日', '月', '火', '水', '木', '金', '土'].map((day, index) => (
+                {WEEKDAY_LABELS_FROM_MONDAY.map((day, index) => (
                   <View key={day} style={styles.weekdayCell}>
                     <Text
                       style={[
                         styles.weekdayText,
                         { color: themeColors.text.secondary },
-                        index === 0 && styles.sundayText,
-                        index === 6 && styles.saturdayText,
+                        index === SUNDAY_COLUMN && styles.sundayText,
+                        index === SATURDAY_COLUMN && styles.saturdayText,
                       ]}
                     >
                       {day}

@@ -13,10 +13,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { fonts, spacing, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
-import { useWeeklyInsight, isLastWeek, MIN_ENTRIES_FOR_INSIGHT } from '../hooks/useWeeklyInsight';
+import { useWeeklyInsight, isLastWeek, isCurrentWeek, MIN_ENTRIES_FOR_INSIGHT } from '../hooks/useWeeklyInsight';
 import { WeeklyInsightCard, WeekSelector, InsightHistoryList, InsightTeaserCard } from '../components/insight';
 import { WeeklyInsightCardV2 } from '../components/insight/WeeklyInsightCardV2';
-import { isWeeklyInsightV2 } from '../types/weeklyInsight';
+import { WeeklyInsightCardV3 } from '../components/insight/WeeklyInsightCardV3';
+import { isWeeklyInsightV2, isWeeklyInsightV3 } from '../types/weeklyInsight';
 import { weeklyToHistoryItem } from '../utils/insightHistoryAdapters';
 import type { RootStackParamList } from '../types/navigation';
 
@@ -42,7 +43,9 @@ const WeeklyInsightScreen: React.FC = () => {
     state,
     error,
     currentWeekEntryCount,
+    currentWeekEntryDates,
     canGenerateInsight,
+    isWeekEndEntryMissing,
     loadOrGenerateCurrentWeekInsight,
     loadInsightForWeek,
     loadRecentInsights,
@@ -91,6 +94,13 @@ const WeeklyInsightScreen: React.FC = () => {
     }
   };
 
+  // 週セレクターのバッジ（日曜は今週もふりかえり対象になる）
+  const weekBadgeLabel = isCurrentWeek(currentWeekInfo.weekKey)
+    ? '今週'
+    : isLastWeek(currentWeekInfo.weekKey)
+      ? '先週'
+      : null;
+
   // 履歴アイテムを変換
   const historyItems = useMemo(
     () => recentInsights.map(weeklyToHistoryItem),
@@ -129,7 +139,7 @@ const WeeklyInsightScreen: React.FC = () => {
           </Text>
           {!isLoadingFromCache && !isRegenerating && (
             <Text style={[styles.loadingSubtext, { color: themeColors.text.secondary }]}>
-              時間の使い方のパターンを発見中
+              良かったこと・変えたいことを見つけています
             </Text>
           )}
         </View>
@@ -193,8 +203,19 @@ const WeeklyInsightScreen: React.FC = () => {
 
     // インサイトあり
     if (insight) {
-      // V2かV1かで表示を分岐
+      // 保存形式（V3 / V2 / V1）で表示を分岐。新規生成は常にV3、V2以前は保存済み分の読み返し用
       // 再生成中はローディング画面が表示されるため、ここでは常にfalse
+      if (isWeeklyInsightV3(insight)) {
+        return (
+          <WeeklyInsightCardV3
+            insight={insight}
+            onRegenerate={handleRegenerate}
+            canRegenerate={canRegenerate}
+            isRegenerating={false}
+            isPremium={isPremium}
+          />
+        );
+      }
       return isWeeklyInsightV2(insight) ? (
         <WeeklyInsightCardV2
           insight={insight}
@@ -234,13 +255,19 @@ const WeeklyInsightScreen: React.FC = () => {
           <Text style={[styles.readyTitle, { color: themeColors.text.primary }]}>
             週間ふりかえりを生成
           </Text>
-          <Text style={[styles.readyText, { color: themeColors.text.secondary }]}>
-            {currentWeekInfo.startDate.replace(/-/g, '/')} 〜 {currentWeekInfo.endDate.replace(/-/g, '/')}
-          </Text>
           <Text style={[styles.readySubtext, { color: themeColors.text.secondary }]}>
-            {currentWeekEntryCount}日分の記録をAIが分析し、{'\n'}
-            あなたの時間の使い方の傾向をレポートします
+            {currentWeekEntryCount}日分の記録と習慣をAIが読み、{'\n'}
+            良かったこと・変えたいこと・来週やりとげたいことをまとめます
           </Text>
+          {/* 日曜に今週をふりかえるとき、今日の日記がまだなら一言だけ添える（生成は止めない） */}
+          {isWeekEndEntryMissing && (
+            <View style={[styles.hintRow, { backgroundColor: `${themeColors.primary}12` }]}>
+              <Ionicons name="create-outline" size={16} color={themeColors.primary} />
+              <Text style={[styles.hintText, { color: themeColors.text.secondary }]}>
+                今日の日記を書いてからだと、1週間まるごと振り返れます
+              </Text>
+            </View>
+          )}
           <TouchableOpacity
             style={[styles.generateButton, { backgroundColor: themeColors.primary }]}
             onPress={handleGenerate}
@@ -304,12 +331,11 @@ const WeeklyInsightScreen: React.FC = () => {
       <WeekSelector
         startDate={currentWeekInfo.startDate}
         endDate={currentWeekInfo.endDate}
-        weekNumber={currentWeekInfo.weekNumber}
-        year={currentWeekInfo.year}
+        entryDates={currentWeekEntryDates}
         onPreviousWeek={goToPreviousWeek}
         onNextWeek={goToNextWeek}
         canGoToNextWeek={canGoToNextWeek}
-        isLastWeek={isLastWeek(currentWeekInfo.weekKey)}
+        badgeLabel={weekBadgeLabel}
       />
 
       {/* コンテンツ */}
@@ -449,18 +475,27 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     textAlign: 'center',
   },
-  readyText: {
-    fontSize: 14,
-    fontFamily: fonts.family.regular,
-    marginTop: spacing.xs,
-    textAlign: 'center',
-  },
   readySubtext: {
     fontSize: 14,
     fontFamily: fonts.family.regular,
     marginTop: spacing.md,
     textAlign: 'center',
     lineHeight: 22,
+  },
+  hintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 12,
+  },
+  hintText: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: fonts.family.regular,
+    marginLeft: spacing.xs,
+    lineHeight: 19,
   },
   generateButton: {
     flexDirection: 'row',

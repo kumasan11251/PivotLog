@@ -414,7 +414,11 @@ export const saveHabitDayToFirestore = async (
         }
         const data: HabitDayDocument = {
           date,
-          items,
+          // Firestore は undefined を「Unsupported field value」として拒否するので、値のないフィールドは落とす
+          items: items.map(
+            (item) =>
+              Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined)) as HabitItem
+          ),
           updatedAt: new Date().toISOString(),
         };
         await docRef.set(data);
@@ -538,8 +542,8 @@ export interface WeeklyInsightDocument {
   question: string;
   generatedAt: string;
   modelVersion?: string;
-  // V2 追加フィールド
-  schemaVersion?: 2;
+  // V2 / V3 追加フィールド（V3 は good / change / nextWeek を持つ。summary は履歴一覧用に good.body を入れる）
+  schemaVersion?: 2 | 3;
   intentionToAction?: {
     achieved: Array<{
       intentionDate: string;
@@ -558,6 +562,10 @@ export interface WeeklyInsightDocument {
     };
     keepDoing?: string;
   };
+  // V3 追加フィールド
+  good?: { headline: string; body: string; quotes: Array<{ date: string; quote: string }> };
+  change?: { headline: string; body: string; quotes: Array<{ date: string; quote: string }> };
+  nextWeek?: { body: string; candidates: Array<{ title: string; reason: string }> };
 }
 
 /**

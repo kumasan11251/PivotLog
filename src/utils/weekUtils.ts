@@ -3,6 +3,8 @@
  * 循環依存を避けるために、hooks/useWeeklyInsight.ts と contexts/WeeklyInsightContext.tsx から使用される共通関数をここに配置
  */
 
+import { getDaysSinceWeekStart } from './dateUtils';
+
 // 週次インサイト生成に必要な最低記録数
 export const MIN_ENTRIES_FOR_INSIGHT = 3;
 
@@ -140,10 +142,38 @@ export function isWeekBeforeCurrent(weekKey: string): boolean {
 /**
  * 週キーが先週かどうかを判定
  */
-export function isLastWeek(weekKey: string): boolean {
-  const today = new Date();
+export function isLastWeek(weekKey: string, today: Date = new Date()): boolean {
   const lastWeek = new Date(today);
   lastWeek.setDate(today.getDate() - 7);
   const lastWeekKey = getWeekKey(lastWeek);
   return weekKey === lastWeekKey;
+}
+
+/**
+ * 週キーが今週かどうかを判定
+ */
+export function isCurrentWeek(weekKey: string, today: Date = new Date()): boolean {
+  return weekKey === getWeekKey(today);
+}
+
+/**
+ * ふりかえりの対象にできる直近の週キーを返す。
+ * 週の最終日である日曜は、その日のうちに今週をふりかえれるよう今週を返す。月〜土は先週。
+ * （日曜の日記を書く前に生成すると6日分になるため、画面側で「今日の日記を書いてから」を促す）
+ */
+export function getReviewableWeekKey(today: Date = new Date()): string {
+  if (getDaysSinceWeekStart(today) === 6) {
+    return getWeekKey(today);
+  }
+  const lastWeek = new Date(today);
+  lastWeek.setDate(today.getDate() - 7);
+  return getWeekKey(lastWeek);
+}
+
+/**
+ * 週キーがふりかえりの対象にできるか（直近の対象週、またはそれより前）
+ * YYYY-Www 形式は辞書順と時系列が一致する
+ */
+export function isWeekReviewable(weekKey: string, today: Date = new Date()): boolean {
+  return weekKey <= getReviewableWeekKey(today);
 }

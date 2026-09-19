@@ -28,16 +28,6 @@ interface WeeklyInsightCardProps {
   isPremium?: boolean;
 }
 
-/**
- * 日付範囲を読みやすい形式に変換
- */
-function formatDateRange(startDate: string, endDate: string): string {
-  const [startYear, startMonth, startDay] = startDate.split('-').map(Number);
-  const [, endMonth, endDay] = endDate.split('-').map(Number);
-
-  return `${startYear}年${startMonth}月${startDay}日 〜 ${endMonth}月${endDay}日`;
-}
-
 export const WeeklyInsightCard: React.FC<WeeklyInsightCardProps> = ({
   insight,
   onRegenerate,
@@ -71,38 +61,6 @@ export const WeeklyInsightCard: React.FC<WeeklyInsightCardProps> = ({
       showsVerticalScrollIndicator={false}
       contentContainerStyle={styles.contentContainer}
     >
-      {/* ヘッダー */}
-      <View style={styles.header}>
-        <View style={[styles.iconContainer, { backgroundColor: `${themeColors.primary}20` }]}>
-          <Ionicons name="analytics" size={24} color={themeColors.primary} />
-        </View>
-        <View style={styles.headerText}>
-          <Text style={[styles.title, { color: themeColors.text.primary }]}>
-            週間ふりかえり
-          </Text>
-          <Text style={[styles.dateRange, { color: themeColors.text.secondary }]}>
-            {formatDateRange(insight.weekStartDate, insight.weekEndDate)}
-          </Text>
-        </View>
-        {/* 再生成ボタン */}
-        {canRegenerate && onRegenerate && !isRegenerating && (
-          <TouchableOpacity
-            onPress={handleRegeneratePress}
-            style={styles.regenerateButton}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Text style={[styles.regenerateIcon, { color: themeColors.text.secondary }]}>
-              ↻
-            </Text>
-          </TouchableOpacity>
-        )}
-        <View style={[styles.entryCountBadge, { backgroundColor: themeColors.primary }]}>
-          <Text style={[styles.entryCountText, { color: themeColors.text.inverse }]}>
-            {insight.entryCount}日分
-          </Text>
-        </View>
-      </View>
-
       {/* 再生成確認モーダル */}
       <Modal
         visible={showConfirmModal}
@@ -170,6 +128,21 @@ export const WeeklyInsightCard: React.FC<WeeklyInsightCardProps> = ({
         </Text>
       </View>
 
+      {/* 再生成: 読み終えた位置に控えめなテキストボタンとして置く（見出し・期間・日数は週ストリップに集約） */}
+      {canRegenerate && onRegenerate && !isRegenerating && (
+        <TouchableOpacity
+          onPress={handleRegeneratePress}
+          style={styles.regenerateFooter}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="ふりかえりを再生成"
+        >
+          <Ionicons name="refresh-outline" size={16} color={themeColors.text.secondary} />
+          <Text style={[styles.regenerateFooterText, { color: themeColors.text.secondary }]}>
+            別の視点でふりかえる
+          </Text>
+        </TouchableOpacity>
+      )}
     </ScrollView>
   );
 };
@@ -181,44 +154,6 @@ const styles = StyleSheet.create({
   contentContainer: {
     padding: spacing.lg,
     paddingBottom: spacing.xxl,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.xl,
-  },
-  iconContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  headerText: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 20,
-    fontFamily: fonts.family.bold,
-    fontWeight: '700',
-    marginBottom: 2,
-  },
-  dateRange: {
-    fontSize: fonts.size.insightSub,
-    fontFamily: fonts.family.regular,
-    lineHeight: fonts.lineHeight.insightSub,
-  },
-  entryCountBadge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: 16,
-  },
-  entryCountText: {
-    ...textBase,
-    fontSize: 12,
-    fontFamily: fonts.family.regular,
-    fontWeight: '500',
   },
   summaryContainer: {
     padding: spacing.md,
@@ -261,13 +196,20 @@ const styles = StyleSheet.create({
     fontFamily: fonts.family.regular,
     lineHeight: fonts.lineHeight.insightBody,
   },
-  regenerateButton: {
-    padding: spacing.xs,
-    marginRight: spacing.sm,
+  regenerateFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.xs,
   },
-  regenerateIcon: {
-    fontSize: 20,
-    fontWeight: '300',
+  regenerateFooterText: {
+    ...textBase,
+    fontSize: fonts.size.labelSmall,
+    fontFamily: fonts.family.regular,
+    marginLeft: spacing.xs,
   },
   modalOverlay: {
     flex: 1,

@@ -11,6 +11,7 @@ import CountdownSection from './home/CountdownSection';
 import ProgressSection from './home/ProgressSection';
 import PerspectiveSection from './home/PerspectiveSection';
 import LifeMilestoneCard from './home/LifeMilestoneCard';
+import WeekendReviewCard from './home/WeekendReviewCard';
 import SeasonalBackdrop from './home/SeasonalBackdrop';
 import NightMoon from './home/NightMoon';
 import { useTimeCalculation } from '../hooks/useTimeCalculation';
@@ -20,6 +21,9 @@ import { useTodayDiary } from '../hooks/useTodayDiary';
 import { useHomeAnimations } from '../hooks/useHomeAnimations';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useReviewRequest } from '../hooks/useReviewRequest';
+import { useWeekendReview } from '../hooks/useWeekendReview';
+import { logAnalyticsEvent } from '../services/firebase/analytics';
+import type { WeekendReviewStepKey } from '../utils/weekendReview';
 import { deriveReviewPromptTrigger } from '../utils/reviewPrompt';
 import { loadUserSettings } from '../utils/storage';
 import { getTodayDateString, getStreakInfo } from '../utils/homeHelpers';
@@ -180,6 +184,45 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
   const todayDate = getTodayDateString();
   const effectiveToday = getEffectiveToday(dayStartHour);
 
+  // 週末のふりかえり（日曜のステップカード。月曜は先週が未生成のときだけ1行版）
+  const weekendReview = useWeekendReview({
+    today: effectiveToday,
+    hasTodayEntry,
+    isActive: isActive && isDayStartHourLoaded,
+  });
+
+  const handleWeekendReviewStep = useCallback(
+    (step: WeekendReviewStepKey) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      switch (step) {
+        case 'diary':
+          logAnalyticsEvent('weekend_review_step_tapped', { step: 'diary', from: 'card' });
+          navigation.navigate('DiaryEntry', { initialDate: effectiveToday });
+          return;
+        case 'habits':
+          logAnalyticsEvent('weekend_review_step_tapped', { step: 'habits', from: 'card' });
+          weekendReview.markViewed('habits');
+          navigation.navigate('Home', { initialTab: 'habit', habitDate: effectiveToday });
+          return;
+        case 'weeklyGoals':
+          logAnalyticsEvent('weekend_review_step_tapped', { step: 'weekly_goals', from: 'card' });
+          weekendReview.markViewed('weeklyGoals');
+          navigation.navigate('Home', { initialTab: 'habit', habitDate: effectiveToday, expandWeeklyGoals: true });
+          return;
+        case 'generate':
+          logAnalyticsEvent('weekend_review_step_tapped', { step: 'generate', from: 'card' });
+          navigation.navigate('WeeklyInsight', { weekKey: weekendReview.reviewWeekKey });
+          return;
+        case 'nextWeek':
+          logAnalyticsEvent('weekend_review_step_tapped', { step: 'next_week', from: 'card' });
+          // 来週の目標は習慣タブの来週の週で決める（前週のふりかえりの候補もそこに並ぶ）
+          navigation.navigate('Home', { initialTab: 'habit', habitDate: weekendReview.nextWeekStart, expandWeeklyGoals: true });
+          return;
+      }
+    },
+    [navigation, effectiveToday, weekendReview]
+  );
+
   // 人生の節目（生後○日・残り○日・進捗○%など）。該当日は視点メッセージ枠を節目カードに差し替える
   const lifeMilestone = useMemo(
     () => (birthday && targetLifespan > 0 ? getLifeMilestoneForDate(birthday, targetLifespan, effectiveToday) : null),
@@ -259,6 +302,22 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
               />
             )}
           </View>
+
+          {/* 週末のふりかえり（日曜・月曜だけ） */}
+          {weekendReview.variant && isDayStartHourLoaded && (
+            <View style={styles.sectionWrapper}>
+              <WeekendReviewCard
+                variant={weekendReview.variant}
+                loading={weekendReview.loading}
+                steps={weekendReview.steps}
+                generate={weekendReview.generate}
+                complete={weekendReview.complete}
+                reviewWeekStart={weekendReview.reviewWeekStart}
+                entryCount={weekendReview.entryCount}
+                onPressStep={handleWeekendReviewStep}
+              />
+            </View>
+          )}
 
           {/* 下部セクション：記録ボタンとストリーク */}
           <View style={styles.bottomSection}>

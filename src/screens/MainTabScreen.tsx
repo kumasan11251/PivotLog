@@ -1,14 +1,15 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { View, StyleSheet, Keyboard } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useRoute, RouteProp } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import TabBar from '../components/common/TabBar';
 import HomeContent from '../components/HomeContent';
 import DiaryListContent from '../components/DiaryListContent';
 import HabitContent from '../components/HabitContent';
 import { colors, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
-import type { RootStackParamList, MainTabType } from '../types/navigation';
+import type { RootStackParamList, MainTabType, HomeScreenNavigationProp } from '../types/navigation';
+import type { HabitTabRequest } from '../components/HabitContent';
 import { useSyncOnReconnect } from '../hooks/useSyncOnReconnect';
 import { logAnalyticsEvent } from '../services/firebase';
 
@@ -16,6 +17,7 @@ type MainTabScreenRouteProp = RouteProp<RootStackParamList, 'Home'>;
 
 const MainTabScreen: React.FC = () => {
   const route = useRoute<MainTabScreenRouteProp>();
+  const navigation = useNavigation<HomeScreenNavigationProp>();
   const initialTab = route.params?.initialTab ?? 'home';
   const [activeTab, setActiveTab] = useState<MainTabType>(initialTab);
   const { isDark } = useTheme();
@@ -23,6 +25,19 @@ const MainTabScreen: React.FC = () => {
   useSyncOnReconnect();
 
   const [shouldRefresh, setShouldRefresh] = useState(false);
+
+  // 習慣タブへの「この日を開いて」の依頼（週末のふりかえりカード・ふりかえり末尾のボタンから）。
+  // パラメータは受け取ったら消して、戻ってきたときにまた飛ばないようにする
+  const [habitRequest, setHabitRequest] = useState<HabitTabRequest | null>(null);
+  const habitDateParam = route.params?.habitDate;
+  const expandWeeklyGoalsParam = route.params?.expandWeeklyGoals;
+  useEffect(() => {
+    if (!habitDateParam) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ルートパラメータ（外部入力）を一度だけ内部の依頼に写し、パラメータ側は消す
+    setHabitRequest({ date: habitDateParam, expandWeeklyGoals: !!expandWeeklyGoalsParam, nonce: Date.now() });
+    setActiveTab('habit');
+    navigation.setParams({ initialTab: undefined, habitDate: undefined, expandWeeklyGoals: undefined });
+  }, [habitDateParam, expandWeeklyGoalsParam, navigation]);
 
   // 計測用に現在のタブを参照で持つ（handleTabChangeを再生成せずに切り替え元を知るため）
   const activeTabRef = useRef<MainTabType>(initialTab);
@@ -68,7 +83,7 @@ const MainTabScreen: React.FC = () => {
           <DiaryListContent shouldRefresh={shouldRefresh} />
         </View>
         <View style={[styles.tabContent, activeTab !== 'habit' && styles.hidden]}>
-          <HabitContent isActive={activeTab === 'habit'} />
+          <HabitContent isActive={activeTab === 'habit'} request={habitRequest} />
         </View>
       </View>
       <TabBar activeTab={activeTab} onTabChange={handleTabChange} />

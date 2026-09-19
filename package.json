@@ -3,6 +3,12 @@
   "version": "1.0.0",
   "main": "index.ts",
   "scripts": {
+    "typecheck:app": "tsc --noEmit -p tsconfig.app.json",
+    "test:weekly-goals": "node --test scripts/weekly-goals.test.cjs",
+    "test:habit-achievement": "node --test scripts/habit-achievement.test.cjs",
+    "test:weekly-insight-goals": "node --test scripts/weekly-insight-goals.test.cjs",
+    "test:week-utils": "node --test scripts/week-utils.test.cjs",
+    "test:weekend-review": "node --test scripts/weekend-review.test.cjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

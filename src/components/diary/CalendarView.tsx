@@ -14,10 +14,12 @@ import { getColors, fonts, spacing, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import { DiaryEntry } from '../../utils/storage';
 import { useCalendar } from '../../hooks/useCalendar';
+import { WEEKDAY_LABELS_FROM_MONDAY, SATURDAY_COLUMN, SUNDAY_COLUMN } from '../../utils/dateUtils';
 import DiaryCard, { formatDateParts } from './DiaryCard';
 
 const CARD_HEIGHT = 110;
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+// 月曜始まり（習慣タブのカレンダーと同じ並び）
+const WEEKDAYS = WEEKDAY_LABELS_FROM_MONDAY;
 
 // 横スワイプによる月移動の判定・演出パラメータ
 const SWIPE_TRIGGER_DISTANCE = 60;
@@ -270,8 +272,8 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                 style={[
                   styles.weekdayHeaderText,
                   { color: themeColors.text.secondary },
-                  index === 0 && styles.sundayText,
-                  index === 6 && styles.saturdayText,
+                  index === SUNDAY_COLUMN && styles.sundayText,
+                  index === SATURDAY_COLUMN && styles.saturdayText,
                 ]}
               >
                 {day}

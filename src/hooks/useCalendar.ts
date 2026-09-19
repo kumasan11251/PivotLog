@@ -1,5 +1,6 @@
 import { useMemo, useCallback } from 'react';
 import { DiaryEntry } from '../utils/storage';
+import { getDaysSinceWeekStart } from '../utils/dateUtils';
 
 interface CalendarDay {
   day: number | null;
@@ -7,6 +8,7 @@ interface CalendarDay {
   dateString: string | null;
   isToday: boolean;
   isFuture: boolean;
+  /** 実際の曜日（0=日 … 6=土）。列位置ではないので土日の色分けに使う */
   dayOfWeek: number;
 }
 
@@ -42,6 +44,8 @@ export const useCalendar = ({
     const lastDay = new Date(selectedYear, selectedMonth, 0);
     const daysInMonth = lastDay.getDate();
     const startDayOfWeek = firstDay.getDay();
+    // 月曜始まりのグリッド: 1日の前に入れる空白マスの数（アプリ全体で週の起点を月曜に統一）
+    const leadingBlanks = getDaysSinceWeekStart(firstDay);
 
     const diaryDates = new Set(
       filteredDiaries.map((d) => parseInt(d.date.split('-')[2], 10))
@@ -64,15 +68,15 @@ export const useCalendar = ({
     const result: CalendarWeek[] = [];
     let currentWeek: CalendarDay[] = [];
 
-    // 最初の週の空白
-    for (let i = 0; i < startDayOfWeek; i++) {
+    // 最初の週の空白（列 i の実際の曜日は月曜始まりなので (i + 1) % 7）
+    for (let i = 0; i < leadingBlanks; i++) {
       currentWeek.push({
         day: null,
         hasDiary: false,
         dateString: null,
         isToday: false,
         isFuture: false,
-        dayOfWeek: i,
+        dayOfWeek: (i + 1) % 7,
       });
     }
 
@@ -101,7 +105,6 @@ export const useCalendar = ({
 
     // 最後の週の空白
     if (currentWeek.length > 0) {
-      let dayOfWeek = currentWeek.length;
       while (currentWeek.length < 7) {
         currentWeek.push({
           day: null,
@@ -109,9 +112,8 @@ export const useCalendar = ({
           dateString: null,
           isToday: false,
           isFuture: false,
-          dayOfWeek,
+          dayOfWeek: (currentWeek.length + 1) % 7,
         });
-        dayOfWeek++;
       }
       result.push({ days: currentWeek });
     }

@@ -30,15 +30,18 @@ function formatDateRangeShort(startDate: string, endDate: string): string {
  */
 export function weeklyToHistoryItem(doc: WeeklyInsightDocument): InsightHistoryItem {
   const { year, weekNumber } = formatWeekKey(doc.weekKey);
+  // V3 は良かったこと・変えたいことの見出しをタグに、良かったことの本文を要約に使う
+  const isV3 = doc.schemaVersion === 3 && !!doc.good && !!doc.change;
+  const tags = isV3
+    ? [doc.good!.headline, doc.change!.headline].filter(Boolean).map((title) => ({ title }))
+    : doc.patterns.map((p) => ({ title: p.title }));
   return {
     key: doc.weekKey,
     title: `${year}年 第${weekNumber}週`,
     dateRange: formatDateRangeShort(doc.weekStartDate, doc.weekEndDate),
-    summary: doc.summary,
+    summary: isV3 ? doc.good!.body : doc.summary,
     entryCount: doc.entryCount,
-    tags: doc.patterns.length > 0
-      ? doc.patterns.map((p) => ({ title: p.title }))
-      : undefined,
+    tags: tags.length > 0 ? tags : undefined,
     iconName: 'analytics',
   };
 }

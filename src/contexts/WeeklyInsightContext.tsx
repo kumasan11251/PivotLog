@@ -11,15 +11,17 @@ import {
   getWeeklyInsightFromFirestore,
   saveWeeklyInsightToFirestore,
 } from '../services/firebase/firestore';
+import { getCurrentUser } from '../services/firebase/auth';
 import {
-  generateWeeklyInsightV2ViaCloudFunctions,
-  GenerateWeeklyInsightRequest,
+  generateWeeklyInsightV3ViaCloudFunctions,
+  GenerateWeeklyInsightV3Request,
 } from '../services/firebase/functions';
-import type { WeeklyInsightData, WeeklyInsightDataV2 } from '../types/weeklyInsight';
-import {
-  getWeekInfoFromKey,
-  MIN_ENTRIES_FOR_INSIGHT,
-} from '../utils/weekUtils';
+import type { WeeklyInsightDataV3, WeeklyInsightUnion } from '../types/weeklyInsight';
+import { getWeekInfoFromKey, MIN_ENTRIES_FOR_INSIGHT } from '../utils/weekUtils';
+import { documentToWeeklyInsight, weeklyInsightV3ToDocument } from '../utils/weeklyInsightDocument';
+import { loadHabitsForDates } from '../utils/habitStorage';
+import { loadWeeklyGoals } from '../utils/weeklyGoalStorage';
+import { getWeekDateStrings } from '../utils/dateUtils';
 
 /** 生成タスクの状態 */
 export type GenerationStatus = 'idle' | 'generating' | 'completed' | 'error';
@@ -32,8 +34,7 @@ interface GenerationTask {
   completedAt?: number;
 }
 
-/** V1またはV2のインサイトデータ */
-type WeeklyInsightUnion = WeeklyInsightData | WeeklyInsightDataV2;
+type CompletionCallback = (insight: WeeklyInsightUnion | null, error?: string) => void;
 
 interface WeeklyInsightContextType {
   /** 各週の生成状態 */
@@ -45,7 +46,7 @@ interface WeeklyInsightContextType {
   /** インサイトを再生成（キャッシュを無視して強制的に生成） */
   regenerateGeneration: (weekKey: string) => Promise<void>;
   /** 生成完了時のコールバックを登録 */
-  subscribeToCompletion: (weekKey: string, callback: (insight: WeeklyInsightUnion | null, error?: string) => void) => () => void;
+  subscribeToCompletion: (weekKey: string, callback: CompletionCallback) => () => void;
   /** 生成結果を取得（キャッシュから） */
   getGeneratedInsight: (weekKey: string) => Promise<WeeklyInsightUnion | null>;
 }
@@ -56,12 +57,97 @@ interface WeeklyInsightProviderProps {
   children: React.ReactNode;
 }
 
+/**
+ * 端末キャッシュにある、その週の習慣と週の目標を集める（V3の入力。読めなくても生成は続ける）
+ * サーバー側でも Firestore から補完されるが、端末のキャッシュのほうが新しいことがあるので渡す
+ */
+const collectHabitContext = async (
+  weekStartDate: string
+): Promise<Pick<GenerateWeeklyInsightV3Request, 'habits' | 'weeklyGoals'>> => {
+  try {
+    const dates = getWeekDateStrings(weekStartDate);
+    const uid = getCurrentUser()?.uid ?? null;
+    const [habitsByDate, goals] = await Promise.all([
+      loadHabitsForDates(dates),
+      loadWeeklyGoals(uid, weekStartDate),
+    ]);
+    return {
+      habits: dates
+        .filter((date) => (habitsByDate[date]?.length ?? 0) > 0)
+        .map((date) => ({
+          date,
+          items: habitsByDate[date].map((item) => ({ title: item.title, completed: item.completed })),
+        })),
+      weeklyGoals: goals.goals.map((goal) => ({ title: goal.title, completed: goal.completed })),
+    };
+  } catch (error) {
+    console.warn('[WeeklyInsightContext] 習慣・週の目標の読み込みに失敗（日記のみで生成）:', error);
+    return {};
+  }
+};
+
+/**
+ * 週のインサイトを Cloud Functions で生成し、Firestore に保存して返す。
+ * 記録不足や設定なしは Error として投げる（呼び出し側でメッセージにする）
+ */
+const generateAndSaveInsight = async (weekKey: string): Promise<WeeklyInsightDataV3> => {
+  const weekInfo = getWeekInfoFromKey(weekKey);
+
+  const entries = await getDiariesByDateRangeFromFirestore(weekInfo.startDate, weekInfo.endDate);
+  if (entries.length < MIN_ENTRIES_FOR_INSIGHT) {
+    throw new Error(
+      `週次インサイトの生成には${MIN_ENTRIES_FOR_INSIGHT}日以上の記録が必要です。この週は${entries.length}日分の記録でした。`
+    );
+  }
+
+  const settings = await loadUserSettings();
+  if (!settings) {
+    throw new Error('設定が見つかりません');
+  }
+
+  const currentAge = calculateCurrentAge(settings.birthday);
+  const timeLeft = calculateTimeLeft(settings.birthday, settings.targetLifespan);
+  const habitContext = await collectHabitContext(weekInfo.startDate);
+
+  const request: GenerateWeeklyInsightV3Request = {
+    entries: entries.map((e) => ({
+      date: e.date,
+      goodTime: e.goodTime,
+      wastedTime: e.wastedTime,
+      tomorrow: e.tomorrow,
+    })),
+    currentAge,
+    remainingYears: timeLeft.totalYears,
+    remainingDays: timeLeft.totalDays,
+    weekStartDate: weekInfo.startDate,
+    weekEndDate: weekInfo.endDate,
+    ...habitContext,
+  };
+
+  const response = await generateWeeklyInsightV3ViaCloudFunctions(request);
+
+  const newInsight: WeeklyInsightDataV3 = {
+    weekStartDate: weekInfo.startDate,
+    weekEndDate: weekInfo.endDate,
+    entryCount: entries.length,
+    good: response.good,
+    change: response.change,
+    nextWeek: response.nextWeek,
+    generatedAt: response.generatedAt,
+    modelVersion: response.modelVersion,
+    schemaVersion: 3,
+  };
+
+  await saveWeeklyInsightToFirestore(weeklyInsightV3ToDocument(weekKey, newInsight));
+  return newInsight;
+};
+
 export const WeeklyInsightProvider: React.FC<WeeklyInsightProviderProps> = ({ children }) => {
   // 生成タスクの状態を管理
   const [generationTasks, setGenerationTasks] = useState<Map<string, GenerationTask>>(new Map());
 
   // コールバック登録用のRef（再レンダリング時に失われないように）
-  const completionCallbacksRef = useRef<Map<string, Set<(insight: WeeklyInsightUnion | null, error?: string) => void>>>(new Map());
+  const completionCallbacksRef = useRef<Map<string, Set<CompletionCallback>>>(new Map());
 
   // 進行中のPromiseを保持（重複実行防止）
   const activeGenerationsRef = useRef<Map<string, Promise<WeeklyInsightUnion | null>>>(new Map());
@@ -96,8 +182,11 @@ export const WeeklyInsightProvider: React.FC<WeeklyInsightProviderProps> = ({ ch
     }
   }, []);
 
-  // インサイト生成を開始
-  const startGeneration = useCallback(async (weekKey: string): Promise<void> => {
+  /**
+   * 生成タスクを1本だけ走らせる共通処理。
+   * useCache=true ならまず Firestore のキャッシュを見て、あれば生成せずに返す（再生成では無視する）
+   */
+  const runGeneration = useCallback(async (weekKey: string, useCache: boolean): Promise<void> => {
     // 既に生成中の場合は、そのPromiseを待つ
     const activeGeneration = activeGenerationsRef.current.get(weekKey);
     if (activeGeneration) {
@@ -105,143 +194,21 @@ export const WeeklyInsightProvider: React.FC<WeeklyInsightProviderProps> = ({ ch
       return;
     }
 
-    // 既に完了している場合はスキップ
-    const currentStatus = generationTasks.get(weekKey)?.status;
-    if (currentStatus === 'completed') {
-      return;
-    }
-
-    // 生成開始
     updateTask(weekKey, { status: 'generating', startedAt: Date.now(), error: undefined });
 
     const generationPromise = (async (): Promise<WeeklyInsightUnion | null> => {
       try {
-        // まずキャッシュを確認
-        const cached = await getWeeklyInsightFromFirestore(weekKey);
-        if (cached) {
-          // V2キャッシュの場合
-          if (cached.schemaVersion === 2 && cached.intentionToAction && cached.actionSuggestion) {
-            const insightV2: WeeklyInsightDataV2 = {
-              weekStartDate: cached.weekStartDate,
-              weekEndDate: cached.weekEndDate,
-              entryCount: cached.entryCount,
-              intentionToAction: cached.intentionToAction,
-              patterns: cached.patterns.map(p => ({
-                type: p.type as WeeklyInsightDataV2['patterns'][0]['type'],
-                title: p.title,
-                description: p.description,
-                examples: p.examples || [],
-                insight: p.insight || '',
-              })),
-              actionSuggestion: cached.actionSuggestion,
-              generatedAt: cached.generatedAt,
-              modelVersion: cached.modelVersion,
-              schemaVersion: 2,
-            };
+        if (useCache) {
+          const cached = await getWeeklyInsightFromFirestore(weekKey);
+          if (cached) {
+            const insight = documentToWeeklyInsight(cached);
             updateTask(weekKey, { status: 'completed', completedAt: Date.now() });
-            notifyCompletion(weekKey, insightV2);
-            return insightV2;
+            notifyCompletion(weekKey, insight);
+            return insight;
           }
-          // V1キャッシュの場合（後方互換性）
-          const insight: WeeklyInsightData = {
-            weekStartDate: cached.weekStartDate,
-            weekEndDate: cached.weekEndDate,
-            entryCount: cached.entryCount,
-            summary: cached.summary,
-            patterns: cached.patterns.map(p => ({
-              ...p,
-              type: p.type as WeeklyInsightData['patterns'][0]['type'],
-            })),
-            question: cached.question,
-            generatedAt: cached.generatedAt,
-            modelVersion: cached.modelVersion,
-          };
-          updateTask(weekKey, { status: 'completed', completedAt: Date.now() });
-          notifyCompletion(weekKey, insight);
-          return insight;
         }
 
-        // 週情報を取得
-        const weekInfo = getWeekInfoFromKey(weekKey);
-
-        // 日記エントリを取得
-        const entries = await getDiariesByDateRangeFromFirestore(
-          weekInfo.startDate,
-          weekInfo.endDate
-        );
-
-        if (entries.length < MIN_ENTRIES_FOR_INSIGHT) {
-          const errorMsg = `週次インサイトの生成には${MIN_ENTRIES_FOR_INSIGHT}日以上の記録が必要です。この週は${entries.length}日分の記録でした。`;
-          updateTask(weekKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
-          notifyCompletion(weekKey, null, errorMsg);
-          return null;
-        }
-
-        // ユーザー設定を取得
-        const settings = await loadUserSettings();
-        if (!settings) {
-          const errorMsg = '設定が見つかりません';
-          updateTask(weekKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
-          notifyCompletion(weekKey, null, errorMsg);
-          return null;
-        }
-
-        const currentAge = calculateCurrentAge(settings.birthday);
-        const timeLeft = calculateTimeLeft(settings.birthday, settings.targetLifespan);
-
-        // Cloud FunctionsでV2インサイトを生成
-        const request: GenerateWeeklyInsightRequest = {
-          entries: entries.map(e => ({
-            date: e.date,
-            goodTime: e.goodTime,
-            wastedTime: e.wastedTime,
-            tomorrow: e.tomorrow,
-          })),
-          currentAge,
-          remainingYears: timeLeft.totalYears,
-          remainingDays: timeLeft.totalDays,
-          weekStartDate: weekInfo.startDate,
-          weekEndDate: weekInfo.endDate,
-        };
-
-        const response = await generateWeeklyInsightV2ViaCloudFunctions(request);
-
-        // V2結果を整形
-        const newInsight: WeeklyInsightDataV2 = {
-          weekStartDate: weekInfo.startDate,
-          weekEndDate: weekInfo.endDate,
-          entryCount: entries.length,
-          intentionToAction: response.intentionToAction,
-          patterns: response.patterns.map(p => ({
-            type: p.type as WeeklyInsightDataV2['patterns'][0]['type'],
-            title: p.title,
-            description: p.description,
-            examples: p.examples,
-            insight: p.insight,
-          })),
-          actionSuggestion: response.actionSuggestion,
-          generatedAt: response.generatedAt,
-          modelVersion: response.modelVersion,
-          schemaVersion: 2,
-        };
-
-        // Firestoreに保存（V2形式）
-        await saveWeeklyInsightToFirestore({
-          weekKey,
-          weekStartDate: newInsight.weekStartDate,
-          weekEndDate: newInsight.weekEndDate,
-          entryCount: newInsight.entryCount,
-          // V2ではsummary/questionは使わないが、ドキュメント型の互換性のために空文字をセット
-          summary: '',
-          question: '',
-          patterns: newInsight.patterns,
-          intentionToAction: newInsight.intentionToAction,
-          actionSuggestion: newInsight.actionSuggestion,
-          generatedAt: newInsight.generatedAt,
-          modelVersion: newInsight.modelVersion,
-          schemaVersion: 2,
-        });
-
+        const newInsight = await generateAndSaveInsight(weekKey);
         updateTask(weekKey, { status: 'completed', completedAt: Date.now() });
         notifyCompletion(weekKey, newInsight);
         return newInsight;
@@ -257,135 +224,27 @@ export const WeeklyInsightProvider: React.FC<WeeklyInsightProviderProps> = ({ ch
       }
     })();
 
-    // 進行中のPromiseを保持
+    // 進行中のPromiseを保持し、await されている場合は完了を待つ
     activeGenerationsRef.current.set(weekKey, generationPromise);
-
-    // 呼び出し元には即座に返す（バックグラウンド実行）
-    // ただし、await されている場合は完了を待つ
-    await generationPromise;
-  }, [generationTasks, updateTask, notifyCompletion]);
-
-  // インサイトを再生成（キャッシュを無視して強制的に生成）
-  const regenerateGeneration = useCallback(async (weekKey: string): Promise<void> => {
-    // 既に生成中の場合は、そのPromiseを待つ
-    const activeGeneration = activeGenerationsRef.current.get(weekKey);
-    if (activeGeneration) {
-      await activeGeneration;
-      return;
-    }
-
-    // 再生成開始（キャッシュの状態に関係なく開始）
-    updateTask(weekKey, { status: 'generating', startedAt: Date.now(), error: undefined });
-
-    const generationPromise = (async (): Promise<WeeklyInsightUnion | null> => {
-      try {
-        // 週情報を取得
-        const weekInfo = getWeekInfoFromKey(weekKey);
-
-        // 日記エントリを取得
-        const entries = await getDiariesByDateRangeFromFirestore(
-          weekInfo.startDate,
-          weekInfo.endDate
-        );
-
-        if (entries.length < MIN_ENTRIES_FOR_INSIGHT) {
-          const errorMsg = `週次インサイトの生成には${MIN_ENTRIES_FOR_INSIGHT}日以上の記録が必要です。この週は${entries.length}日分の記録でした。`;
-          updateTask(weekKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
-          notifyCompletion(weekKey, null, errorMsg);
-          return null;
-        }
-
-        // ユーザー設定を取得
-        const settings = await loadUserSettings();
-        if (!settings) {
-          const errorMsg = '設定が見つかりません';
-          updateTask(weekKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
-          notifyCompletion(weekKey, null, errorMsg);
-          return null;
-        }
-
-        const currentAge = calculateCurrentAge(settings.birthday);
-        const timeLeft = calculateTimeLeft(settings.birthday, settings.targetLifespan);
-
-        // Cloud FunctionsでV2インサイトを生成（キャッシュを無視）
-        const request: GenerateWeeklyInsightRequest = {
-          entries: entries.map(e => ({
-            date: e.date,
-            goodTime: e.goodTime,
-            wastedTime: e.wastedTime,
-            tomorrow: e.tomorrow,
-          })),
-          currentAge,
-          remainingYears: timeLeft.totalYears,
-          remainingDays: timeLeft.totalDays,
-          weekStartDate: weekInfo.startDate,
-          weekEndDate: weekInfo.endDate,
-        };
-
-        const response = await generateWeeklyInsightV2ViaCloudFunctions(request);
-
-        // V2結果を整形
-        const newInsight: WeeklyInsightDataV2 = {
-          weekStartDate: weekInfo.startDate,
-          weekEndDate: weekInfo.endDate,
-          entryCount: entries.length,
-          intentionToAction: response.intentionToAction,
-          patterns: response.patterns.map(p => ({
-            type: p.type as WeeklyInsightDataV2['patterns'][0]['type'],
-            title: p.title,
-            description: p.description,
-            examples: p.examples,
-            insight: p.insight,
-          })),
-          actionSuggestion: response.actionSuggestion,
-          generatedAt: response.generatedAt,
-          modelVersion: response.modelVersion,
-          schemaVersion: 2,
-        };
-
-        // Firestoreに保存（V2形式で上書き）
-        await saveWeeklyInsightToFirestore({
-          weekKey,
-          weekStartDate: newInsight.weekStartDate,
-          weekEndDate: newInsight.weekEndDate,
-          entryCount: newInsight.entryCount,
-          summary: '',
-          question: '',
-          patterns: newInsight.patterns,
-          intentionToAction: newInsight.intentionToAction,
-          actionSuggestion: newInsight.actionSuggestion,
-          generatedAt: newInsight.generatedAt,
-          modelVersion: newInsight.modelVersion,
-          schemaVersion: 2,
-        });
-
-        updateTask(weekKey, { status: 'completed', completedAt: Date.now() });
-        notifyCompletion(weekKey, newInsight);
-        return newInsight;
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : '週次インサイトの再生成に失敗しました';
-        console.error('週次インサイトの再生成に失敗:', err);
-        updateTask(weekKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
-        notifyCompletion(weekKey, null, errorMsg);
-        return null;
-      } finally {
-        // 完了後にマップから削除
-        activeGenerationsRef.current.delete(weekKey);
-      }
-    })();
-
-    // 進行中のPromiseを保持
-    activeGenerationsRef.current.set(weekKey, generationPromise);
-
-    // 完了を待つ
     await generationPromise;
   }, [updateTask, notifyCompletion]);
 
+  // インサイト生成を開始
+  const startGeneration = useCallback(async (weekKey: string): Promise<void> => {
+    // 既に完了している場合はスキップ（生成中は runGeneration 側で待つ）
+    if (generationTasks.get(weekKey)?.status === 'completed' && !activeGenerationsRef.current.has(weekKey)) {
+      return;
+    }
+    await runGeneration(weekKey, true);
+  }, [generationTasks, runGeneration]);
+
+  // インサイトを再生成（キャッシュを無視して強制的に生成）
+  const regenerateGeneration = useCallback(async (weekKey: string): Promise<void> => {
+    await runGeneration(weekKey, false);
+  }, [runGeneration]);
+
   // 完了コールバックを登録
-  const subscribeToCompletion = useCallback((
-    weekKey: string,
-    callback: (insight: WeeklyInsightUnion | null, error?: string) => void
-  ): (() => void) => {
+  const subscribeToCompletion = useCallback((weekKey: string, callback: CompletionCallback): (() => void) => {
     if (!completionCallbacksRef.current.has(weekKey)) {
       completionCallbacksRef.current.set(weekKey, new Set());
     }
@@ -406,43 +265,7 @@ export const WeeklyInsightProvider: React.FC<WeeklyInsightProviderProps> = ({ ch
   // 生成結果を取得（キャッシュから）
   const getGeneratedInsight = useCallback(async (weekKey: string): Promise<WeeklyInsightUnion | null> => {
     const cached = await getWeeklyInsightFromFirestore(weekKey);
-    if (!cached) return null;
-
-    // V2キャッシュの場合
-    if (cached.schemaVersion === 2 && cached.intentionToAction && cached.actionSuggestion) {
-      return {
-        weekStartDate: cached.weekStartDate,
-        weekEndDate: cached.weekEndDate,
-        entryCount: cached.entryCount,
-        intentionToAction: cached.intentionToAction,
-        patterns: cached.patterns.map(p => ({
-          type: p.type as WeeklyInsightDataV2['patterns'][0]['type'],
-          title: p.title,
-          description: p.description,
-          examples: p.examples || [],
-          insight: p.insight || '',
-        })),
-        actionSuggestion: cached.actionSuggestion,
-        generatedAt: cached.generatedAt,
-        modelVersion: cached.modelVersion,
-        schemaVersion: 2,
-      };
-    }
-
-    // V1キャッシュの場合（後方互換性）
-    return {
-      weekStartDate: cached.weekStartDate,
-      weekEndDate: cached.weekEndDate,
-      entryCount: cached.entryCount,
-      summary: cached.summary,
-      patterns: cached.patterns.map(p => ({
-        ...p,
-        type: p.type as WeeklyInsightData['patterns'][0]['type'],
-      })),
-      question: cached.question,
-      generatedAt: cached.generatedAt,
-      modelVersion: cached.modelVersion,
-    };
+    return cached ? documentToWeeklyInsight(cached) : null;
   }, []);
 
   const value: WeeklyInsightContextType = {

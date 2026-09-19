@@ -1,15 +1,30 @@
-import React, { useMemo, forwardRef, useImperativeHandle } from 'react';
+import React, { useMemo, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated } from 'react-native';
 import { useHorizontalSwipe } from '../../hooks/useHorizontalSwipe';
-import { parseLocalDateString, getMonthGridWeeks } from '../../utils/dateUtils';
+import { useReduceMotion } from '../../hooks/useReduceMotion';
+import {
+  parseLocalDateString,
+  getMonthGridWeeks,
+  addDaysToDateString,
+  WEEKDAY_LABELS_FROM_MONDAY,
+  SATURDAY_COLUMN,
+  SUNDAY_COLUMN,
+} from '../../utils/dateUtils';
+import { getHabitAchievementLevel, getHabitFillOpacity, getHabitChainLink } from '../../utils/habitAchievement';
 import type { HabitSummaryByDate } from '../../hooks/useDailyHabits';
 import type { HabitCalendarMode } from '../../types/habit';
 import { fonts, spacing, textBase, getColors } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+// 月曜始まり（記録一覧のカレンダー・週の目標・週次インサイトと同じ区切り）
+const WEEKDAYS = WEEKDAY_LABELS_FROM_MONDAY;
 const SUNDAY_COLOR = '#E57373';
 const SATURDAY_COLOR = '#64B5F6';
+/** 一部達成が絡む鎖の淡さ */
+const LIGHT_CHAIN_OPACITY = 0.45;
+
+const weekdayLabelColor = (weekdayIndex: number, fallback: string): string =>
+  weekdayIndex === SUNDAY_COLUMN ? SUNDAY_COLOR : weekdayIndex === SATURDAY_COLUMN ? SATURDAY_COLOR : fallback;
 
 /** ヘッダー下バーの矢印から、スワイプと同じ演出で期間を移動させるためのハンドル */
 export interface HabitCalendarHandle {
@@ -17,13 +32,20 @@ export interface HabitCalendarHandle {
   goNext: () => void;
 }
 
+/** 最後の1つを完了した瞬間の演出の合図。tick が変わるたびに date の丸を塗り直す */
+export interface HabitCalendarCelebration {
+  date: string;
+  tick: number;
+}
+
 interface HabitCalendarProps {
   mode: HabitCalendarMode;
-  /** 日曜始まりの7日分の日付（YYYY-MM-DD）。週モードで使用 */
+  /** 月曜始まりの7日分の日付（YYYY-MM-DD）。週モードで使用 */
   weekDates: string[];
   selectedDate: string;
   today: string;
   summary: HabitSummaryByDate;
+  celebration?: HabitCalendarCelebration | null;
   onSelectDate: (date: string) => void;
   onPreviousWeek: () => void;
   onNextWeek: () => void;
@@ -42,6 +64,7 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
       selectedDate,
       today,
       summary,
+      celebration,
       onSelectDate,
       onPreviousWeek,
       onNextWeek,
@@ -56,6 +79,34 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
     const themeColors = useMemo(() => getColors(isDark), [isDark]);
     const isMonthMode = mode === 'month';
     const isViewingToday = selectedDate === today;
+    const reduceMotion = useReduceMotion();
+
+    // 完了の瞬間: その日の丸の塗りが中心からふわっと広がり、少し遅れて鎖の線が現れる
+    // 紙のカレンダーに丸をつける手触りに寄せて、静かに1回だけ動かす
+    const fillScale = useMemo(() => new Animated.Value(1), []);
+    const chainOpacity = useMemo(() => new Animated.Value(1), []);
+    const celebrationDate = celebration?.date;
+    const celebrationTick = celebration?.tick;
+    useEffect(() => {
+      if (!celebrationTick || reduceMotion) return;
+      fillScale.setValue(0.5);
+      chainOpacity.setValue(0);
+      Animated.parallel([
+        Animated.spring(fillScale, {
+          toValue: 1,
+          damping: 12,
+          stiffness: 180,
+          mass: 0.8,
+          useNativeDriver: true,
+        }),
+        Animated.timing(chainOpacity, {
+          toValue: 1,
+          duration: 360,
+          delay: 200,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }, [celebrationTick, reduceMotion, fillScale, chainOpacity]);
 
     // 横スワイプで前後の週/月へ（習慣カードの日送りと同じ演出・同じ方向の約束）
     const swipe = useHorizontalSwipe({
@@ -75,56 +126,75 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
 
     const monthWeeks = useMemo(() => (isMonthMode ? getMonthGridWeeks(selectedDate) : []), [isMonthMode, selectedDate]);
 
-    const renderIndicator = (date: string, isSelected: boolean) => {
-      const day = summary[date];
-      const total = day?.total ?? 0;
-      const completed = day?.completed ?? 0;
+    const linkTo = (date: string, neighbor: string | null | undefined) =>
+      neighbor ? getHabitChainLink(summary[date], summary[neighbor]) : 'none';
 
-      // 未設定: ごく薄い点
-      if (total === 0) {
-        return <View style={[styles.indicatorEmpty, { backgroundColor: themeColors.border }]} />;
-      }
-      // 全部達成: 塗りの丸
-      if (completed === total) {
-        return <View style={[styles.indicator, { backgroundColor: themeColors.primary }]} />;
-      }
-      // 一部達成: 左半分だけ塗った丸
-      if (completed > 0) {
-        return (
-          <View style={[styles.indicator, styles.indicatorRing, { borderColor: themeColors.primary }]}>
-            <View style={[styles.indicatorHalf, { backgroundColor: themeColors.primary }]} />
-          </View>
-        );
-      }
-      // 設定済み・未達成: 輪だけ
-      return (
-        <View
-          style={[
-            styles.indicator,
-            styles.indicatorRing,
-            { borderColor: isSelected ? themeColors.primary : themeColors.text.placeholder },
-          ]}
-        />
-      );
-    };
+    /** 鎖の線のスタイル。全部達成同士は太く濃く、一部達成が絡むと細く淡く。演出中はふわっと現れる */
+    const chainLineStyle = (link: 'light' | 'strong', animate: boolean) => [
+      styles.chainLine,
+      compactChainStyle(link),
+      { backgroundColor: themeColors.primary },
+      link === 'light'
+        ? { opacity: animate ? Animated.multiply(chainOpacity, LIGHT_CHAIN_OPACITY) : LIGHT_CHAIN_OPACITY }
+        : animate && { opacity: chainOpacity },
+    ];
+
+    const compactChainStyle = (link: 'light' | 'strong') =>
+      isMonthMode
+        ? link === 'strong'
+          ? styles.chainLineCompact
+          : styles.chainLineLightCompact
+        : link === 'strong'
+          ? null
+          : styles.chainLineLight;
 
     /**
      * 1日分のマス。週モードは曜日ラベル付きの大きめ、月モードはコンパクト
+     * - 達成度は日付の丸そのものの塗りで表す（1件でも達成すれば薄く、全部達成で濃く）
+     * - 項目があって未達成の日は細い輪、項目のない日は数字だけ
+     * - 1つでもやりとげた日が隣り合うと、丸同士を鎖の線でつなぐ（全部達成同士は太く、一部達成が絡むと細く）
+     * - 選択中は外側の輪、今日は数字の下の小さな点
      */
-    const renderDayCell = (date: string, weekdayIndex: number, compact: boolean) => {
+    const renderDayCell = (
+      date: string,
+      weekdayIndex: number,
+      compact: boolean,
+      previousDate: string | null | undefined,
+      nextDate: string | null | undefined
+    ) => {
       const parsed = parseLocalDateString(date);
       const dayNumber = parsed ? parsed.getDate() : 0;
       const monthNumber = parsed ? parsed.getMonth() + 1 : 0;
       const isSelected = date === selectedDate;
       const isToday = date === today;
       const isFuture = date > today;
-      const weekdayColor =
-        weekdayIndex === 0 ? SUNDAY_COLOR : weekdayIndex === 6 ? SATURDAY_COLOR : themeColors.text.secondary;
-      const dayColor = isSelected
+      const weekdayColor = weekdayLabelColor(weekdayIndex, themeColors.text.secondary);
+
+      const day = summary[date];
+      const level = getHabitAchievementLevel(day);
+      const fillOpacity = getHabitFillOpacity(day);
+      const isFull = level === 'full';
+      const dayColor = isFull
         ? themeColors.text.inverse
         : isFuture
           ? themeColors.text.placeholder
-          : themeColors.text.primary;
+          : isToday
+            ? themeColors.primary
+            : themeColors.text.primary;
+      const selectionRingColor = isSelected ? themeColors.primary : 'transparent';
+      const linkLeft = linkTo(date, previousDate);
+      const linkRight = linkTo(date, nextDate);
+      // 演出中の日に触れている塗り・鎖だけを動かす
+      const isCelebrating = date === celebrationDate;
+      const animateLeftLink = isCelebrating || previousDate === celebrationDate;
+      const animateRightLink = isCelebrating || nextDate === celebrationDate;
+      const todayDotColor = isToday ? themeColors.primary : 'transparent';
+      const achievementLabel =
+        level === 'none'
+          ? ''
+          : isFull
+            ? ` ${day.total}件すべて達成`
+            : ` ${day.total}件中${day.completed}件達成`;
 
       return (
         <Pressable
@@ -133,29 +203,61 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
           onPress={() => onSelectDate(date)}
           accessibilityRole="button"
           accessibilityState={{ selected: isSelected }}
-          accessibilityLabel={`${monthNumber}月${dayNumber}日 ${WEEKDAYS[weekdayIndex]}曜日`}
+          accessibilityLabel={`${monthNumber}月${dayNumber}日 ${WEEKDAYS[weekdayIndex]}曜日${isToday ? ' 今日' : ''}${achievementLabel}`}
         >
           {!compact && <Text style={[styles.weekdayText, { color: weekdayColor }]}>{WEEKDAYS[weekdayIndex]}</Text>}
-          <View
-            style={[
-              styles.dayCircle,
-              compact && styles.dayCircleCompact,
-              isSelected && { backgroundColor: themeColors.primary },
-              isToday && !isSelected && [styles.todayRing, { borderColor: themeColors.primary }],
-            ]}
-          >
-            <Text
+          <View style={[styles.circleRow, compact && styles.circleRowCompact]}>
+            {/* 鎖: 丸の背面、マスの端から中心まで */}
+            {linkLeft !== 'none' && (
+              <Animated.View style={[...chainLineStyle(linkLeft, animateLeftLink), styles.chainLeft]} />
+            )}
+            {linkRight !== 'none' && (
+              <Animated.View style={[...chainLineStyle(linkRight, animateRightLink), styles.chainRight]} />
+            )}
+            <View
               style={[
-                styles.dayText,
-                compact && styles.dayTextCompact,
-                { color: dayColor },
-                (isSelected || isToday) && { fontFamily: fonts.family.bold },
+                styles.selectionRing,
+                compact && styles.selectionRingCompact,
+                { borderColor: selectionRingColor },
               ]}
             >
-              {dayNumber}
-            </Text>
+              <View
+                style={[
+                  styles.dayCircle,
+                  compact && styles.dayCircleCompact,
+                  level === 'planned' && [styles.plannedRing, { borderColor: themeColors.text.placeholder }],
+                ]}
+              >
+                {fillOpacity > 0 && (
+                  <Animated.View
+                    style={[
+                      styles.dayFill,
+                      { backgroundColor: themeColors.primary, opacity: fillOpacity },
+                      isCelebrating && { transform: [{ scale: fillScale }] },
+                    ]}
+                  />
+                )}
+                <Text
+                  style={[
+                    styles.dayText,
+                    compact && styles.dayTextCompact,
+                    { color: dayColor },
+                    (isSelected || isToday) && { fontFamily: fonts.family.bold },
+                  ]}
+                >
+                  {dayNumber}
+                </Text>
+              </View>
+            </View>
           </View>
-          {renderIndicator(date, isSelected)}
+          {/* 今日の印。他の日は同じ高さの透明な点で高さを揃える */}
+          <View
+            style={[
+              styles.todayDot,
+              compact && styles.todayDotCompact,
+              { backgroundColor: todayDotColor },
+            ]}
+          />
         </Pressable>
       );
     };
@@ -171,9 +273,7 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
                   style={[
                     styles.weekdayText,
                     styles.weekdayHeaderText,
-                    {
-                      color: index === 0 ? SUNDAY_COLOR : index === 6 ? SATURDAY_COLOR : themeColors.text.secondary,
-                    },
+                    { color: weekdayLabelColor(index, themeColors.text.secondary) },
                   ]}
                 >
                   {label}
@@ -190,7 +290,7 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
               <View key={weekIndex} style={styles.daysRow}>
                 {week.map((date, dayIndex) =>
                   date ? (
-                    renderDayCell(date, dayIndex, true)
+                    renderDayCell(date, dayIndex, true, week[dayIndex - 1], week[dayIndex + 1])
                   ) : (
                     <View key={`empty-${weekIndex}-${dayIndex}`} style={styles.dayCell} />
                   )
@@ -198,7 +298,12 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
               </View>
             ))
           ) : (
-            <View style={styles.daysRow}>{weekDates.map((date, index) => renderDayCell(date, index, false))}</View>
+            <View style={styles.daysRow}>
+              {weekDates.map((date, index) =>
+                // 週の端は前後の週の日と比べる（つづきが見えるよう、線は端まで伸ばす）
+                renderDayCell(date, index, false, addDaysToDateString(date, -1), addDaysToDateString(date, 1))
+              )}
+            </View>
           )}
         </Animated.View>
 
@@ -251,22 +356,78 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
     ...textBase,
   },
-  dayCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  circleRow: {
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xs + 2,
+    marginBottom: spacing.xs,
+  },
+  circleRowCompact: {
+    marginBottom: 2,
+  },
+  chainLine: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -1,
+    height: 2,
+  },
+  chainLineCompact: {
+    marginTop: -0.75,
+    height: 1.5,
+  },
+  chainLineLight: {
+    marginTop: -0.5,
+    height: 1,
+  },
+  chainLineLightCompact: {
+    marginTop: -0.5,
+    height: 1,
+  },
+  chainLeft: {
+    left: 0,
+    right: '50%',
+  },
+  chainRight: {
+    left: '50%',
+    right: 0,
+  },
+  // 選択中の外側の輪。非選択時も透明な輪を置いて位置を揺らさない
+  selectionRing: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2,
+    padding: 1,
+  },
+  selectionRingCompact: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    padding: 1,
+  },
+  dayCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
   dayCircleCompact: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    marginBottom: 3,
+    width: 27,
+    height: 27,
+    borderRadius: 13.5,
   },
-  todayRing: {
-    borderWidth: 1.5,
+  plannedRing: {
+    borderWidth: 1,
+  },
+  dayFill: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   dayText: {
     fontSize: fonts.size.body,
@@ -276,27 +437,15 @@ const styles = StyleSheet.create({
   dayTextCompact: {
     fontSize: fonts.size.label,
   },
-  indicator: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    overflow: 'hidden',
+  todayDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
   },
-  indicatorRing: {
-    borderWidth: 1.5,
-  },
-  indicatorHalf: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: '50%',
-  },
-  indicatorEmpty: {
+  todayDotCompact: {
     width: 4,
     height: 4,
     borderRadius: 2,
-    marginVertical: 2,
   },
   footerRow: {
     flexDirection: 'row',

@@ -241,6 +241,52 @@ export async function generateWeeklyInsightV2ViaCloudFunctions(
 }
 
 /**
+ * 週次インサイトV3生成リクエストの型
+ * 日記に加えて、端末キャッシュにある習慣・週の目標も渡す（サーバー側でも Firestore から補完される）
+ */
+export interface GenerateWeeklyInsightV3Request extends GenerateWeeklyInsightRequest {
+  habits?: Array<{ date: string; items: Array<{ title: string; completed: boolean }> }>;
+  weeklyGoals?: Array<{ title: string; completed: boolean }>;
+}
+
+/**
+ * 週次インサイトV3生成レスポンスの型（3項目構成）
+ */
+export interface WeeklyInsightV3Response {
+  good: { headline: string; body: string; quotes: Array<{ date: string; quote: string }> };
+  change: { headline: string; body: string; quotes: Array<{ date: string; quote: string }> };
+  nextWeek: { body: string; candidates: Array<{ title: string; reason: string }> };
+  generatedAt: string;
+  modelVersion: string;
+  schemaVersion: 3;
+}
+
+/**
+ * Cloud Functions経由で週次インサイトV3を生成
+ */
+export async function generateWeeklyInsightV3ViaCloudFunctions(
+  request: GenerateWeeklyInsightV3Request
+): Promise<WeeklyInsightV3Response> {
+  try {
+    const generateWeeklyInsightV3 = functions()
+      .app.functions('asia-northeast1')
+      .httpsCallable('generateWeeklyInsightV3');
+
+    const result = await generateWeeklyInsightV3(request);
+    return result.data as WeeklyInsightV3Response;
+  } catch (error: unknown) {
+    console.error('[CloudFunctions] generateWeeklyInsightV3 error:', error);
+
+    if (error && typeof error === 'object' && 'code' in error) {
+      const functionsError = error as { code: string; message: string };
+      throw new Error(`Cloud Functions error: ${functionsError.code} - ${functionsError.message}`);
+    }
+
+    throw error;
+  }
+}
+
+/**
  * 月次インサイト生成リクエストの型
  */
 export interface GenerateMonthlyInsightRequest {

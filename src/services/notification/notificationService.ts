@@ -375,7 +375,7 @@ export const cancelTodayReminderAndReschedule = async (
       targetDate.setDate(targetDate.getDate() + i);
       targetDate.setHours(settings.hour, settings.minute, 0, 0);
 
-      const { message, personalized } = getScheduledReminderMessage(i, targetDate, {
+      const { message, personalized, weekend } = getScheduledReminderMessage(i, targetDate, {
         tomorrowText,
         streakDays,
       });
@@ -389,7 +389,8 @@ export const cancelTodayReminderAndReschedule = async (
         content: {
           title: message.title,
           body: message.body,
-          data: { type: 'daily_reminder', personalized: personalized ? 1 : 0 },
+          // weekend: 日曜の週末版。タップ時はホーム（週末のふりかえりカード）に着地させる
+          data: { type: 'daily_reminder', personalized: personalized ? 1 : 0, weekend: weekend ? 1 : 0 },
           badge: 1,
         },
         trigger: {

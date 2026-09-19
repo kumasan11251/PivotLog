@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Animated, TouchableOpacity, Modal } from 'react-native';
 import { getColors, fonts, spacing, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
+import { dismissKeyboardAndWait } from '../../utils/keyboard';
 import type { AIReflectionData, AIReflectionDataV1, AIReflectionDataV2 } from '../../types/aiReflection';
 import { isV2Reflection, getV2SectionCount } from '../../types/aiReflection';
 
@@ -172,7 +173,11 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
   // 再生成ボタン押下時
-  const handleRegeneratePress = () => {
+  const handleRegeneratePress = async () => {
+    // キーボードが出ている状態で Modal を開くと、iOSではキーボードが残ったまま
+    // Modal の開閉と非表示処理が重なり KeyboardAvoidingView の余白が崩れるため、
+    // 先にキーボードを閉じ切ってから次の処理へ進む
+    await dismissKeyboardAndWait();
     if (!isPremium) {
       // 無料ユーザーは確認モーダルを出さず直接onRegenerateを呼ぶ（Paywall遷移）
       onRegenerate?.();

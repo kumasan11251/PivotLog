@@ -19,6 +19,10 @@ interface UseHorizontalSwipeOptions {
   onSwipeActiveChange?: (isSwiping: boolean) => void;
   /** false を返すとスワイプを開始しない（入力中など） */
   canStart?: () => boolean;
+  /** false のとき「前へ」は動かさず元の位置に戻すだけ（先頭にいるときなど） */
+  canGoPrevious?: boolean;
+  /** false のとき「次へ」は動かさず元の位置に戻すだけ（今週が上限のときなど） */
+  canGoNext?: boolean;
 }
 
 export interface HorizontalSwipeResult {
@@ -47,6 +51,8 @@ export const useHorizontalSwipe = ({
   onNext,
   onSwipeActiveChange,
   canStart,
+  canGoPrevious = true,
+  canGoNext = true,
 }: UseHorizontalSwipeOptions): HorizontalSwipeResult => {
   const reduceMotion = useReduceMotion();
   const swipeAnim = useMemo(() => new Animated.Value(0), []);
@@ -57,14 +63,18 @@ export const useHorizontalSwipe = ({
   const onNextRef = useRef(onNext);
   const onSwipeActiveChangeRef = useRef(onSwipeActiveChange);
   const canStartRef = useRef(canStart);
+  const canGoPreviousRef = useRef(canGoPrevious);
+  const canGoNextRef = useRef(canGoNext);
   const reduceMotionRef = useRef(reduceMotion);
   useEffect(() => {
     onPreviousRef.current = onPrevious;
     onNextRef.current = onNext;
     onSwipeActiveChangeRef.current = onSwipeActiveChange;
     canStartRef.current = canStart;
+    canGoPreviousRef.current = canGoPrevious;
+    canGoNextRef.current = canGoNext;
     reduceMotionRef.current = reduceMotion;
-  }, [onPrevious, onNext, onSwipeActiveChange, canStart, reduceMotion]);
+  }, [onPrevious, onNext, onSwipeActiveChange, canStart, canGoPrevious, canGoNext, reduceMotion]);
 
   // アンマウント時に親ScrollViewのスクロールを必ず戻す
   useEffect(
@@ -74,10 +84,20 @@ export const useHorizontalSwipe = ({
     []
   );
 
+  const resetSwipePosition = useCallback(() => {
+    Animated.spring(swipeAnim, { toValue: 0, useNativeDriver: true, damping: 20, stiffness: 200 }).start();
+  }, [swipeAnim]);
+
   // スライドアウト → 切り替え → 反対側からスライドイン
+  // 進めない方向なら演出を走らせず、元の位置に戻すだけ
   const runTransition = useCallback(
     (direction: 'previous' | 'next') => {
       if (isTransitioningRef.current) return;
+      const canGo = direction === 'next' ? canGoNextRef.current : canGoPreviousRef.current;
+      if (!canGo) {
+        resetSwipePosition();
+        return;
+      }
       const action = direction === 'next' ? onNextRef.current : onPreviousRef.current;
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
@@ -97,12 +117,8 @@ export const useHorizontalSwipe = ({
         });
       });
     },
-    [swipeAnim]
+    [swipeAnim, resetSwipePosition]
   );
-
-  const resetSwipePosition = useCallback(() => {
-    Animated.spring(swipeAnim, { toValue: 0, useNativeDriver: true, damping: 20, stiffness: 200 }).start();
-  }, [swipeAnim]);
 
   const panResponder = useMemo(
     () =>
