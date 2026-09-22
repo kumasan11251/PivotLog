@@ -1,5 +1,6 @@
-import type { HabitItem } from '../types/habit';
+import type { HabitItem, HabitsByDate } from '../types/habit';
 import { MAX_HABITS_PER_DAY, MAX_HABIT_TITLE_LENGTH } from '../types/habit';
+import { addDaysToDateString } from './dateUtils';
 
 /**
  * 習慣リストに対する純粋な操作（日次・週次で共通利用）
@@ -69,8 +70,55 @@ export const removeHabitItem = (list: HabitItem[], id: string): HabitItem[] | nu
   return list.filter((item) => item.id !== id);
 };
 
-/** 引き継ぎ候補: 前回の項目のうち、現在のリストに同じタイトルがないもの */
-export const filterHabitSuggestions = (previous: HabitItem[], current: HabitItem[]): HabitItem[] => {
+/** 引き継ぎ候補を集めるときに、選択日から何日前まで見るか */
+export const HABIT_SUGGESTION_LOOKBACK_DAYS = 14;
+
+/**
+ * 引き継ぎ候補: 選択日より前・直近 lookbackDays 日の項目をタイトルでまとめたもの
+ * - 並びは「最後に登場した日が新しい順 → 登場回数が多い順 → その日の並び順」。前日の項目が先頭に来る
+ * - 1日だけ外した習慣も、しばらくは候補に残る（1日外す＝やめる、ではないため）
+ * - 各タイトルは最後に登場した日の項目（id 付き）で返す。現在のリストとの重複除外は filterHabitSuggestions で行う
+ */
+export const collectRecentHabitSuggestions = (
+  byDate: HabitsByDate,
+  date: string,
+  lookbackDays: number = HABIT_SUGGESTION_LOOKBACK_DAYS
+): HabitItem[] => {
+  const lowerBound = addDaysToDateString(date, -lookbackDays);
+  const dates = Object.keys(byDate)
+    .filter((key) => key < date && key >= lowerBound && (byDate[key]?.length ?? 0) > 0)
+    .sort()
+    .reverse();
+  const stats = new Map<string, { item: HabitItem; lastDate: string; count: number; order: number }>();
+  for (const day of dates) {
+    byDate[day].forEach((item, index) => {
+      const title = item.title.trim();
+      if (!title) return;
+      const found = stats.get(title);
+      if (found) {
+        found.count += 1;
+      } else {
+        // 日付は新しい順に見ているので、最初に出会ったものが「最後に登場した日」の項目
+        stats.set(title, { item: { ...item, title }, lastDate: day, count: 1, order: index });
+      }
+    });
+  }
+  return [...stats.values()]
+    .sort((a, b) => {
+      if (a.lastDate !== b.lastDate) return a.lastDate < b.lastDate ? 1 : -1;
+      if (a.count !== b.count) return b.count - a.count;
+      return a.order - b.order;
+    })
+    .map((entry) => entry.item);
+};
+
+/**
+ * 引き継ぎ候補のうち、現在のリストに同じタイトルがないものを「残り枠の数」まで
+ * （空なら3件、1件あれば2件。候補が多いと選ぶのに迷い、「すべて追加」を押しても枠の分しか入らず食い違うため、
+ *   見せる数と入る数を一致させる）
+ */
+export const filterHabitSuggestions = (candidates: HabitItem[], current: HabitItem[]): HabitItem[] => {
   const existing = new Set(current.map((item) => item.title));
-  return previous.filter((item) => !existing.has(item.title));
+  const remaining = Math.max(0, MAX_HABITS_PER_DAY - current.length);
+  return candidates.filter((item) => !existing.has(item.title)).slice(0, remaining);
 };

@@ -27,7 +27,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useTheme, ThemeMode } from '../contexts/ThemeContext';
 import { useDisplaySettings } from '../hooks/useDisplaySettings';
-import SeasonalBackdrop, { getBackdropMonth, MONTH_BACKDROPS } from '../components/home/SeasonalBackdrop';
+import { getBackdropMonth, MONTH_BACKDROPS } from '../components/home/SeasonalBackdrop';
 import { getEffectiveToday } from '../utils/dateUtils';
 import ScreenHeader from '../components/common/ScreenHeader';
 import DevDebugPanel from '../components/common/DevDebugPanel';
@@ -278,6 +278,7 @@ const SettingsScreen: React.FC = () => {
 
   // 現在の月（プレビューのハイライト用。1日の開始時刻を考慮）
   const currentMonth = getBackdropMonth(getEffectiveToday(dayStartHour));
+  const currentMonthBackdrop = MONTH_BACKDROPS.find(({ month }) => month === currentMonth);
 
   // 動的なスタイル
   const dynamicStyles = {
@@ -867,8 +868,13 @@ const SettingsScreen: React.FC = () => {
                 1月から12月の移ろいに合わせて、{"\n"}
                 ホーム画面の背景がやさしく変化します。
               </Text>
+              {currentMonthBackdrop && (
+                <Text style={[styles.modalDescriptionText, styles.seasonalCurrentMonthText, { color: themeColors.primary }]}>
+                  今月は「{currentMonthBackdrop.label}」
+                </Text>
+              )}
             </View>
-            <View style={[styles.seasonalToggleRow, { borderBottomColor: themeColors.border }]}>
+            <View style={styles.seasonalToggleRow}>
               <Text style={[styles.seasonalToggleLabel, { color: themeColors.text.primary }]}>
                 季節の背景を表示
               </Text>
@@ -882,39 +888,6 @@ const SettingsScreen: React.FC = () => {
                 thumbColor="#FFFFFF"
               />
             </View>
-            <ScrollView style={styles.monthPreviewScroll} contentContainerStyle={[styles.seasonPreviewRow, !seasonalBackdropEnabled && styles.seasonPreviewRowDisabled]}>
-              {MONTH_BACKDROPS.map(({ month, label, date }) => {
-                const isCurrentMonth = month === currentMonth;
-                return (
-                  <View
-                    key={month}
-                    style={styles.seasonPreviewItem}
-                    accessible
-                    accessibilityLabel={`${month}月、${label}${isCurrentMonth ? '、今月' : ''}`}
-                  >
-                    <View
-                      style={[
-                        styles.seasonPreviewCard,
-                        { borderColor: isCurrentMonth ? themeColors.primary : themeColors.border },
-                        isCurrentMonth && styles.seasonPreviewCardCurrent,
-                      ]}
-                    >
-                      <SeasonalBackdrop date={date} isDark={isDark} />
-                    </View>
-                    <Text
-                      style={[
-                        styles.seasonPreviewLabel,
-                        { color: isCurrentMonth ? themeColors.primary : themeColors.text.secondary },
-                        isCurrentMonth && styles.seasonPreviewLabelCurrent,
-                      ]}
-                    >
-                      {month}月{isCurrentMonth ? '・今月' : ''}
-                    </Text>
-                    <Text style={[styles.seasonPreviewLabel, { color: themeColors.text.secondary }]}>{label}</Text>
-                  </View>
-                );
-              })}
-            </ScrollView>
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
@@ -1329,56 +1302,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+  },
+  seasonalCurrentMonthText: {
+    marginTop: spacing.xs,
+    fontWeight: fonts.weight.medium,
   },
   seasonalToggleLabel: {
     fontSize: fonts.size.body,
     color: colors.text.primary,
     fontFamily: fonts.family.regular,
     ...textBase,
-  },
-  monthPreviewScroll: {
-    flexShrink: 1,
-  },
-  seasonPreviewRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  seasonPreviewRowDisabled: {
-    opacity: 0.35,
-  },
-  seasonPreviewItem: {
-    width: '30%',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  seasonPreviewCard: {
-    width: '100%',
-    aspectRatio: 390 / 844,
-    overflow: 'hidden',
-    borderRadius: spacing.borderRadius.medium,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-  },
-  seasonPreviewCardCurrent: {
-    borderWidth: 2,
-  },
-  seasonPreviewLabel: {
-    fontSize: fonts.size.labelSmall,
-    color: colors.text.secondary,
-    fontFamily: fonts.family.regular,
-    ...textBase,
-  },
-  seasonPreviewLabelCurrent: {
-    fontWeight: fonts.weight.medium,
   },
   themeOptionContent: {
     flexDirection: 'row',

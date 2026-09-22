@@ -21,7 +21,7 @@ interface ChipProps {
 
 /**
  * 候補や選択肢を並べるための丸いチップ
- * 日次の「前日の項目から」と、週次の「先週の目標から」「続ける／終える」で同じ見た目を使う
+ * 日次の「最近の項目から」と、週次の「先週の目標から」「続ける／終える」で同じ見た目を使う
  */
 export const SuggestionChip: React.FC<ChipProps> = ({ label, onPress, icon, selected, disabled, accessibilityLabel }) => {
   const { isDark } = useTheme();
@@ -55,7 +55,7 @@ export const SuggestionChip: React.FC<ChipProps> = ({ label, onPress, icon, sele
 };
 
 interface HabitSuggestionsProps<T extends SuggestionItem> {
-  /** 見出し（例: 前日の項目から） */
+  /** 見出し（例: 最近の項目から） */
   label: string;
   items: T[];
   onPressItem: (item: T) => void;

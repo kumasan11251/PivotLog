@@ -236,22 +236,10 @@ function MainNavigator() {
         <Stack.Screen name="LinkAccount" component={LinkAccountScreen} />
         <Stack.Screen name="WidgetSettings" component={WidgetSettingsScreen} />
         <Stack.Screen name="ReminderSettings" component={ReminderSettingsScreen} />
-        <Stack.Screen
-          name="WeeklyInsight"
-          component={WeeklyInsightScreen}
-          options={{
-            presentation: 'modal',
-            animation: 'slide_from_bottom',
-          }}
-        />
-        <Stack.Screen
-          name="MonthlyInsight"
-          component={MonthlyInsightScreen}
-          options={{
-            presentation: 'modal',
-            animation: 'slide_from_bottom',
-          }}
-        />
+        {/* 週次・月次ふりかえりは「読み返すページ」なので、設定画面などと同じ右からのpush遷移に統一。
+            シート型モーダルは「下に引いて閉じる」操作が週カレンダーの横スワイプと競合していた */}
+        <Stack.Screen name="WeeklyInsight" component={WeeklyInsightScreen} />
+        <Stack.Screen name="MonthlyInsight" component={MonthlyInsightScreen} />
         <Stack.Screen
           name="Paywall"
           component={PaywallScreen}

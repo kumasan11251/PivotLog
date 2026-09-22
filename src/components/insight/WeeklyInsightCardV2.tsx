@@ -23,6 +23,8 @@ interface WeeklyInsightCardV2Props {
   isRegenerating?: boolean;
   /** プレミアムユーザーかどうか */
   isPremium?: boolean;
+  /** false のとき縦スクロールを止める（画面の左右スワイプ中の上下の揺れを防ぐ） */
+  scrollEnabled?: boolean;
 }
 
 type SectionIconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -33,6 +35,7 @@ export const WeeklyInsightCardV2: React.FC<WeeklyInsightCardV2Props> = ({
   canRegenerate = false,
   isRegenerating = false,
   isPremium = false,
+  scrollEnabled = true,
 }) => {
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
@@ -70,6 +73,7 @@ export const WeeklyInsightCardV2: React.FC<WeeklyInsightCardV2Props> = ({
       style={styles.container}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={styles.contentContainer}
+      scrollEnabled={scrollEnabled}
     >
       {/* 再生成確認モーダル */}
       <Modal

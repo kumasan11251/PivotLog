@@ -4,16 +4,16 @@
  * 前週/次週への移動と、選択中の週を月〜日の7日ストリップで表示する。
  * 日付の並びで「いつの週か」が直感的に分かるようにし、
  * 日記を書いた日は丸を塗って「どの日に書いたか」も同時に見せる。
- * 7日ストリップは習慣カレンダーと同じく左右スワイプで前後の週へ移動できる
- * （左に払う＝次の週、右に払う＝前の週）。
+ * 前後の週への左右スワイプは、このセレクターだけでなく本文まで含めて
+ * 画面側（WeeklyInsightScreen）が受け持つ。矢印ボタンにはその画面から
+ * スワイプと同じ演出で動くハンドラを渡す。
  */
 
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { fonts, spacing, getColors, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useHorizontalSwipe } from '../../hooks/useHorizontalSwipe';
 import {
   parseLocalDateString,
   getWeekDateStrings,
@@ -36,9 +36,9 @@ interface WeekSelectorProps {
   entryDates?: string[];
   /** 今日の日付 (YYYY-MM-DD)。省略時は端末の今日 */
   todayDate?: string;
-  /** 前の週に移動 */
+  /** 前の週に移動（矢印ボタン。画面側のスワイプと同じ演出で動かす） */
   onPreviousWeek: () => void;
-  /** 次の週に移動 */
+  /** 次の週に移動（矢印ボタン） */
   onNextWeek: () => void;
   /** 次の週に移動可能か */
   canGoToNextWeek: boolean;
@@ -92,14 +92,6 @@ export const WeekSelector: React.FC<WeekSelectorProps> = ({
   const monthLabel = formatMonthLabel(startDate, endDate);
   const entryCount = weekDates.filter((d) => entrySet.has(d)).length;
 
-  // 左右スワイプで前後の週へ（習慣カレンダーと同じ演出・同じ方向の約束）
-  // 次の週に進めないときは、左に払っても元の位置に戻るだけ
-  const swipe = useHorizontalSwipe({
-    onPrevious: onPreviousWeek,
-    onNext: onNextWeek,
-    canGoNext: canGoToNextWeek,
-  });
-
   const containerBgStyle = { backgroundColor: isDark ? '#1A1A1A' : '#F5F5F5' };
   const navButtonBgStyle = { backgroundColor: themeColors.background };
 
@@ -109,7 +101,7 @@ export const WeekSelector: React.FC<WeekSelectorProps> = ({
       <View style={styles.headerRow}>
         <TouchableOpacity
           style={[styles.navButton, navButtonBgStyle]}
-          onPress={swipe.goPrevious}
+          onPress={onPreviousWeek}
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="前の週"
@@ -134,7 +126,7 @@ export const WeekSelector: React.FC<WeekSelectorProps> = ({
             navButtonBgStyle,
             !canGoToNextWeek && styles.navButtonDisabled,
           ]}
-          onPress={swipe.goNext}
+          onPress={onNextWeek}
           disabled={!canGoToNextWeek}
           activeOpacity={0.7}
           accessibilityRole="button"
@@ -149,61 +141,59 @@ export const WeekSelector: React.FC<WeekSelectorProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* 週ストリップ: 月〜日の7日（左右スワイプで前後の週へ） */}
-      <Animated.View style={swipe.animatedStyle} {...swipe.panHandlers}>
-        <View
-          style={styles.stripRow}
-          accessible
-          accessibilityLabel={`${formatRangeForAccessibility(startDate, endDate)}、記録${entryCount}日分`}
-        >
-          {weekDates.map((dateString, index) => {
-            const date = parseLocalDateString(dateString);
-            const dayNumber = date ? date.getDate() : '';
-            const isToday = dateString === today;
-            const isFuture = dateString > today;
-            const hasEntry = entrySet.has(dateString);
+      {/* 週ストリップ: 月〜日の7日 */}
+      <View
+        style={styles.stripRow}
+        accessible
+        accessibilityLabel={`${formatRangeForAccessibility(startDate, endDate)}、記録${entryCount}日分`}
+      >
+        {weekDates.map((dateString, index) => {
+          const date = parseLocalDateString(dateString);
+          const dayNumber = date ? date.getDate() : '';
+          const isToday = dateString === today;
+          const isFuture = dateString > today;
+          const hasEntry = entrySet.has(dateString);
 
-            return (
-              <View key={dateString} style={styles.dayCell}>
+          return (
+            <View key={dateString} style={styles.dayCell}>
+              <Text
+                style={[
+                  styles.weekdayLabel,
+                  { color: weekdayLabelColor(index, themeColors.text.secondary) },
+                ]}
+              >
+                {WEEKDAY_LABELS_FROM_MONDAY[index]}
+              </Text>
+              <View
+                style={[
+                  styles.dayCircle,
+                  isToday && { backgroundColor: themeColors.primary },
+                ]}
+              >
                 <Text
                   style={[
-                    styles.weekdayLabel,
-                    { color: weekdayLabelColor(index, themeColors.text.secondary) },
+                    styles.dayNumber,
+                    { color: isToday ? themeColors.text.inverse : themeColors.text.primary },
+                    isFuture && !isToday && styles.dayNumberFuture,
                   ]}
                 >
-                  {WEEKDAY_LABELS_FROM_MONDAY[index]}
+                  {dayNumber}
                 </Text>
-                <View
-                  style={[
-                    styles.dayCircle,
-                    isToday && { backgroundColor: themeColors.primary },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.dayNumber,
-                      { color: isToday ? themeColors.text.inverse : themeColors.text.primary },
-                      isFuture && !isToday && styles.dayNumberFuture,
-                    ]}
-                  >
-                    {dayNumber}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.entryDot,
-                    hasEntry
-                      ? { backgroundColor: themeColors.primary }
-                      : isFuture
-                        ? styles.entryDotHidden
-                        : { backgroundColor: themeColors.border },
-                  ]}
-                />
               </View>
-            );
-          })}
-        </View>
-      </Animated.View>
+              <View
+                style={[
+                  styles.entryDot,
+                  hasEntry
+                    ? { backgroundColor: themeColors.primary }
+                    : isFuture
+                      ? styles.entryDotHidden
+                      : { backgroundColor: themeColors.border },
+                ]}
+              />
+            </View>
+          );
+        })}
+      </View>
     </View>
   );
 };

@@ -10,6 +10,13 @@ const SWIPE_TRIGGER_VELOCITY = 0.3;
 const SLIDE_DISTANCE = 60;
 const DRAG_DAMPING = 0.4;
 
+/**
+ * 画面左端の「戻る」帯の幅(px)。
+ * 画面全体をスワイプ対象にするとき、この帯から始まった触れ方は前後移動として扱わない
+ * （iOSのエッジスワイプで戻る操作・日記入力画面の左端帯と同じ幅）
+ */
+export const SCREEN_EDGE_BACK_WIDTH = 20;
+
 interface UseHorizontalSwipeOptions {
   /** 右へ払ったとき（前へ） */
   onPrevious: () => void;
@@ -23,6 +30,11 @@ interface UseHorizontalSwipeOptions {
   canGoPrevious?: boolean;
   /** false のとき「次へ」は動かさず元の位置に戻すだけ（今週が上限のときなど） */
   canGoNext?: boolean;
+  /**
+   * 画面左端からこの幅(px)以内で触れ始めたスワイプは受け付けない。
+   * 画面全体をスワイプ対象にする画面で、iOSの「戻る」エッジスワイプと取り合わないために使う
+   */
+  startEdgeInset?: number;
 }
 
 export interface HorizontalSwipeResult {
@@ -53,6 +65,7 @@ export const useHorizontalSwipe = ({
   canStart,
   canGoPrevious = true,
   canGoNext = true,
+  startEdgeInset = 0,
 }: UseHorizontalSwipeOptions): HorizontalSwipeResult => {
   const reduceMotion = useReduceMotion();
   const swipeAnim = useMemo(() => new Animated.Value(0), []);
@@ -65,6 +78,7 @@ export const useHorizontalSwipe = ({
   const canStartRef = useRef(canStart);
   const canGoPreviousRef = useRef(canGoPrevious);
   const canGoNextRef = useRef(canGoNext);
+  const startEdgeInsetRef = useRef(startEdgeInset);
   const reduceMotionRef = useRef(reduceMotion);
   useEffect(() => {
     onPreviousRef.current = onPrevious;
@@ -73,8 +87,9 @@ export const useHorizontalSwipe = ({
     canStartRef.current = canStart;
     canGoPreviousRef.current = canGoPrevious;
     canGoNextRef.current = canGoNext;
+    startEdgeInsetRef.current = startEdgeInset;
     reduceMotionRef.current = reduceMotion;
-  }, [onPrevious, onNext, onSwipeActiveChange, canStart, canGoPrevious, canGoNext, reduceMotion]);
+  }, [onPrevious, onNext, onSwipeActiveChange, canStart, canGoPrevious, canGoNext, startEdgeInset, reduceMotion]);
 
   // アンマウント時に親ScrollViewのスクロールを必ず戻す
   useEffect(
@@ -120,17 +135,26 @@ export const useHorizontalSwipe = ({
     [swipeAnim, resetSwipePosition]
   );
 
+  // 触れ始めた位置が左端の「戻る」帯より内側か
+  // gestureState.x0 はレスポンダーになった後にしか入らないので、開始判定では現在位置から移動量を引いて求める
+  const isStartedOutsideEdge = useCallback(
+    (moveX: number, dx: number) => moveX - dx >= startEdgeInsetRef.current,
+    []
+  );
+
   const panResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_, { dx, dy }) =>
+        onMoveShouldSetPanResponder: (_, { dx, dy, moveX }) =>
           !isTransitioningRef.current &&
+          isStartedOutsideEdge(moveX, dx) &&
           (canStartRef.current?.() ?? true) &&
           Math.abs(dx) > Math.abs(dy) &&
           Math.abs(dx) > 10,
-        onMoveShouldSetPanResponderCapture: (_, { dx, dy }) =>
+        onMoveShouldSetPanResponderCapture: (_, { dx, dy, moveX }) =>
           !isTransitioningRef.current &&
+          isStartedOutsideEdge(moveX, dx) &&
           (canStartRef.current?.() ?? true) &&
           Math.abs(dx) > Math.abs(dy) * 1.5 &&
           Math.abs(dx) > 15,
@@ -158,7 +182,7 @@ export const useHorizontalSwipe = ({
           resetSwipePosition();
         },
       }),
-    [swipeAnim, runTransition, resetSwipePosition]
+    [swipeAnim, runTransition, resetSwipePosition, isStartedOutsideEdge]
   );
 
   const swipeOpacity = useMemo(

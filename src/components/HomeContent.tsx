@@ -249,6 +249,9 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
       {/* MainTabScreen がタブバーの高さを除外済み。ヘッダー下の領域だけに背景を置く。 */}
       <View style={styles.body}>
         {seasonalBackdropEnabled && <SeasonalBackdrop date={effectiveToday} isDark={isDark} />}
+        {/* 夜間帯の月は季節の背景より手前、カード（ScrollView）より背面に置く。
+            スクロールしてもカードが月の上を通るように、背景と同じ層で描く */}
+        {seasonalBackdropEnabled && <NightMoon isDark={isDark} />}
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
@@ -353,8 +356,6 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
           </View>
         </ScrollView>
       </View>
-      {/* 夜間帯の月は既存の位置で、背景より手前に表示する。 */}
-      {seasonalBackdropEnabled && <NightMoon isDark={isDark} />}
     </View>
   );
 };

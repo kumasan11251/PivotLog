@@ -24,19 +24,6 @@ export interface DiaryFormState {
 
 const EMPTY_FORM: DiaryFormState = { goodTime: '', wastedTime: '', tomorrow: '' };
 
-/**
- * その日の初回保存時にそっと添える一言（先輩トーン）
- * 連続日数は主役にせず、途切れてもゼロにならない累計・月間日数を主役にする
- */
-const buildFirstSaveNote = (dateString: string, monthCount: number, totalCount: number): string => {
-  // 累計が節目（10日ごと）のときは累計を主役に
-  if (totalCount >= 10 && totalCount % 10 === 0) {
-    return `気づいてみると、通算${totalCount}日分のあなたがここにいます`;
-  }
-  const isCurrentMonth = dateString.slice(0, 7) === getEffectiveToday().slice(0, 7);
-  const monthLabel = isCurrentMonth ? '今月' : 'この月';
-  return `${monthLabel}${monthCount}日目の記録です`;
-};
 const normalized = (form: DiaryFormState): DiaryFormState => ({
   goodTime: form.goodTime.trim(),
   wastedTime: form.wastedTime.trim(),
@@ -58,7 +45,6 @@ export const useDiaryEntry = (
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [isLoaded, setIsLoaded] = useState(initialFormState !== undefined);
   // その日の初回保存時にのみ表示する一言（自動保存のたびに点滅しないよう初回に限定）
-  const [firstSaveNote, setFirstSaveNote] = useState<string | null>(null);
 
   const formRef = useRef(formState);
   const savedRef = useRef<DiaryFormState>(normalized(formState));
@@ -152,21 +138,6 @@ export const useDiaryEntry = (
               filled_fields: [snapshot.goodTime, snapshot.wastedTime, snapshot.tomorrow].filter(Boolean).length,
             });
 
-            // 初回保存時のみ、積み重ねをそっと伝える一言を用意する（失敗しても保存には影響させない）
-            if (isNewEntry) {
-              void (async () => {
-                try {
-                  const allDiaries = await loadDiaryEntries();
-                  const monthPrefix = dateString.slice(0, 7);
-                  const monthCount = allDiaries.filter(d => d.date.startsWith(monthPrefix)).length;
-                  if (!mountedRef.current) return;
-                  setFirstSaveNote(buildFirstSaveNote(dateString, monthCount, allDiaries.length));
-                } catch {
-                  // 取得失敗時は表示しないだけ
-                }
-              })();
-            }
-
             const userSettings = await loadUserSettings();
             const dayStartHour = userSettings?.dayStartHour ?? 0;
             if (dateString === getEffectiveToday(dayStartHour)) {
@@ -257,6 +228,5 @@ export const useDiaryEntry = (
     encouragement,
     placeholders,
     flushPendingSave,
-    firstSaveNote,
   };
 };

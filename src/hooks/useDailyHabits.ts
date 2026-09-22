@@ -4,7 +4,6 @@ import {
   loadAllHabits,
   saveHabitsByDate,
   syncHabitsFromFirestore,
-  findPreviousHabitDay,
   loadHabitCalendarMode,
   saveHabitCalendarMode,
 } from '../utils/habitStorage';
@@ -22,6 +21,7 @@ import {
   toggleHabitItem,
   updateHabitItemTitle,
   removeHabitItem,
+  collectRecentHabitSuggestions,
   filterHabitSuggestions,
 } from '../utils/habitListOps';
 import { getHabitStreakStats } from '../utils/habitAchievement';
@@ -36,12 +36,6 @@ export interface HabitDaySummary {
 
 /** 日付（YYYY-MM-DD）→ 達成度サマリー */
 export type HabitSummaryByDate = Record<string, HabitDaySummary>;
-
-/** 引き継ぎ元（選択日より前でいちばん最近項目があった日） */
-export interface PreviousHabitDay {
-  date: string;
-  items: HabitItem[];
-}
 
 const summarize = (byDate: HabitsByDate): HabitSummaryByDate => {
   const result: HabitSummaryByDate = {};
@@ -66,7 +60,8 @@ export const useDailyHabits = () => {
   const [selectedDate, setSelectedDate] = useState<string>(initialToday);
   const [items, setItems] = useState<HabitItem[]>([]);
   const [summary, setSummary] = useState<HabitSummaryByDate>({});
-  const [previousDay, setPreviousDay] = useState<PreviousHabitDay | null>(null);
+  // 引き継ぎ候補（選択日より前・直近14日の項目をタイトルでまとめたもの。現在の一覧との重複除外は表示時）
+  const [recentCandidates, setRecentCandidates] = useState<HabitItem[]>([]);
   const [calendarMode, setCalendarModeState] = useState<HabitCalendarMode>('week');
   const [isLoading, setIsLoading] = useState(true);
 
@@ -93,14 +88,14 @@ export const useDailyHabits = () => {
       loadingRef.current = true;
       setIsLoading(true);
     }
-    // 全日分を読む（1日1件の小さなデータ）。カレンダーの塗り・鎖と「つづいている日数」の両方に使う
-    const [byDate, previous] = await Promise.all([loadAllHabits(), findPreviousHabitDay(date)]);
+    // 全日分を読む（1日1件の小さなデータ）。カレンダーの塗り・鎖、「つづいている日数」、引き継ぎ候補のすべてに使う
+    const byDate = await loadAllHabits();
     if (request !== loadGeneration.current) return;
     itemsRef.current = byDate[date] ?? [];
     loadedDateRef.current = date;
     setItems(itemsRef.current);
     setSummary(summarize(byDate));
-    setPreviousDay(previous);
+    setRecentCandidates(collectRecentHabitSuggestions(byDate, date));
     loadingRef.current = false;
     setIsLoading(false);
   }, []);
@@ -260,7 +255,8 @@ export const useDailyHabits = () => {
   );
 
   const completedCount = items.filter((item) => item.completed).length;
-  const suggestions = previousDay ? filterHabitSuggestions(previousDay.items, items) : [];
+  // 見せる候補は残り枠の数まで（「すべて追加」で必ず全部入るように）。追加すると候補は減っていく
+  const suggestions = filterHabitSuggestions(recentCandidates, items);
   // 今日まででつづいている日数と、減らない累計。項目の保存（persist）で summary が更新されるとすぐ追従する
   const streakStats = useMemo(() => getHabitStreakStats(summary, today), [summary, today]);
 
@@ -278,7 +274,6 @@ export const useDailyHabits = () => {
     completedCount,
     canAdd: !isLoading && items.length < MAX_HABITS_PER_DAY,
     maxCount: MAX_HABITS_PER_DAY,
-    previousDayDate: previousDay?.date ?? null,
     suggestions: isLoading ? [] : suggestions,
     selectDate,
     goToToday,

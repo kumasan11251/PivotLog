@@ -5,7 +5,6 @@ import {
   loadAllHabitsFromFirestore,
 } from '../services/firebase/firestore';
 import { addToSyncQueue, getPendingHabitOperations } from './syncQueue';
-import { addDaysToDateString } from './dateUtils';
 import type { HabitItem, HabitsByDate, HabitCalendarMode } from '../types/habit';
 import { MAX_HABITS_PER_DAY } from '../types/habit';
 
@@ -15,9 +14,6 @@ import { MAX_HABITS_PER_DAY } from '../types/habit';
 const DAILY_KEY = '@pivot_log_habits';
 // 上部カレンダーの表示モード（端末ごとのUI設定なのでユーザーには紐づけない）
 const CALENDAR_MODE_KEY = '@pivot_log_habit_calendar_mode';
-
-/** 引き継ぎ元を探すときに何日前まで見るか */
-const PREVIOUS_DAY_LOOKBACK = 30;
 
 /**
  * Firestore への書き込みが完了していない日付とその内容。
@@ -60,23 +56,6 @@ const saveToMap = async (baseKey: string, key: string, items: HabitItem[]): Prom
   }
 };
 
-/**
- * 指定キーより前で、いちばん最近項目があったキーとその一覧を返す（引き継ぎ元）
- */
-const findPreviousInMap = async (
-  baseKey: string,
-  beforeKey: string,
-  lookbackDays: number
-): Promise<{ date: string; items: HabitItem[] } | null> => {
-  const all = await loadMap(baseKey);
-  const lowerBound = addDaysToDateString(beforeKey, -lookbackDays);
-  const candidates = Object.keys(all)
-    .filter((key) => key < beforeKey && key >= lowerBound && (all[key]?.length ?? 0) > 0)
-    .sort();
-  const latest = candidates[candidates.length - 1];
-  return latest ? { date: latest, items: all[latest] } : null;
-};
-
 // =============== 日次 ===============
 
 /** 指定日の習慣一覧を読み込む */
@@ -97,10 +76,6 @@ export const loadHabitsForDates = async (dates: string[]): Promise<HabitsByDate>
   }
   return result;
 };
-
-/** 指定日より前で、いちばん最近項目があった日とその一覧（引き継ぎ元） */
-export const findPreviousHabitDay = (beforeDate: string) =>
-  findPreviousInMap(DAILY_KEY, beforeDate, PREVIOUS_DAY_LOOKBACK);
 
 /**
  * 指定日の習慣一覧を保存する

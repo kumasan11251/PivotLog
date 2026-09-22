@@ -4,21 +4,23 @@
  * 週選択ナビゲーションと履歴表示機能を持つフル機能のインサイト画面
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { fonts, spacing, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useWeeklyInsight, isLastWeek, isCurrentWeek, MIN_ENTRIES_FOR_INSIGHT } from '../hooks/useWeeklyInsight';
+import { useHorizontalSwipe, SCREEN_EDGE_BACK_WIDTH } from '../hooks/useHorizontalSwipe';
 import { WeeklyInsightCard, WeekSelector, InsightHistoryList, InsightTeaserCard } from '../components/insight';
 import { WeeklyInsightCardV2 } from '../components/insight/WeeklyInsightCardV2';
 import { WeeklyInsightCardV3 } from '../components/insight/WeeklyInsightCardV3';
 import { isWeeklyInsightV2, isWeeklyInsightV3 } from '../types/weeklyInsight';
 import { weeklyToHistoryItem } from '../utils/insightHistoryAdapters';
+import ScreenHeader from '../components/common/ScreenHeader';
 import type { RootStackParamList } from '../types/navigation';
 
 type WeeklyInsightScreenRouteProp = RouteProp<RootStackParamList, 'WeeklyInsight'>;
@@ -32,6 +34,7 @@ const WeeklyInsightScreen: React.FC = () => {
   const { weekKey: initialWeekKey } = route.params || {};
   const [historyVisible, setHistoryVisible] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
+  const [isHorizontalSwiping, setIsHorizontalSwiping] = useState(false);
 
   const handleNavigateToPaywall = useCallback(() => {
     navigation.navigate('Paywall', { source: 'weekly_insight' });
@@ -55,6 +58,7 @@ const WeeklyInsightScreen: React.FC = () => {
     goToNextWeek,
     canGoToNextWeek,
     isCurrentWeekCached,
+    refreshCacheStatus,
     regenerateCurrentWeekInsight,
     canRegenerate,
     remainingThisMonth,
@@ -74,10 +78,49 @@ const WeeklyInsightScreen: React.FC = () => {
     }
   }, [isCurrentWeekCached, insight, loadInsightForWeek, currentWeekInfo.weekKey, state]);
 
-  // 閉じるハンドラ
+  // 戻るハンドラ
   const handleClose = () => {
     navigation.goBack();
   };
+
+  // 日記入力画面などから戻ってきたら、その週の記録数を再確認する
+  // （日曜に「今日の日記を書いてから」の帯から日記を書いて戻ったとき、帯と記録数がすぐ最新になるように）
+  // 初回表示はフックのマウント時チェックに任せ、一度離れて戻ってきたときだけ再確認する
+  const hasBlurredRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (hasBlurredRef.current) {
+        refreshCacheStatus();
+      }
+      return () => {
+        hasBlurredRef.current = true;
+      };
+    }, [refreshCacheStatus])
+  );
+
+  // 「今日の日記を書いてから」の帯 → その週の終わり（日曜）の日記入力画面へ
+  const handleWriteWeekEndEntry = useCallback(() => {
+    navigation.navigate('DiaryEntry', { initialDate: currentWeekInfo.endDate });
+  }, [navigation, currentWeekInfo.endDate]);
+
+  // AIが生成・再生成している最中か（保存分の読み込み中は含めない）
+  // この間は画面のスワイプを受け付けず、読んでいる途中でうっかり週が変わるのを防ぐ。矢印ボタンは使える
+  const isGenerating = state === 'loading' && (!isCurrentWeekCached || isRegenerating);
+  const isGeneratingRef = useRef(isGenerating);
+  useEffect(() => {
+    isGeneratingRef.current = isGenerating;
+  }, [isGenerating]);
+
+  // 週セレクター＋本文の左右スワイプで前後の週へ（日記入力画面と同じく画面のどこを払っても動く）
+  // 左に払う＝次の週、右に払う＝前の週。左端の帯は「戻る」に譲る
+  const swipe = useHorizontalSwipe({
+    onPrevious: goToPreviousWeek,
+    onNext: goToNextWeek,
+    onSwipeActiveChange: setIsHorizontalSwiping,
+    canStart: () => !isGeneratingRef.current,
+    canGoNext: canGoToNextWeek,
+    startEdgeInset: SCREEN_EDGE_BACK_WIDTH,
+  });
 
   // 生成ハンドラ
   const handleGenerate = () => {
@@ -213,6 +256,7 @@ const WeeklyInsightScreen: React.FC = () => {
             canRegenerate={canRegenerate}
             isRegenerating={false}
             isPremium={isPremium}
+            scrollEnabled={!isHorizontalSwiping}
           />
         );
       }
@@ -223,6 +267,7 @@ const WeeklyInsightScreen: React.FC = () => {
           canRegenerate={canRegenerate}
           isRegenerating={false}
           isPremium={isPremium}
+          scrollEnabled={!isHorizontalSwiping}
         />
       ) : (
         <WeeklyInsightCard
@@ -231,6 +276,7 @@ const WeeklyInsightScreen: React.FC = () => {
           canRegenerate={canRegenerate}
           isRegenerating={false}
           isPremium={isPremium}
+          scrollEnabled={!isHorizontalSwiping}
         />
       );
     }
@@ -261,12 +307,19 @@ const WeeklyInsightScreen: React.FC = () => {
           </Text>
           {/* 日曜に今週をふりかえるとき、今日の日記がまだなら一言だけ添える（生成は止めない） */}
           {isWeekEndEntryMissing && (
-            <View style={[styles.hintRow, { backgroundColor: `${themeColors.primary}12` }]}>
+            <TouchableOpacity
+              style={[styles.hintRow, { backgroundColor: `${themeColors.primary}12` }]}
+              onPress={handleWriteWeekEndEntry}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="今日の日記を書く"
+            >
               <Ionicons name="create-outline" size={16} color={themeColors.primary} />
               <Text style={[styles.hintText, { color: themeColors.text.secondary }]}>
                 今日の日記を書いてからだと、1週間まるごと振り返れます
               </Text>
-            </View>
+              <Ionicons name="chevron-forward" size={16} color={themeColors.primary} />
+            </TouchableOpacity>
           )}
           <TouchableOpacity
             style={[styles.generateButton, { backgroundColor: themeColors.primary }]}
@@ -314,34 +367,30 @@ const WeeklyInsightScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top']}>
-      {/* ヘッダー */}
-      <View style={[styles.header, { borderBottomColor: themeColors.border }]}>
-        <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-          <Ionicons name="close" size={24} color={themeColors.text.primary} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: themeColors.text.primary }]}>
-          週間ふりかえり
-        </Text>
-        <TouchableOpacity onPress={handleOpenHistory} style={styles.historyIconButton}>
-          <Ionicons name="time-outline" size={22} color={themeColors.text.primary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* 週選択ナビゲーション */}
-      <WeekSelector
-        startDate={currentWeekInfo.startDate}
-        endDate={currentWeekInfo.endDate}
-        entryDates={currentWeekEntryDates}
-        onPreviousWeek={goToPreviousWeek}
-        onNextWeek={goToNextWeek}
-        canGoToNextWeek={canGoToNextWeek}
-        badgeLabel={weekBadgeLabel}
+      {/* ヘッダー（他画面と同じ戻るボタン） */}
+      <ScreenHeader
+        title="週間ふりかえり"
+        leftAction={{ type: 'backIcon', onPress: handleClose }}
+        rightAction={{ type: 'icon', iconName: 'time-outline', onPress: handleOpenHistory }}
       />
 
-      {/* コンテンツ */}
-      <View style={styles.content}>
-        {renderContent()}
-      </View>
+      {/* 週選択ナビゲーション＋本文（まとめて左右スワイプで前後の週へ） */}
+      <Animated.View style={[styles.swipeArea, swipe.animatedStyle]} {...swipe.panHandlers}>
+        <WeekSelector
+          startDate={currentWeekInfo.startDate}
+          endDate={currentWeekInfo.endDate}
+          entryDates={currentWeekEntryDates}
+          onPreviousWeek={swipe.goPrevious}
+          onNextWeek={swipe.goNext}
+          canGoToNextWeek={canGoToNextWeek}
+          badgeLabel={weekBadgeLabel}
+        />
+
+        {/* コンテンツ */}
+        <View style={styles.content}>
+          {renderContent()}
+        </View>
+      </Animated.View>
 
       {/* 履歴モーダル */}
       <InsightHistoryList
@@ -360,24 +409,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-  },
-  closeButton: {
-    padding: spacing.xs,
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontFamily: fonts.family.regular,
-    fontWeight: '600',
-  },
-  historyIconButton: {
-    padding: spacing.xs,
+  swipeArea: {
+    flex: 1,
   },
   content: {
     flex: 1,
@@ -494,7 +527,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     fontFamily: fonts.family.regular,
-    marginLeft: spacing.xs,
+    marginHorizontal: spacing.xs,
     lineHeight: 19,
   },
   generateButton: {

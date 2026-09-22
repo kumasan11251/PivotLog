@@ -46,6 +46,8 @@ interface MonthlyInsightCardProps {
   onRegenerate?: () => void;
   /** 再生成可能かどうか */
   canRegenerate?: boolean;
+  /** false のとき縦スクロールを止める（画面の左右スワイプ中の上下の揺れを防ぐ） */
+  scrollEnabled?: boolean;
 }
 
 /**
@@ -60,6 +62,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
   insight,
   onRegenerate,
   canRegenerate = false,
+  scrollEnabled = true,
 }) => {
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
@@ -170,6 +173,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
       style={styles.container}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={styles.contentContainer}
+      scrollEnabled={scrollEnabled}
     >
       {/* ヘッダー */}
       <View style={styles.header}>

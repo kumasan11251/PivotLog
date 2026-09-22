@@ -4,8 +4,8 @@
  * 月選択ナビゲーションと履歴表示機能を持つフル機能のインサイト画面
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -14,8 +14,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { fonts, spacing, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { useMonthlyInsight, MIN_ENTRIES_FOR_MONTHLY_INSIGHT } from '../hooks/useMonthlyInsight';
+import { useHorizontalSwipe, SCREEN_EDGE_BACK_WIDTH } from '../hooks/useHorizontalSwipe';
 import { MonthlyInsightCard, MonthSelector, InsightHistoryList, InsightTeaserCard } from '../components/insight';
 import { monthlyToHistoryItem } from '../utils/insightHistoryAdapters';
+import ScreenHeader from '../components/common/ScreenHeader';
 import type { RootStackParamList } from '../types/navigation';
 
 type MonthlyInsightScreenRouteProp = RouteProp<RootStackParamList, 'MonthlyInsight'>;
@@ -29,6 +31,7 @@ const MonthlyInsightScreen: React.FC = () => {
 
   const { monthKey: initialMonthKey } = route.params || {};
   const [historyVisible, setHistoryVisible] = useState(false);
+  const [isHorizontalSwiping, setIsHorizontalSwiping] = useState(false);
 
   const {
     insight,
@@ -63,10 +66,29 @@ const MonthlyInsightScreen: React.FC = () => {
     }
   }, [isCurrentMonthCached, insight, loadInsightForMonth, currentMonthInfo.monthKey, state]);
 
-  // 閉じるハンドラ
+  // 戻るハンドラ
   const handleClose = () => {
     navigation.goBack();
   };
+
+  // AIが生成・再生成している最中か（保存分の読み込み中は含めない）
+  // この間は画面のスワイプを受け付けず、読んでいる途中でうっかり月が変わるのを防ぐ。矢印ボタンは使える
+  const isGenerating = state === 'loading' && (!isCurrentMonthCached || insight !== null);
+  const isGeneratingRef = useRef(isGenerating);
+  useEffect(() => {
+    isGeneratingRef.current = isGenerating;
+  }, [isGenerating]);
+
+  // 月セレクター＋本文の左右スワイプで前後の月へ（日記入力画面と同じく画面のどこを払っても動く）
+  // 左に払う＝次の月、右に払う＝前の月。左端の帯は「戻る」に譲る
+  const swipe = useHorizontalSwipe({
+    onPrevious: goToPreviousMonth,
+    onNext: goToNextMonth,
+    onSwipeActiveChange: setIsHorizontalSwiping,
+    canStart: () => !isGeneratingRef.current,
+    canGoNext: canGoToNextMonth,
+    startEdgeInset: SCREEN_EDGE_BACK_WIDTH,
+  });
 
   // 生成ハンドラ
   const handleGenerate = () => {
@@ -183,6 +205,7 @@ const MonthlyInsightScreen: React.FC = () => {
             insight={insight}
             onRegenerate={handleRegenerate}
             canRegenerate={canRegenerate}
+            scrollEnabled={!isHorizontalSwiping}
           />
         </View>
       );
@@ -252,15 +275,10 @@ const MonthlyInsightScreen: React.FC = () => {
   if (!isPremium) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top']}>
-        <View style={[styles.header, { borderBottomColor: themeColors.border }]}>
-          <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-            <Ionicons name="close" size={24} color={themeColors.text.primary} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: themeColors.text.primary }]}>
-            月間ふりかえり
-          </Text>
-          <View style={styles.headerSpacer} />
-        </View>
+        <ScreenHeader
+          title="月間ふりかえり"
+          leftAction={{ type: 'backIcon', onPress: handleClose }}
+        />
         <InsightTeaserCard
           type="monthly"
           onUpgrade={() => navigation.navigate('Paywall', { source: 'monthly_insight_teaser' })}
@@ -271,31 +289,27 @@ const MonthlyInsightScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top']}>
-      {/* ヘッダー */}
-      <View style={[styles.header, { borderBottomColor: themeColors.border }]}>
-        <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-          <Ionicons name="close" size={24} color={themeColors.text.primary} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: themeColors.text.primary }]}>
-          月間ふりかえり
-        </Text>
-        <TouchableOpacity onPress={handleOpenHistory} style={styles.historyIconButton}>
-          <Ionicons name="time-outline" size={22} color={themeColors.text.primary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* 月セレクター */}
-      <MonthSelector
-        monthInfo={currentMonthInfo}
-        onPrevious={goToPreviousMonth}
-        onNext={goToNextMonth}
-        canGoNext={canGoToNextMonth}
+      {/* ヘッダー（他画面と同じ戻るボタン） */}
+      <ScreenHeader
+        title="月間ふりかえり"
+        leftAction={{ type: 'backIcon', onPress: handleClose }}
+        rightAction={{ type: 'icon', iconName: 'time-outline', onPress: handleOpenHistory }}
       />
 
-      {/* コンテンツ */}
-      <View style={styles.content}>
-        {renderContent()}
-      </View>
+      {/* 月セレクター＋本文（まとめて左右スワイプで前後の月へ） */}
+      <Animated.View style={[styles.swipeArea, swipe.animatedStyle]} {...swipe.panHandlers}>
+        <MonthSelector
+          monthInfo={currentMonthInfo}
+          onPrevious={swipe.goPrevious}
+          onNext={swipe.goNext}
+          canGoNext={canGoToNextMonth}
+        />
+
+        {/* コンテンツ */}
+        <View style={styles.content}>
+          {renderContent()}
+        </View>
+      </Animated.View>
 
       {/* 履歴モーダル */}
       <InsightHistoryList
@@ -315,28 +329,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-  },
-  closeButton: {
-    padding: spacing.xs,
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontFamily: fonts.family.regular,
-    fontWeight: '600',
-  },
-  historyIconButton: {
-    padding: spacing.xs,
-  },
-  // 閉じるボタンと左右対称にしてタイトルを中央に保つ
-  headerSpacer: {
-    width: 24 + spacing.xs * 2,
+  swipeArea: {
+    flex: 1,
   },
   content: {
     flex: 1,

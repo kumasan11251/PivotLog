@@ -58,10 +58,17 @@ target 'PivotLog' do
     )
 
     # Fix fmt consteval error with Xcode 26 (facebook/react-native#55601)
+    # Xcode 27 は deployment target 15.0 未満の Pod をエラーにするため、古い Pod の
+    # IPHONEOS_DEPLOYMENT_TARGET をアプリの最低バージョン(15.1)まで引き上げる
+    min_ios = podfile_properties['ios.deploymentTarget'] || '15.1'
     installer.pods_project.targets.each do |target|
-      if target.name == 'fmt'
-        target.build_configurations.each do |config|
+      target.build_configurations.each do |config|
+        if target.name == 'fmt'
           config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'
+        end
+        current = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if current && Gem::Version.new(current) < Gem::Version.new(min_ios)
+          config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios
         end
       end
     end

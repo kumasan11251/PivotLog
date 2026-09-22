@@ -57,10 +57,12 @@ const NightMoon: React.FC<NightMoonProps> = ({ isDark }) => {
 
 const styles = StyleSheet.create({
   container: {
-    // ヘッダー（高さ50・不透明）下端〜残りの時間カード上端の帯の
-    // 垂直中央に配置。右端はカードの右端（画面パディング）に揃える
+    // ヘッダー直下の body 内に配置（親の原点はヘッダー下端）。
+    // ヘッダー下端〜残りの時間カード上端の帯の垂直中央に置き、
+    // 右端はカードの右端（画面パディング）に揃える。
+    // 背景と同じ層なので、スクロール時はカードが月の上を通る
     position: 'absolute',
-    top: 68,
+    top: 18,
     right: spacing.padding.screen,
   },
 });

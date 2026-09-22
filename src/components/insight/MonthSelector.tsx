@@ -1,5 +1,8 @@
 /**
  * MonthSelector - 月選択ナビゲーションコンポーネント
+ *
+ * 前後の月への左右スワイプは、本文まで含めて画面側（MonthlyInsightScreen）が受け持つ。
+ * 矢印ボタンにはその画面からスワイプと同じ演出で動くハンドラを渡す。
  */
 
 import React from 'react';

@@ -1784,8 +1784,8 @@ PODS:
   - nanopb/decode (3.30910.0)
   - nanopb/encode (3.30910.0)
   - PromisesObjC (2.4.0)
-  - PurchasesHybridCommon (17.46.1):
-    - RevenueCat (= 5.61.0)
+  - PurchasesHybridCommon (19.0.0):
+    - RevenueCat (= 5.89.0)
   - RCT-Folly (2024.11.18.00):
     - boost
     - DoubleConversion
@@ -4093,7 +4093,7 @@ PODS:
     - React-utils (= 0.81.5)
     - SocketRocket
   - RecaptchaInterop (101.0.0)
-  - RevenueCat (5.61.0)
+  - RevenueCat (5.89.0)
   - RNAppleAuthentication (2.5.0):
     - React-Core
   - RNCAsyncStorage (2.2.0):
@@ -4153,8 +4153,8 @@ PODS:
   - RNGoogleSignin (16.0.0):
     - GoogleSignIn (~> 9.0)
     - React-Core
-  - RNPurchases (9.12.0):
-    - PurchasesHybridCommon (= 17.46.1)
+  - RNPurchases (10.10.0):
+    - PurchasesHybridCommon (= 19.0.0)
     - React-Core
   - RNScreens (4.16.0):
     - boost
@@ -4640,7 +4640,7 @@ SPEC CHECKSUMS:
   leveldb-library: cc8b8f8e013647a295ad3f8cd2ddf49a6f19be19
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   PromisesObjC: f5707f49cb48b9636751c5b2e7d227e43fba9f47
-  PurchasesHybridCommon: afaf46e9650f9399984196a6966c6d697d6122a2
+  PurchasesHybridCommon: 526db4f4895166e57ae866b3daeb0025030f84bd
   RCT-Folly: 846fda9475e61ec7bcbf8a3fe81edfcaeb090669
   RCTDeprecation: 5eb1d2eeff5fb91151e8a8eef45b6c7658b6c897
   RCTRequired: cebcf9442fc296c9b89ac791dfd463021d9f6f23
@@ -4710,7 +4710,7 @@ SPEC CHECKSUMS:
   ReactCodegen: 2e921a931c5a4dd1d8ab37ade085fdf58fcfe1dd
   ReactCommon: 6d0fa86a4510730da7c72560e0ced14258292ab9
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
-  RevenueCat: 9acbd29a62000b57d59efa16166290c4a119847b
+  RevenueCat: 5e390c204dafb3ceeff76ade29bf295b952e6681
   RNAppleAuthentication: 9027af8aa92b4719ef1b6030a8e954d37079473a
   RNCAsyncStorage: b44e8a4e798c3e1f56bffccd0f591f674fb9198f
   RNCPicker: da0f1c9411208c1ca52bc98383db54a06e0a3862
@@ -4722,12 +4722,12 @@ SPEC CHECKSUMS:
   RNFBFunctions: 628052960b485bdc0bb2b95cdcc8b739e52840f1
   RNGestureHandler: 3f1f17a08f0934d2f12ce37189561eb78d59b014
   RNGoogleSignin: 2792145770d2bbd5656bf91c5c83db4cadb5ebe0
-  RNPurchases: 1f7952aadbf745361711070e06286b9496628692
+  RNPurchases: 11d5e6e80a5b1ae278e4ed385db196fa384e7503
   RNScreens: 5dc1a3d8a8720d4a2ba1fc26f912ae47f5a84dc6
   RNSVG: d3f55b1e5f680744764389119f1cb7512058672b
   SocketRocket: d4aabe649be1e368d1318fdf28a022d714d65748
   Yoga: cc4a6600d61e4e9276e860d4d68eebb834a050ba
 
-PODFILE CHECKSUM: b00b0480fea395d5d1d3da305c5ac7c49479db6c
+PODFILE CHECKSUM: 6fb704c87cba43d958ddf11859c7bbe0f9d077fe
 
 COCOAPODS: 1.16.2

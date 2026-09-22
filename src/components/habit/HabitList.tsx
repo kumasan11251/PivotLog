@@ -35,7 +35,7 @@ interface HabitListProps<T extends HabitListItem> {
   removeContextLabel: string;
   /** 引き継ぎ候補（省略時は候補セクションを出さない） */
   suggestions?: T[];
-  /** 引き継ぎ候補の見出し（例: 前日の項目から） */
+  /** 引き継ぎ候補の見出し（例: 最近の項目から） */
   suggestionLabel?: string;
   onAdd: (title: string) => boolean;
   /** 候補の「すべて追加」。省略時はリンクを出さない */

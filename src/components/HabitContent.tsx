@@ -130,7 +130,6 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
     completedCount,
     canAdd,
     maxCount,
-    previousDayDate,
     suggestions,
     selectDate,
     goToToday,
@@ -256,7 +255,7 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
     selectDate(date);
   };
 
-  // 習慣カードの左右スワイプで前後の日へ（左＝翌日、右＝前日。カレンダーと同じ約束）
+  // カレンダーより下（週の目標＋習慣カード）の左右スワイプで前後の日へ（左＝翌日、右＝前日。カレンダーと同じ約束）
   // 入力中は書きかけの行き先が曖昧になるので受け付けない
   const cardSwipe = useHorizontalSwipe({
     onPrevious: withCommit(goToPreviousDay),
@@ -298,12 +297,8 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
         ? '昨日'
         : formatJapaneseMonthDay(selectedDate);
 
-  // 引き継ぎ元のラベル（前日 / 9月7日）
-  const suggestionLabel = previousDayDate
-    ? previousDayDate === addDaysToDateString(selectedDate, -1)
-      ? '前日の項目から'
-      : `${formatJapaneseMonthDay(previousDayDate)}の項目から`
-    : '';
+  // 候補は直近14日の項目から集めるので、日付ではなく「最近」と言う（1日外した習慣も戻しやすいように）
+  const suggestionLabel = '最近の項目から';
 
   // つづいている日数は「今」のことなので、今日を見ているときだけ
   const streakLine = isToday ? formatHabitStreakLine(streakStats) : null;
@@ -338,34 +333,39 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
   );
 
   return (
-    <Pressable
-      style={[styles.container, { backgroundColor: themeColors.background }]}
-      onPress={Keyboard.dismiss}
-      accessible={false}
-    >
-      <ScreenHeader
-        title="習慣"
-        rightAction={{
-          type: 'settings',
-          onPress: () => navigation.navigate('Settings'),
-        }}
-      />
-      {/* 記録一覧と同じ構成のバー: 年月ナビ ＋ 週/月切り替え。矢印は表示中の単位で動く */}
-      <PeriodSelectorBar
-        selectedYear={selectedYear}
-        selectedMonth={selectedMonth}
-        onPrevious={() => calendarRef.current?.goPrevious()}
-        onNext={() => calendarRef.current?.goNext()}
-        onMonthPress={() => {
-          commitPendingInput();
-          setYearMonthPickerVisible(true);
-        }}
-        previousAccessibilityLabel={isMonthMode ? '前の月' : '前の週'}
-        nextAccessibilityLabel={isMonthMode ? '次の月' : '次の週'}
-        segments={CALENDAR_MODE_SEGMENTS}
-        value={calendarMode}
-        onChange={handleChangeCalendarMode}
-      />
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
+      {/*
+        ヘッダーと年月バーの余白をタップしたらキーボードを閉じる。
+        画面全体を Pressable で包んではいけない: 見出し文字などボタンでない場所に触れると Pressable が
+        JS レスポンダーになり、iOS の RCTScrollView は「自分より上の階層に JS レスポンダーがある」と判断して
+        縦スクロールを止めてしまう（touchesShouldCancelInContentView）。
+        ScrollView の中は keyboardShouldPersistTaps="handled" が同じ役目を果たすので、包むのはスクロールしない上部だけにする
+      */}
+      <Pressable onPress={Keyboard.dismiss} accessible={false}>
+        <ScreenHeader
+          title="習慣"
+          rightAction={{
+            type: 'settings',
+            onPress: () => navigation.navigate('Settings'),
+          }}
+        />
+        {/* 記録一覧と同じ構成のバー: 年月ナビ ＋ 週/月切り替え。矢印は表示中の単位で動く */}
+        <PeriodSelectorBar
+          selectedYear={selectedYear}
+          selectedMonth={selectedMonth}
+          onPrevious={() => calendarRef.current?.goPrevious()}
+          onNext={() => calendarRef.current?.goNext()}
+          onMonthPress={() => {
+            commitPendingInput();
+            setYearMonthPickerVisible(true);
+          }}
+          previousAccessibilityLabel={isMonthMode ? '前の月' : '前の週'}
+          nextAccessibilityLabel={isMonthMode ? '次の月' : '次の週'}
+          segments={CALENDAR_MODE_SEGMENTS}
+          value={calendarMode}
+          onChange={handleChangeCalendarMode}
+        />
+      </Pressable>
       {/*
         記録一覧と同じく、年月バーより下はカレンダーも含めて全体をスクロール。
         キーボードが出たときにカレンダーを上へ送って、記入スペースを確保できるようにする
@@ -404,43 +404,49 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
             onSwipeActiveChange={setIsHorizontalSwiping}
           />
 
-          {/* 週の目標を先に置く。「今日」は週の意図を受けて動く、という並び */}
-          <View style={[styles.weeklySection, { borderTopColor: themeColors.border }]}>
-            <WeeklyGoalsSection
-              ref={weeklySectionRef}
-              key={`${user?.uid ?? 'guest'}/${weeklyGoalKey(selectedDate)}`}
-              uid={user?.uid ?? null}
-              week={weeklyGoalKey(selectedDate)}
-              today={today}
-              isActive={isActive}
-              expandRequest={weeklyExpandRequest?.week === selectedWeek ? weeklyExpandRequest.nonce : 0}
-              onInputFocus={handleInputFocus}
-              onInputBlur={handleInputBlur}
-              onRevealView={revealViewIfHidden}
-            />
-          </View>
+          {/*
+            カレンダーより下（週の目標＋今日のカード）はひとまとまりで左右スワイプ → 前後の日へ。
+            週の目標は選択日の週を映すので、週をまたいだときだけ中身が入れ替わる
+          */}
+          <Animated.View style={cardSwipe.animatedStyle} {...cardSwipe.panHandlers}>
+            {/* 週の目標を先に置く。「今日」は週の意図を受けて動く、という並び */}
+            <View style={[styles.weeklySection, { borderTopColor: themeColors.border }]}>
+              <WeeklyGoalsSection
+                ref={weeklySectionRef}
+                key={`${user?.uid ?? 'guest'}/${weeklyGoalKey(selectedDate)}`}
+                uid={user?.uid ?? null}
+                week={weeklyGoalKey(selectedDate)}
+                today={today}
+                isActive={isActive}
+                expandRequest={weeklyExpandRequest?.week === selectedWeek ? weeklyExpandRequest.nonce : 0}
+                onInputFocus={handleInputFocus}
+                onInputBlur={handleInputBlur}
+                onRevealView={revealViewIfHidden}
+              />
+            </View>
 
-          <Animated.View style={[styles.dailySection, cardSwipe.animatedStyle]} {...cardSwipe.panHandlers}>
-            <HabitList
-              ref={dailyListRef}
-              header={listHeader}
-              items={items}
-              canAdd={canAdd}
-              maxCount={maxCount}
-              canToggle={!isFuture}
-              itemNoun="やりとげたいこと"
-              removeContextLabel={`${dayLabel}のやりとげたいこと`}
-              suggestions={suggestions}
-              suggestionLabel={suggestionLabel}
-              onAdd={addHabit}
-              onAddMany={addHabits}
-              onToggle={toggleHabit}
-              onUpdateTitle={updateHabitTitle}
-              onRemove={removeHabit}
-              onAllCompleted={handleAllCompleted}
-              onInputFocus={handleInputFocus}
-              onInputBlur={handleInputBlur}
-            />
+            <View style={styles.dailySection}>
+              <HabitList
+                ref={dailyListRef}
+                header={listHeader}
+                items={items}
+                canAdd={canAdd}
+                maxCount={maxCount}
+                canToggle={!isFuture}
+                itemNoun="やりとげたいこと"
+                removeContextLabel={`${dayLabel}のやりとげたいこと`}
+                suggestions={suggestions}
+                suggestionLabel={suggestionLabel}
+                onAdd={addHabit}
+                onAddMany={addHabits}
+                onToggle={toggleHabit}
+                onUpdateTitle={updateHabitTitle}
+                onRemove={removeHabit}
+                onAllCompleted={handleAllCompleted}
+                onInputFocus={handleInputFocus}
+                onInputBlur={handleInputBlur}
+              />
+            </View>
           </Animated.View>
         </View>
       </ScrollView>
@@ -453,7 +459,7 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
         onClose={() => setYearMonthPickerVisible(false)}
         onConfirm={handleConfirmYearMonth}
       />
-    </Pressable>
+    </View>
   );
 };
 

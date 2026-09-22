@@ -26,6 +26,8 @@ interface WeeklyInsightCardProps {
   isRegenerating?: boolean;
   /** プレミアムユーザーかどうか */
   isPremium?: boolean;
+  /** false のとき縦スクロールを止める（画面の左右スワイプ中の上下の揺れを防ぐ） */
+  scrollEnabled?: boolean;
 }
 
 export const WeeklyInsightCard: React.FC<WeeklyInsightCardProps> = ({
@@ -34,6 +36,7 @@ export const WeeklyInsightCard: React.FC<WeeklyInsightCardProps> = ({
   canRegenerate = false,
   isRegenerating = false,
   isPremium = false,
+  scrollEnabled = true,
 }) => {
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
@@ -60,6 +63,7 @@ export const WeeklyInsightCard: React.FC<WeeklyInsightCardProps> = ({
       style={styles.container}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={styles.contentContainer}
+      scrollEnabled={scrollEnabled}
     >
       {/* 再生成確認モーダル */}
       <Modal

@@ -45,6 +45,8 @@ interface WeeklyInsightCardV3Props {
    * チラ見せなど、操作できない場面では false にして読み取り専用にする
    */
   allowAdopt?: boolean;
+  /** false のとき縦スクロールを止める（画面の左右スワイプ中の上下の揺れを防ぐ） */
+  scrollEnabled?: boolean;
 }
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -218,6 +220,7 @@ export const WeeklyInsightCardV3: React.FC<WeeklyInsightCardV3Props> = ({
   isRegenerating = false,
   isPremium = false,
   allowAdopt = true,
+  scrollEnabled = true,
 }) => {
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
@@ -266,6 +269,7 @@ export const WeeklyInsightCardV3: React.FC<WeeklyInsightCardV3Props> = ({
       style={styles.container}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={styles.contentContainer}
+      scrollEnabled={scrollEnabled}
     >
       {/* 再生成確認モーダル */}
       <Modal

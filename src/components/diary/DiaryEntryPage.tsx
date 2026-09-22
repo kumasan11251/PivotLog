@@ -15,7 +15,6 @@ import DiaryAIReflectionSection from './DiaryAIReflectionSection';
 import EncouragementHeader from './EncouragementHeader';
 import PreviousDayFocusHint from './PreviousDayFocusHint';
 import ProgressIndicator from './ProgressIndicator';
-import SaveMomentNote from './SaveMomentNote';
 import { usePreviousDayFocus } from '../../hooks/usePreviousDayFocus';
 
 export interface DiaryEntryPageHandle {
@@ -70,7 +69,6 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
     encouragement,
     placeholders,
     flushPendingSave,
-    firstSaveNote,
   } = useDiaryEntry(dateString, initialFormState, cacheFormState);
   const previousFocus = usePreviousDayFocus(
     dateString,
@@ -159,7 +157,6 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
             onOpenPicker={onOpenDatePicker}
           />
           <PreviousDayFocusHint text={previousFocus} />
-          <SaveMomentNote text={firstSaveNote} />
           {fields.map(field => (
             <View key={field.key} ref={field.container}>
               <DiaryInputField
