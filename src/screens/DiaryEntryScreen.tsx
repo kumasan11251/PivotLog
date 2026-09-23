@@ -400,7 +400,7 @@ const DiaryEntryScreen: React.FC = () => {
                   onPrevious={() => moveToIndex(0)}
                   onNext={() => moveToIndex(2)}
                   onOpenDatePicker={() => transitionRef.current === 'idle' && setShowDatePicker(true)}
-                  onNavigateToPaywall={() => navigation.navigate('Paywall', { source: 'limit_reached' })}
+                  onNavigateToPaywall={source => navigation.navigate('Paywall', { source })}
                 />
               </View>
             ))}

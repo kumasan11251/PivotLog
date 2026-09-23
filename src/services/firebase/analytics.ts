@@ -22,6 +22,12 @@ export type AnalyticsEventParams = {
   diary_saved: { is_new: 0 | 1; filled_fields: number };
   /** AIリフレクションの生成リクエスト */
   ai_reflection_requested: undefined;
+  /**
+   * 無料ユーザーが今月のAIリフレクション枠を使い切った状態で日記画面のカード型導線を見た。
+   * 日記の日付ごとに1回（同じ日付の画面を開き直すと再送されるため、集計はユーザー単位でユニーク化）。
+   * used_this_month: その時点の今月の利用回数。ペイウォール閲覧（paywall_viewed source=limit_reached）の分母になる
+   */
+  ai_limit_reached: { used_this_month: number };
   /** 生成成功したのに保存済み再読込でaiReflectionが見つからなかった（メモリフォールバック発動）。再発監視用 */
   ai_reflection_reload_miss: undefined;
   /** ペイウォール表示。source: どの導線から来たか */

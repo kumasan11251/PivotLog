@@ -29,6 +29,7 @@ export type RootStackParamList = {
   Paywall: {
     source?:
       | 'limit_reached'
+      | 'regenerate'
       | 'weekly_insight'
       | 'monthly_insight'
       | 'weekly_insight_teaser'

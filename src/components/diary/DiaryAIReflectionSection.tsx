@@ -10,17 +10,22 @@ import { dismissKeyboardAndWait } from '../../utils/keyboard';
 import AIConsentModal from '../common/AIConsentModal';
 import AIReflectionCard from './AIReflectionCard';
 import AIReflectionButton from './AIReflectionButton';
+import AIReflectionLimitCard from './AIReflectionLimitCard';
 import AIReflectionLoading from './AIReflectionLoading';
+
+/** 日記画面からペイウォールへ渡す導線の種別（limit_reached: 月の無料枠を使い切った / regenerate: 無料ユーザーの再生成） */
+export type DiaryPaywallSource = 'limit_reached' | 'regenerate';
 
 interface Props {
   dateString: string;
   formState: DiaryFormState;
-  onNavigateToPaywall: () => void;
+  onNavigateToPaywall: (source: DiaryPaywallSource) => void;
 }
 
 const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNavigateToPaywall }) => {
   const { isPremium } = useSubscription();
   const [showConsentModal, setShowConsentModal] = useState(false);
+  const openPaywallForLimit = useCallback(() => onNavigateToPaywall('limit_reached'), [onNavigateToPaywall]);
   const {
     reflectionState,
     reflection,
@@ -29,15 +34,18 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
     loadSavedReflection,
     errorMessage,
     reflectionError,
-  } = useAIReflection({ dateString, formState, onUpgrade: onNavigateToPaywall });
+  } = useAIReflection({ dateString, formState, onUpgrade: openPaywallForLimit });
   const hasLocalReflection = reflectionState === 'loaded' && reflection !== null;
   const {
     remainingThisMonth,
+    monthlyUsed,
+    monthlyLimit,
     canRegenerate,
     canGenerate,
     limitReason,
     isLoading: isLimitLoading,
     refreshUsage,
+    error: limitError,
   } = useAIReflectionLimit({ diaryDate: dateString, hasLocalReflection });
 
   useEffect(() => { loadSavedReflection(); }, [loadSavedReflection]);
@@ -56,18 +64,18 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
       return;
     }
     if (!isPremium && hasLocalReflection) {
-      onNavigateToPaywall();
+      onNavigateToPaywall('regenerate');
       return;
     }
     if (!canGenerate && limitReason) {
       showLimitAlert(limitReason, {
         monthlyLimit: !isPremium ? DEFAULT_AI_USAGE_LIMITS.freeMonthlyReflectionLimit : undefined,
-        onUpgrade: onNavigateToPaywall,
+        onUpgrade: openPaywallForLimit,
       });
       return;
     }
     await executeGetReflection();
-  }, [canGenerate, executeGetReflection, hasLocalReflection, isPremium, limitReason, onNavigateToPaywall]);
+  }, [canGenerate, executeGetReflection, hasLocalReflection, isPremium, limitReason, onNavigateToPaywall, openPaywallForLimit]);
 
   const handleConsent = useCallback(async () => {
     await recordAIConsent();
@@ -78,6 +86,18 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
   const hasDiaryContent = !!(
     formState.goodTime.trim() || formState.wastedTime.trim() || formState.tomorrow.trim()
   );
+
+  // 無料ユーザーが今月の枠を使い切っていて、まだこの日の気づきを持っていないときは
+  // 灰色のボタン＋Alertではなく、カード型のプレミアム導線を出す。
+  // 利用状況の取得に失敗したとき（limitError）は安全側で「上限」扱いになるので、誤ってカードを出さない。
+  const showLimitCard =
+    !isPremium &&
+    !isLimitLoading &&
+    !limitError &&
+    !canGenerate &&
+    limitReason === 'MONTHLY_LIMIT_REACHED' &&
+    hasDiaryContent &&
+    (reflectionState === 'idle' || reflectionState === 'limit_reached');
 
   return (
     <View>
@@ -104,7 +124,15 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
           retryable={reflectionError?.retryable ?? true}
         />
       )}
-      {(reflectionState === 'idle' || reflectionState === 'limit_reached') && (
+      {showLimitCard && (
+        <AIReflectionLimitCard
+          dateString={dateString}
+          monthlyLimit={monthlyLimit ?? DEFAULT_AI_USAGE_LIMITS.freeMonthlyReflectionLimit}
+          usedThisMonth={monthlyUsed}
+          onUpgrade={openPaywallForLimit}
+        />
+      )}
+      {!showLimitCard && (reflectionState === 'idle' || reflectionState === 'limit_reached') && (
         <AIReflectionButton
           onPress={handleGetReflection}
           disabled={!hasDiaryContent}

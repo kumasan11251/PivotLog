@@ -22,7 +22,10 @@ import {
   resetMonthlyUsage,
   resetReflectionHistory,
   getAIReflectionUsage,
+  getMonthlyUsageCount,
+  recordAIReflectionUsage,
 } from '../../services/firebase/aiUsage';
+import { DEFAULT_AI_USAGE_LIMITS } from '../../types/subscription';
 import type { AIReflectionUsage } from '../../types/subscription';
 
 interface DevDebugPanelProps {
@@ -109,6 +112,22 @@ const DevDebugPanel: React.FC<DevDebugPanelProps> = ({ visible, onClose }) => {
         },
       ]
     );
+  }, [loadUsage]);
+
+  // 今月の無料枠を使い切った状態にする（上限到達カードの表示確認用）
+  // 過去の架空日付（1900-01-01〜03）で利用を記録し、今月のカウントを上限まで進める
+  const handleFillMonthlyUsage = useCallback(async () => {
+    try {
+      const current = await getMonthlyUsageCount();
+      const limit = DEFAULT_AI_USAGE_LIMITS.freeMonthlyReflectionLimit;
+      for (let i = current; i < limit; i++) {
+        await recordAIReflectionUsage(`1900-01-0${i + 1}`);
+      }
+      await loadUsage();
+      Alert.alert('完了', `今月の利用回数を${limit}回（上限）にしました`);
+    } catch {
+      Alert.alert('エラー', '利用回数の更新に失敗しました');
+    }
   }, [loadUsage]);
 
   // 今月の利用回数のみリセット
@@ -364,7 +383,16 @@ const DevDebugPanel: React.FC<DevDebugPanelProps> = ({ visible, onClose }) => {
             </Text>
 
             <TouchableOpacity
-              style={styles.dangerButton}
+              style={[styles.reloadButton, { borderColor: themeColors.primary }]}
+              onPress={handleFillMonthlyUsage}
+            >
+              <Text style={[styles.reloadButtonText, { color: themeColors.primary }]}>
+                今月の無料枠を使い切った状態にする
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.dangerButton, styles.dangerButtonMargin]}
               onPress={handleResetReflectionHistory}
             >
               <Text style={styles.dangerButtonText}>

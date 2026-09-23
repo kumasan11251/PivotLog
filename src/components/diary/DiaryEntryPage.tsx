@@ -12,6 +12,7 @@ import { spacing } from '../../theme';
 import DiaryInputField, { DiaryInputFieldRef } from './DiaryInputField';
 import DateNavigator from './DateNavigator';
 import DiaryAIReflectionSection from './DiaryAIReflectionSection';
+import type { DiaryPaywallSource as PaywallSource } from './DiaryAIReflectionSection';
 import EncouragementHeader from './EncouragementHeader';
 import PreviousDayFocusHint from './PreviousDayFocusHint';
 import ProgressIndicator from './ProgressIndicator';
@@ -34,7 +35,7 @@ interface Props {
   onPrevious: () => void;
   onNext: () => void;
   onOpenDatePicker: () => void;
-  onNavigateToPaywall: () => void;
+  onNavigateToPaywall: (source: PaywallSource) => void;
 }
 
 const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
