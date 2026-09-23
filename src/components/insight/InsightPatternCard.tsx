@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { fonts, spacing, getColors, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { InsightPattern, InsightPatternType, InsightPatternV2 } from '../../types/weeklyInsight';
+import SelectableText from '../common/SelectableText';
 
 interface InsightPatternCardProps {
   pattern: InsightPattern | InsightPatternV2;
@@ -61,9 +62,9 @@ export const InsightPatternCard: React.FC<InsightPatternCardProps> = ({ pattern,
         <View style={[styles.iconContainer, { backgroundColor: bgColor }]}>
           <Ionicons name={icon} size={18} color={color} />
         </View>
-        <Text selectable style={[styles.title, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.title, { color: themeColors.text.primary }]}>
           {pattern.title}
-        </Text>
+        </SelectableText>
         {'frequency' in pattern && pattern.frequency && pattern.frequency > 1 && (
           <View style={[styles.frequencyBadge, { backgroundColor: bgColor }]}>
             <Text style={[styles.frequencyText, { color }]}>
@@ -74,9 +75,9 @@ export const InsightPatternCard: React.FC<InsightPatternCardProps> = ({ pattern,
       </View>
 
       {/* 説明 */}
-      <Text selectable style={[styles.description, { color: themeColors.text.primary }]}>
+      <SelectableText style={[styles.description, { color: themeColors.text.primary }]}>
         {pattern.description}
-      </Text>
+      </SelectableText>
 
       {/* 引用例 */}
       {pattern.examples && pattern.examples.length > 0 && (
@@ -89,9 +90,9 @@ export const InsightPatternCard: React.FC<InsightPatternCardProps> = ({ pattern,
               <Text style={[styles.exampleDate, { color: themeColors.text.secondary }]}>
                 {formatDateShort(example.date)}
               </Text>
-              <Text selectable style={[styles.exampleQuote, { color: themeColors.text.primary }]}>
+              <SelectableText style={[styles.exampleQuote, { color: themeColors.text.primary }]}>
                 「{example.quote}」
-              </Text>
+              </SelectableText>
             </View>
           ))}
         </View>
@@ -99,9 +100,9 @@ export const InsightPatternCard: React.FC<InsightPatternCardProps> = ({ pattern,
 
       {/* 深掘り（V2のみ） */}
       {'insight' in pattern && pattern.insight && (
-        <Text selectable style={[styles.insightText, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.insightText, { color: themeColors.text.primary }]}>
           {pattern.insight}
-        </Text>
+        </SelectableText>
       )}
     </View>
   );

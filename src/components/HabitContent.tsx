@@ -236,6 +236,16 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
     return () => subscription.remove();
   }, [scrollFocusedRowIntoView]);
 
+  // 保険: キーボードが閉じたら「入力中」の印を必ず消す
+  // （入力行がアンマウントされて onBlur が届かなかった場合でも、カードの左右スワイプが止まったままにならないように）
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidHide', () => {
+      focusedRowRef.current = null;
+      clearScrollToRowTimer();
+    });
+    return () => subscription.remove();
+  }, []);
+
   useEffect(() => () => clearScrollToRowTimer(), []);
 
   // 日付を切り替える前に、入力中・編集中の内容を確定しておく

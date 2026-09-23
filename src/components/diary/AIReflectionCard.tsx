@@ -5,6 +5,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { dismissKeyboardAndWait } from '../../utils/keyboard';
 import type { AIReflectionData, AIReflectionDataV1, AIReflectionDataV2 } from '../../types/aiReflection';
 import { isV2Reflection, getV2SectionCount } from '../../types/aiReflection';
+import SelectableText from '../common/SelectableText';
 
 // 共通の型を再エクスポート
 export type { AIReflectionData, AIReflectionDataV2 } from '../../types/aiReflection';
@@ -104,7 +105,7 @@ const TomorrowContent: React.FC<TomorrowContentProps> = ({ text, textColor, acce
 
   // 候補行が1つも無ければ従来どおり1つの Text で描く（改行もそのまま活かす）
   if (!lines.some((line) => line.kind === 'item')) {
-    return <Text selectable style={[styles.v2MessageText, { color: textColor }]}>{text}</Text>;
+    return <SelectableText style={[styles.v2MessageText, { color: textColor }]}>{text}</SelectableText>;
   }
 
   return (
@@ -120,15 +121,15 @@ const TomorrowContent: React.FC<TomorrowContentProps> = ({ text, textColor, acce
                 prev?.kind === 'item' ? styles.tomorrowItemRowFollowing : undefined,
               ]}
             >
-              <Text selectable style={[styles.tomorrowItemNumber, { color: accentColor }]}>
+              <SelectableText style={[styles.tomorrowItemNumber, { color: accentColor }]}>
                 {line.number}.
-              </Text>
-              <Text selectable style={[styles.tomorrowItemText, { color: textColor }]}>{line.text}</Text>
+              </SelectableText>
+              <SelectableText style={[styles.tomorrowItemText, { color: textColor }]}>{line.text}</SelectableText>
             </View>
           );
         }
         return (
-          <Text selectable
+          <SelectableText
             key={index}
             style={[
               styles.v2MessageText,
@@ -138,7 +139,7 @@ const TomorrowContent: React.FC<TomorrowContentProps> = ({ text, textColor, acce
             ]}
           >
             {line.text}
-          </Text>
+          </SelectableText>
         );
       })}
     </View>
@@ -312,15 +313,15 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
             backgroundColor={`${themeColors.primary}10`}
             labelColor={themeColors.text.secondary}
           >
-            <Text selectable style={[styles.v2MessageText, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.v2MessageText, { color: themeColors.text.primary }]}>
               {v2Data.understanding}
-            </Text>
+            </SelectableText>
           </Section>
         ) : (
           // 1セクションのみの場合はラベルなし
-          <Text selectable style={[styles.contentText, { color: themeColors.text.primary }]}>
+          <SelectableText style={[styles.contentText, { color: themeColors.text.primary }]}>
             {v2Data.understanding}
-          </Text>
+          </SelectableText>
         )}
 
         {/* 人生という視点で（任意） */}
@@ -331,9 +332,9 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
             backgroundColor={`${themeColors.primary}08`}
             labelColor={themeColors.text.secondary}
           >
-            <Text selectable style={[styles.v2MessageText, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.v2MessageText, { color: themeColors.text.primary }]}>
               {v2Data.perspective}
-            </Text>
+            </SelectableText>
           </Section>
         )}
 
@@ -429,19 +430,19 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
             backgroundColor={`${themeColors.primary}10`}
             labelColor={themeColors.text.secondary}
           >
-            <Text selectable style={[styles.emotionDetected, { color: themeColors.primary }]}>
+            <SelectableText style={[styles.emotionDetected, { color: themeColors.primary }]}>
               {v1Data.emotionInsight.detected}
-            </Text>
-            <Text selectable style={[styles.emotionDepth, { color: themeColors.text.primary }]}>
+            </SelectableText>
+            <SelectableText style={[styles.emotionDepth, { color: themeColors.text.primary }]}>
               {v1Data.emotionInsight.depth}
-            </Text>
+            </SelectableText>
           </Section>
         )}
 
         {/* 共感メッセージ */}
-        <Text selectable style={[styles.contentText, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.contentText, { color: themeColors.text.primary }]}>
           {v1Data.content}
-        </Text>
+        </SelectableText>
 
         {/* 過去との繋がりセクション（Phase 2） */}
         {v1Data.continuity?.connectionToPast && (
@@ -454,9 +455,9 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
             <Text style={[styles.connectionDate, { color: themeColors.text.secondary }]}>
               {formatDateLabel(v1Data.continuity.connectionToPast.referenceDate)}の日記より
             </Text>
-            <Text selectable style={[styles.connectionText, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.connectionText, { color: themeColors.text.primary }]}>
               {v1Data.continuity.connectionToPast.connection}
-            </Text>
+            </SelectableText>
           </Section>
         )}
 
@@ -468,9 +469,9 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
             backgroundColor={`${themeColors.primary}0A`}
             labelColor={themeColors.text.secondary}
           >
-            <Text selectable style={[styles.growthText, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.growthText, { color: themeColors.text.primary }]}>
               {v1Data.continuity.growthObservation.observation}
-            </Text>
+            </SelectableText>
           </Section>
         )}
 
@@ -482,9 +483,9 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
             backgroundColor={`${themeColors.primary}08`}
             labelColor={themeColors.text.secondary}
           >
-            <Text selectable style={[styles.lifeContextText, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.lifeContextText, { color: themeColors.text.primary }]}>
               {v1Data.lifeContext.perspective}
-            </Text>
+            </SelectableText>
           </Section>
         )}
 
@@ -496,12 +497,12 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
             backgroundColor={`${themeColors.primary}12`}
             labelColor={themeColors.text.secondary}
           >
-            <Text selectable style={[styles.actionMicro, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.actionMicro, { color: themeColors.text.primary }]}>
               {v1Data.actionSuggestion.micro}
-            </Text>
-            <Text selectable style={[styles.actionReason, { color: themeColors.text.secondary }]}>
+            </SelectableText>
+            <SelectableText style={[styles.actionReason, { color: themeColors.text.secondary }]}>
               → {v1Data.actionSuggestion.reason}
-            </Text>
+            </SelectableText>
           </Section>
         )}
 
@@ -513,9 +514,9 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
             backgroundColor={`${themeColors.primary}15`}
             labelColor={themeColors.text.secondary}
           >
-            <Text selectable style={[styles.questionText, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.questionText, { color: themeColors.text.primary }]}>
               {v1Data.question}
-            </Text>
+            </SelectableText>
           </Section>
         )}
       </Animated.View>
@@ -587,9 +588,9 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
       </Modal>
 
       {/* メッセージ本文 */}
-      <Text selectable style={[styles.contentText, { color: themeColors.text.primary }]}>
+      <SelectableText style={[styles.contentText, { color: themeColors.text.primary }]}>
         {basicV1Data.content}
-      </Text>
+      </SelectableText>
 
       {/* 問いかけボックス */}
       {basicV1Data.question && (
@@ -600,9 +601,9 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
               明日へのヒント
             </Text>
           </View>
-          <Text selectable style={[styles.questionText, { color: themeColors.text.primary }]}>
+          <SelectableText style={[styles.questionText, { color: themeColors.text.primary }]}>
             {basicV1Data.question}
-          </Text>
+          </SelectableText>
         </View>
       )}
     </Animated.View>

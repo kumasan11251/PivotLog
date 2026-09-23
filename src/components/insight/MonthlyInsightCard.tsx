@@ -15,6 +15,7 @@ import { fonts, spacing, getColors, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import { MonthlyHighlightCard } from './MonthlyHighlightCard';
 import type { MonthlyInsightData, StorylineMood } from '../../types/monthlyInsight';
+import SelectableText from '../common/SelectableText';
 
 // スタイル用の固定カラー
 const COLORS = {
@@ -121,9 +122,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
     // 改行なし・1行のみ・20行超の場合は罫線なしで通常表示
     if (lines.length <= 1 || lines.length > 20) {
       return (
-        <Text selectable style={[styles.letterBodyText, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.letterBodyText, { color: themeColors.text.primary }]}>
           {bodyText}
-        </Text>
+        </SelectableText>
       );
     }
 
@@ -138,9 +139,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           },
         ] as ViewStyle[]}
       >
-        <Text selectable style={[styles.letterBodyText, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.letterBodyText, { color: themeColors.text.primary }]}>
           {line.trim()}
-        </Text>
+        </SelectableText>
       </View>
     ));
   };
@@ -150,9 +151,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
     const senderMatch = text.match(senderPattern);
     if (senderMatch) {
       return (
-        <Text selectable style={[styles.letterSender, { color: themeColors.text.secondary }]}>
+        <SelectableText style={[styles.letterSender, { color: themeColors.text.secondary }]}>
           {senderMatch[1]}
-        </Text>
+        </SelectableText>
       );
     }
     // フォールバック: 最終行が短く「より」で終わる場合
@@ -160,9 +161,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
     const lastLine = lines[lines.length - 1]?.trim() || '';
     if (fallbackSenderPattern.test(lastLine)) {
       return (
-        <Text selectable style={[styles.letterSender, { color: themeColors.text.secondary }]}>
+        <SelectableText style={[styles.letterSender, { color: themeColors.text.secondary }]}>
           {lastLine.replace(/[。\s]+$/, '')}
-        </Text>
+        </SelectableText>
       );
     }
     return null;
@@ -216,9 +217,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           </Text>
         </View>
         <View style={[styles.lifeContextContainer, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
-          <Text selectable style={[styles.summaryText, { color: themeColors.text.primary }]}>
+          <SelectableText style={[styles.summaryText, { color: themeColors.text.primary }]}>
             {summaryText}
-          </Text>
+          </SelectableText>
         </View>
       </View>
 
@@ -279,20 +280,20 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
               <View style={styles.primaryValueRank}>
                 <Text style={[styles.rankNumber, { color: themeColors.primary }]}>1</Text>
               </View>
-              <Text selectable style={[styles.primaryValueName, { color: themeColors.text.primary }]}>
+              <SelectableText style={[styles.primaryValueName, { color: themeColors.text.primary }]}>
                 {insight.valueDiscovery.primaryValue.name}
-              </Text>
+              </SelectableText>
             </View>
-            <Text selectable style={[styles.primaryValueInsight, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.primaryValueInsight, { color: themeColors.text.primary }]}>
               {insight.valueDiscovery.primaryValue.insight}
-            </Text>
+            </SelectableText>
             {insight.valueDiscovery.primaryValue.evidence.length > 0 && (
               <View style={styles.evidenceContainer}>
                 {insight.valueDiscovery.primaryValue.evidence.slice(0, 2).map((ev, idx) => (
                   <View key={idx} style={[styles.quoteContainer, quoteContainerStyle]}>
-                    <Text selectable style={[styles.evidenceText, { color: themeColors.text.primary }]}>
+                    <SelectableText style={[styles.evidenceText, { color: themeColors.text.primary }]}>
                       「{ev}」
-                    </Text>
+                    </SelectableText>
                   </View>
                 ))}
               </View>
@@ -308,13 +309,13 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
                     <View style={styles.secondaryValueRank}>
                       <Text style={[styles.smallRankNumber, { color: themeColors.text.secondary }]}>{idx + 2}</Text>
                     </View>
-                    <Text selectable style={[styles.secondaryValueName, { color: themeColors.text.primary }]}>
+                    <SelectableText style={[styles.secondaryValueName, { color: themeColors.text.primary }]}>
                       {value.name}
-                    </Text>
+                    </SelectableText>
                   </View>
-                  <Text selectable style={[styles.secondaryValueEvidence, { color: themeColors.text.primary }]}>
+                  <SelectableText style={[styles.secondaryValueEvidence, { color: themeColors.text.primary }]}>
                     {value.briefEvidence}
-                  </Text>
+                  </SelectableText>
                 </View>
               ))}
             </View>
@@ -324,9 +325,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           {insight.valueDiscovery.hiddenInsight && (
             <View style={[styles.hiddenInsightContainer, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
               <Ionicons name="bulb" size={16} color="#F59E0B" />
-              <Text selectable style={[styles.hiddenInsightText, { color: themeColors.text.primary }]}>
+              <SelectableText style={[styles.hiddenInsightText, { color: themeColors.text.primary }]}>
                 {insight.valueDiscovery.hiddenInsight}
-              </Text>
+              </SelectableText>
             </View>
           )}
         </View>
@@ -394,9 +395,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           {insight.growth.improvements.map((item, index) => (
             <View key={index} style={styles.growthItem}>
               <Ionicons name="checkmark-circle" size={16} color={COLORS.improvement} style={styles.growthIcon} />
-              <Text selectable style={[styles.growthText, { color: themeColors.text.primary }]}>
+              <SelectableText style={[styles.growthText, { color: themeColors.text.primary }]}>
                 {item}
-              </Text>
+              </SelectableText>
             </View>
           ))}
         </View>
@@ -409,9 +410,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           {insight.growth.challenges.map((item, index) => (
             <View key={index} style={styles.growthItem}>
               <Ionicons name="flag" size={16} color={COLORS.challenge} style={styles.growthIcon} />
-              <Text selectable style={[styles.growthText, { color: themeColors.text.primary }]}>
+              <SelectableText style={[styles.growthText, { color: themeColors.text.primary }]}>
                 {item}
-              </Text>
+              </SelectableText>
             </View>
           ))}
         </View>
@@ -422,9 +423,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
             <Text style={[styles.transformationLabel, { color: themeColors.text.secondary }]}>
               月初→月末の変化
             </Text>
-            <Text selectable style={[styles.transformationText, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.transformationText, { color: themeColors.text.primary }]}>
               {insight.growth.transformation}
-            </Text>
+            </SelectableText>
           </View>
         )}
       </View>
@@ -438,9 +439,9 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           </Text>
         </View>
         <View style={[styles.questionContainer, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
-          <Text selectable style={[styles.questionText, { color: themeColors.text.primary }]}>
+          <SelectableText style={[styles.questionText, { color: themeColors.text.primary }]}>
             {insight.question}
-          </Text>
+          </SelectableText>
         </View>
       </View>
 
@@ -537,14 +538,14 @@ const StorylinePhaseItem: React.FC<StorylinePhaseItemProps> = ({
             <Ionicons name={moodConfig.icon} size={12} color={moodConfig.color} />
           </View>
         </View>
-        <Text selectable style={[styles.storylineSummary, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.storylineSummary, { color: themeColors.text.primary }]}>
           {phase.summary}
-        </Text>
+        </SelectableText>
         {phase.keyQuote && (
           <View style={[styles.quoteContainer, isDark ? styles.quoteContainerDark : styles.quoteContainerLight]}>
-            <Text selectable style={[styles.storylineQuote, { color: themeColors.text.primary }]}>
+            <SelectableText style={[styles.storylineQuote, { color: themeColors.text.primary }]}>
               「{phase.keyQuote}」
-            </Text>
+            </SelectableText>
           </View>
         )}
       </View>

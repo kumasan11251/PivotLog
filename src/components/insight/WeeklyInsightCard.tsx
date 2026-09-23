@@ -9,6 +9,7 @@ import { fonts, spacing, getColors, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import { InsightPatternCard } from './InsightPatternCard';
 import type { WeeklyInsightData } from '../../types/weeklyInsight';
+import SelectableText from '../common/SelectableText';
 
 // サマリーの背景色
 const SUMMARY_BG = {
@@ -104,9 +105,9 @@ export const WeeklyInsightCard: React.FC<WeeklyInsightCardProps> = ({
 
       {/* サマリー */}
       <View style={[styles.summaryContainer, { backgroundColor: summaryBgColor }]}>
-        <Text selectable style={[styles.summaryText, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.summaryText, { color: themeColors.text.primary }]}>
           {insight.summary}
-        </Text>
+        </SelectableText>
       </View>
 
       {/* パターン一覧 */}
@@ -127,9 +128,9 @@ export const WeeklyInsightCard: React.FC<WeeklyInsightCardProps> = ({
             来週への問いかけ
           </Text>
         </View>
-        <Text selectable style={[styles.questionText, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.questionText, { color: themeColors.text.primary }]}>
           {insight.question}
-        </Text>
+        </SelectableText>
       </View>
 
       {/* 再生成: 読み終えた位置に控えめなテキストボタンとして置く（見出し・期間・日数は週ストリップに集約） */}

@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { fonts, spacing, getColors } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { MonthlyTheme, MonthlyThemeType } from '../../types/monthlyInsight';
+import SelectableText from '../common/SelectableText';
 
 interface MonthlyThemeCardProps {
   theme: MonthlyTheme;
@@ -53,15 +54,15 @@ export const MonthlyThemeCard: React.FC<MonthlyThemeCardProps> = ({ theme }) => 
         <View style={[styles.iconContainer, { backgroundColor: bgColor }]}>
           <Ionicons name={icon} size={18} color={color} />
         </View>
-        <Text selectable style={[styles.title, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.title, { color: themeColors.text.primary }]}>
           {theme.title}
-        </Text>
+        </SelectableText>
       </View>
 
       {/* 説明 */}
-      <Text selectable style={[styles.description, { color: themeColors.text.secondary }]}>
+      <SelectableText style={[styles.description, { color: themeColors.text.secondary }]}>
         {theme.description}
-      </Text>
+      </SelectableText>
 
       {/* 引用例 */}
       {theme.examples && theme.examples.length > 0 && (
@@ -74,9 +75,9 @@ export const MonthlyThemeCard: React.FC<MonthlyThemeCardProps> = ({ theme }) => 
               <Text style={[styles.exampleDate, { color: themeColors.text.secondary }]}>
                 {formatDateShort(example.date)}
               </Text>
-              <Text selectable style={[styles.exampleQuote, { color: themeColors.text.primary }]}>
+              <SelectableText style={[styles.exampleQuote, { color: themeColors.text.primary }]}>
                 「{example.quote}」
-              </Text>
+              </SelectableText>
             </View>
           ))}
         </View>

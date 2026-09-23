@@ -177,8 +177,12 @@ const HabitListInner = <T extends HabitListItem>(
     setIsAdding(true);
   };
 
+  // 入力行を閉じる。完了キーなどで閉じると、フォーカス中の TextInput がアンマウントされて
+  // onBlur が届かないので、ここで必ず親へ「入力が終わった」と伝える（重複呼び出しは無害）
+  // （伝え忘れると親の「入力中」判定が残り、カードの左右スワイプが効かなくなる）
   const closeAdding = () => {
     setIsAdding(false);
+    onInputBlur?.();
   };
 
   // 入力内容を項目として確定（空なら何もしない）
@@ -214,9 +218,11 @@ const HabitListInner = <T extends HabitListItem>(
     setEditDraft(item.title);
   };
 
+  // 編集行を閉じる（closeAdding と同じ理由で onInputBlur を必ず呼ぶ）
   const closeEditing = () => {
     setEditingId(null);
     setEditDraft('');
+    onInputBlur?.();
   };
 
   // 編集開始時は全選択ではなく文末にカーソルを置く（語尾の修正や追記が多いので、うっかり全文を消さないように）

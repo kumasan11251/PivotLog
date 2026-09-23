@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { fonts, spacing, getColors, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { MonthlyHighlight } from '../../types/monthlyInsight';
+import SelectableText from '../common/SelectableText';
 
 interface MonthlyHighlightCardProps {
   highlight: MonthlyHighlight;
@@ -74,20 +75,20 @@ export const MonthlyHighlightCard: React.FC<MonthlyHighlightCardProps> = ({ high
               {formatDateDisplay(highlight.date)}
             </Text>
           </View>
-          <Text selectable style={[styles.title, { color: themeColors.text.primary }]}>
+          <SelectableText style={[styles.title, { color: themeColors.text.primary }]}>
             {highlight.title}
-          </Text>
+          </SelectableText>
         </View>
       </View>
 
-      <Text selectable style={[styles.description, { color: themeColors.text.primary }]}>
+      <SelectableText style={[styles.description, { color: themeColors.text.primary }]}>
         {highlight.description}
-      </Text>
+      </SelectableText>
       {highlight.quote && (
         <View style={[styles.quoteContainer, isDark ? styles.quoteContainerDark : styles.quoteContainerLight]}>
-          <Text selectable style={[styles.quoteText, { color: themeColors.text.primary }]}>
+          <SelectableText style={[styles.quoteText, { color: themeColors.text.primary }]}>
             「{highlight.quote}」
-          </Text>
+          </SelectableText>
         </View>
       )}
     </View>

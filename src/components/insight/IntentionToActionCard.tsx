@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { fonts, spacing, getColors } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { IntentionToAction } from '../../types/weeklyInsight';
+import SelectableText from '../common/SelectableText';
 
 interface IntentionToActionCardProps {
   intentionToAction: IntentionToAction;
@@ -43,9 +44,9 @@ export const IntentionToActionCard: React.FC<IntentionToActionCardProps> = ({
               <Text style={[styles.dateLabel, { color: themeColors.text.secondary }]}>
                 {formatDate(item.intentionDate)}
               </Text>
-              <Text selectable style={[styles.intentionText, { color: themeColors.text.primary }]}>
+              <SelectableText style={[styles.intentionText, { color: themeColors.text.primary }]}>
                 「{item.intention.slice(0, 40)}{item.intention.length > 40 ? '...' : ''}」
-              </Text>
+              </SelectableText>
             </View>
 
             {/* 矢印 */}
@@ -58,9 +59,9 @@ export const IntentionToActionCard: React.FC<IntentionToActionCardProps> = ({
               <Text style={[styles.dateLabel, { color: themeColors.text.secondary }]}>
                 {formatDate(item.achievedDate)}
               </Text>
-              <Text selectable style={[styles.achievementText, { color: themeColors.text.primary }]}>
+              <SelectableText style={[styles.achievementText, { color: themeColors.text.primary }]}>
                 「{item.achievement.slice(0, 40)}{item.achievement.length > 40 ? '...' : ''}」
-              </Text>
+              </SelectableText>
             </View>
 
             {/* セパレーター（最後以外） */}
@@ -74,17 +75,17 @@ export const IntentionToActionCard: React.FC<IntentionToActionCardProps> = ({
       {/* なぜ達成できたかの分析 */}
       {intentionToAction.successAnalysis && (
         <View style={[styles.analysisContainer, { borderTopColor: themeColors.border }]}>
-          <Text selectable style={[styles.analysisText, { color: themeColors.text.primary }]}>
+          <SelectableText style={[styles.analysisText, { color: themeColors.text.primary }]}>
             {intentionToAction.successAnalysis}
-          </Text>
+          </SelectableText>
         </View>
       )}
 
       {/* 祝福コメント */}
       {intentionToAction.celebration && (
-        <Text selectable style={[styles.celebrationText, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.celebrationText, { color: themeColors.text.primary }]}>
           {intentionToAction.celebration}
-        </Text>
+        </SelectableText>
       )}
     </View>
   );

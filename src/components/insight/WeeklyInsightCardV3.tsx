@@ -22,6 +22,7 @@ import type { RootStackParamList } from '../../types/navigation';
 import { formatDateToString } from '../../utils/dateUtils';
 import { getWeekKey } from '../../utils/weekUtils';
 import { weeklyGoalKey } from '../../utils/weeklyGoalOps';
+import SelectableText from '../common/SelectableText';
 import {
   adoptInsightCandidate,
   dismissInsightCandidate,
@@ -69,13 +70,13 @@ const SectionCard: React.FC<{ section: WeeklyInsightSectionV3 }> = ({ section })
   return (
     <View style={[styles.card, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
       {!!section.headline && (
-        <Text selectable style={[styles.headline, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.headline, { color: themeColors.text.primary }]}>
           {section.headline}
-        </Text>
+        </SelectableText>
       )}
-      <Text selectable style={[styles.body, { color: themeColors.text.primary }]}>
+      <SelectableText style={[styles.body, { color: themeColors.text.primary }]}>
         {section.body}
-      </Text>
+      </SelectableText>
       {section.quotes.length > 0 && (
         <View style={[styles.quotes, { borderTopColor: themeColors.border }]}>
           {section.quotes.map((quote, index) => (
@@ -83,9 +84,9 @@ const SectionCard: React.FC<{ section: WeeklyInsightSectionV3 }> = ({ section })
               <Text style={[styles.quoteDate, { color: themeColors.text.secondary }]}>
                 {formatQuoteDate(quote.date)}
               </Text>
-              <Text selectable style={[styles.quoteText, { color: themeColors.text.secondary }]}>
+              <SelectableText style={[styles.quoteText, { color: themeColors.text.secondary }]}>
                 「{quote.quote}」
-              </Text>
+              </SelectableText>
             </View>
           ))}
         </View>
@@ -106,14 +107,14 @@ const CandidateRow: React.FC<{
     <View style={[styles.candidate, !isLast && styles.candidateDivider, !isLast && { borderBottomColor: themeColors.border }]}>
       <View style={styles.candidateTitleRow}>
         <Ionicons name="flag-outline" size={16} color={themeColors.primary} style={styles.candidateIcon} />
-        <Text selectable style={[styles.candidateTitle, { color: themeColors.text.primary }]}>
+        <SelectableText style={[styles.candidateTitle, { color: themeColors.text.primary }]}>
           {candidate.title}
-        </Text>
+        </SelectableText>
       </View>
       {!!candidate.reason && (
-        <Text selectable style={[styles.candidateReason, { color: themeColors.text.secondary }]}>
+        <SelectableText style={[styles.candidateReason, { color: themeColors.text.secondary }]}>
           {candidate.reason}
-        </Text>
+        </SelectableText>
       )}
       {footer}
     </View>
@@ -315,9 +316,9 @@ export const WeeklyInsightCardV3: React.FC<WeeklyInsightCardV3Props> = ({
       <View style={styles.section}>
         {renderSectionHeader('flag-outline', '来週、やりとげたいこと')}
         {!!insight.nextWeek.body && (
-          <Text selectable style={[styles.nextWeekBody, { color: themeColors.text.primary }]}>
+          <SelectableText style={[styles.nextWeekBody, { color: themeColors.text.primary }]}>
             {insight.nextWeek.body}
-          </Text>
+          </SelectableText>
         )}
         {candidates.length > 0 ? (
           allowAdopt ? (
