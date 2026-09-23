@@ -41,6 +41,7 @@ import {
   PURCHASES_ERROR_CODE,
 } from '../services/revenueCat';
 import type { PurchasesPackage } from '../services/revenueCat';
+import { prefetchPaywallOffers, clearPaywallOffersCache } from '../services/revenueCat/paywallOffers';
 
 // 開発モードフラグ（リリース時はfalseに）
 const __DEV_MODE__ = __DEV__;
@@ -198,6 +199,9 @@ export const SubscriptionProvider: React.FC<SubscriptionProviderProps> = ({
       return;
     }
 
+    // ユーザーが変わるとオファリング・トライアル資格も変わりうるので先読みキャッシュを捨てる
+    clearPaywallOffersCache();
+
     try {
       // SDK初期化（冪等。既に初期化済みなら即リターン）
       const sdkReady = await ensureRevenueCatInitialized();
@@ -256,6 +260,12 @@ export const SubscriptionProvider: React.FC<SubscriptionProviderProps> = ({
 
       setStatus(newStatus);
       setIsLoading(false);
+
+      // 無料ユーザーはペイウォールのプラン情報を先読みしておく
+      // （開いた瞬間に価格・トライアル表示がそろうように。失敗しても画面側で再取得する）
+      if (!isPremium) {
+        prefetchPaywallOffers();
+      }
 
       // Firestoreに同期
       await syncSubscriptionToFirestore(user.uid, newStatus);
@@ -367,6 +377,7 @@ export const SubscriptionProvider: React.FC<SubscriptionProviderProps> = ({
       };
 
       setStatus(newStatus);
+      clearPaywallOffersCache();
 
       // Firestoreに同期
       if (user) {
@@ -402,6 +413,8 @@ export const SubscriptionProvider: React.FC<SubscriptionProviderProps> = ({
       if (!result) return 'cancelled'; // ユーザーキャンセル
 
       const { customerInfo, source } = result;
+      // 購入後はトライアル資格・表示内容が変わるので先読みキャッシュを捨てる
+      clearPaywallOffersCache();
 
       // レシート復元による購入の場合、プレミアム有効なら'restored'を返す
       if (source === 'restored_from_receipt') {

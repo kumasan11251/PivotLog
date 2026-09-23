@@ -40,6 +40,28 @@ export type AnalyticsEventParams = {
   purchase_completed: { plan: 'monthly' | 'annual' };
   /** 購入キャンセル */
   purchase_cancelled: { plan: 'monthly' | 'annual' };
+  /**
+   * 購入がエラーで終わった（キャンセル以外）。purchase_started の行き先を completed / cancelled / failed / pending で埋める。
+   * reason: RevenueCat の readableErrorCode（例: STORE_PROBLEM_ERROR）。取れなければ 'unknown'
+   */
+  purchase_failed: { plan: 'monthly' | 'annual'; reason: string };
+  /** 購入は通ったが entitlement がリトライ後も未反映（pending）。復元案内を出した */
+  purchase_pending: { plan: 'monthly' | 'annual' };
+  /**
+   * ペイウォールでプラン（価格・購入ボタン）まで表示できた。
+   * paywall_viewed との差が「プランを見る前に閉じた／表示に失敗した」人数。
+   * elapsed_ms: 画面を開いてから表示までの時間。from_cache: 先読みキャッシュで即表示できたか。
+   * trial_shown: 初期選択プランにトライアル文言が出たか
+   */
+  paywall_plans_shown: { elapsed_ms: number; from_cache: 0 | 1; trial_shown: 0 | 1 };
+  /**
+   * ペイウォールでプランを表示できなかった。
+   * reason: sdk_not_ready=SDK初期化失敗 / billing_unavailable=端末で課金不可（Android） /
+   * no_current=Offering未設定 / timeout=15秒超過 / error=取得エラー
+   */
+  paywall_offerings_failed: {
+    reason: 'sdk_not_ready' | 'billing_unavailable' | 'no_current' | 'timeout' | 'error';
+  };
   /** オンボーディング完了。skipped: スキップボタン経由かどうか */
   onboarding_completed: { skipped: 0 | 1 };
   /** 初期設定（誕生日・目標寿命）完了 */

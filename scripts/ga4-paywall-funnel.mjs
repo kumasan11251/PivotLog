@@ -21,10 +21,14 @@ const FUNNEL_EVENTS = [
   'ai_limit_reached',
   'insight_teaser_viewed',
   'paywall_viewed',
+  'paywall_plans_shown',
+  'paywall_offerings_failed',
   'trial_eligibility_checked',
   'purchase_started',
   'purchase_completed',
   'purchase_cancelled',
+  'purchase_failed',
+  'purchase_pending',
 ];
 
 function arg(name, fallback) {
@@ -118,7 +122,7 @@ async function main() {
     dateRanges,
     dimensions: [{ name: 'eventName' }, { name: 'customEvent:plan' }],
     metrics,
-    dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: ['purchase_started', 'purchase_completed', 'purchase_cancelled', 'trial_eligibility_checked'] } } },
+    dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: ['purchase_started', 'purchase_completed', 'purchase_cancelled', 'purchase_failed', 'purchase_pending', 'trial_eligibility_checked'] } } },
   }).catch((e) => ({ error: e.message }));
   console.log('## purchase_* / trial_eligibility_checked の plan 内訳');
   if (byPlan.error) console.log(byPlan.error); else console.table(rowsToTable(byPlan, ['eventName', 'plan']));

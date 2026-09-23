@@ -381,5 +381,21 @@ export function addCustomerInfoUpdateListener(
 }
 
 // 型の再エクスポート
+/**
+ * RevenueCat のエラーから計測用の理由コード（readableErrorCode）を取り出す。
+ * 取れなければ数値コード、さらに無ければ 'unknown'
+ */
+export function getPurchasesErrorReason(error: unknown): string {
+  if (!error || typeof error !== 'object') return 'unknown';
+  const userInfo = (error as { userInfo?: { readableErrorCode?: unknown } }).userInfo;
+  if (userInfo && typeof userInfo.readableErrorCode === 'string' && userInfo.readableErrorCode) {
+    return userInfo.readableErrorCode;
+  }
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === 'string' && code) return code;
+  if (typeof code === 'number') return `CODE_${code}`;
+  return 'unknown';
+}
+
 export type { CustomerInfo, PurchasesOfferings, PurchasesPackage } from 'react-native-purchases';
 export { PURCHASES_ERROR_CODE } from 'react-native-purchases';

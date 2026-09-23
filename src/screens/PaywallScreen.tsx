@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -18,44 +18,47 @@ import { logAnalyticsEvent } from '../services/firebase';
 import { fonts, spacing, textBase, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
-import { getOfferings, getTrialEligibility } from '../services/revenueCat';
-import type { PurchasesPackage, TrialEligibilityStatus } from '../services/revenueCat';
+import { getPurchasesErrorReason } from '../services/revenueCat';
+import type { PurchasesPackage } from '../services/revenueCat';
+import {
+  getCachedPaywallOffers,
+  loadPaywallOffers,
+  PaywallOffersError,
+} from '../services/revenueCat/paywallOffers';
+import type { PaywallOffers, PaywallOffersFailureReason } from '../services/revenueCat/paywallOffers';
 import { LEGAL_URLS } from '../constants/legal';
+import { getPaywallHeroCopy } from '../constants/paywall';
+import { PremiumComparisonTable } from '../components/paywall/PremiumComparisonTable';
+import { PlanCard } from '../components/paywall/PlanCard';
+import {
+  resolveTrialLabel,
+  getDiscountPercent,
+  getAnnualPerDayLabel,
+  formatPlanPrice,
+  getPurchaseButtonLabel,
+  getRenewalNote,
+} from '../utils/paywall';
+import type { PaywallPlan, TrialEligibilityLike } from '../utils/paywall';
 
-const FEATURES = [
-  { icon: 'sparkles-outline' as const, text: '今日の気づき 無制限' },
-  { icon: 'bar-chart-outline' as const, text: '週間ふりかえり 無制限' },
-  { icon: 'calendar-outline' as const, text: '月間ふりかえり 無制限' },
-  { icon: 'refresh-outline' as const, text: '今日の気づき再生成' },
-];
+/** プラン読み込みの安全策（超過時はエラー表示＋再試行ボタン） */
+const OFFERS_TIMEOUT_MS = 15000;
 
-// 「今日の気づき」の価値を具体的に伝えるサンプル文
-const SAMPLE_REFLECTION =
-  '「家族と夕食をゆっくり食べられた」ことを良かったこととして挙げた日は、後悔の記述が少ない傾向があります。あなたにとって、誰かと過ごす食事の時間が1日の満足度を支えているのかもしれません。';
-
-// 無料トライアル期間のラベルを返す（ストア側でIntro Offer未設定 or 有料Introの場合はnull）
-const getFreeTrialLabel = (pkg: PurchasesPackage | null): string | null => {
-  const intro = pkg?.product.introPrice;
-  if (!intro || intro.price !== 0) return null;
-  const units = intro.periodNumberOfUnits;
-  switch (intro.periodUnit) {
-    case 'DAY':
-      return `${units}日間`;
-    case 'WEEK':
-      return `${units * 7}日間`;
-    case 'MONTH':
-      return units === 1 ? '1ヶ月間' : `${units}ヶ月間`;
-    case 'YEAR':
-      return units === 1 ? '1年間' : `${units}年間`;
-    default:
-      return null;
-  }
+/** iOSは資格チェック結果（未掲載は unknown）、Androidは null で introPrice ベース判定に委ねる */
+const getEligibilityFor = (
+  offers: PaywallOffers | null,
+  pkg: PurchasesPackage | null,
+): TrialEligibilityLike => {
+  if (!offers?.eligibility || !pkg) return null;
+  return offers.eligibility[pkg.product.identifier] ?? 'unknown';
 };
 
 export default function PaywallScreen() {
   const navigation = useNavigation<PaywallScreenNavigationProp>();
   const route = useRoute<RouteProp<RootStackParamList, 'Paywall'>>();
   const { isDark } = useTheme();
+  const hero = getPaywallHeroCopy(route.params?.source);
+  // paywall_plans_shown の elapsed_ms 用（画面を開いた時刻）
+  const openedAtRef = useRef(Date.now());
 
   useEffect(() => {
     logAnalyticsEvent('paywall_viewed', { source: route.params?.source ?? 'unknown' });
@@ -73,122 +76,107 @@ export default function PaywallScreen() {
     retryInitialization,
   } = useSubscription();
 
-  const [monthlyPackage, setMonthlyPackage] = useState<PurchasesPackage | null>(null);
-  const [annualPackage, setAnnualPackage] = useState<PurchasesPackage | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'annual'>('annual');
-  const [isLoadingOfferings, setIsLoadingOfferings] = useState(true);
-  const [offeringError, setOfferingError] = useState(false);
-  // iOSのユーザー単位トライアル資格（null = 未チェック or Android → introPriceベース判定）
-  const [trialEligibility, setTrialEligibility] = useState<Record<
-    string,
-    TrialEligibilityStatus
-  > | null>(null);
+  const [offers, setOffers] = useState<PaywallOffers | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
+  const [isLoadingOffers, setIsLoadingOffers] = useState(true);
+  const [offersError, setOffersError] = useState<PaywallOffersFailureReason | null>(null);
 
-  const loadOfferings = useCallback(async () => {
-    setIsLoadingOfferings(true);
-    setOfferingError(false);
-    setTrialEligibility(null);
+  const loadOffers = useCallback(async (force = false) => {
+    setIsLoadingOffers(true);
+    setOffersError(null);
+    // 先読みキャッシュがあれば即表示になる（from_cache=1）
+    const fromCache = !force && getCachedPaywallOffers() !== null;
     try {
-      const offerings = await getOfferings();
-      if (offerings?.current) {
-        const monthly = offerings.current.availablePackages.find(
-          (pkg) => pkg.packageType === 'MONTHLY',
-        );
-        const annual = offerings.current.availablePackages.find(
-          (pkg) => pkg.packageType === 'ANNUAL',
-        );
-        // 資格チェックを待ってからローディングを解除する
-        // （introPriceベースのラベルが一瞬表示されるチラつきを防ぐ）
-        const productIds = [monthly, annual]
-          .filter((pkg): pkg is PurchasesPackage => pkg != null)
-          .map((pkg) => pkg.product.identifier);
-        const eligibility =
-          productIds.length > 0 ? await getTrialEligibility(productIds) : null;
-        setMonthlyPackage(monthly ?? null);
-        setAnnualPackage(annual ?? null);
-        setTrialEligibility(eligibility);
-        // iOSで資格チェックを通った場合のみ記録（planごとに1イベント）
-        if (eligibility) {
-          for (const [plan, pkg] of [
-            ['monthly', monthly],
-            ['annual', annual],
-          ] as const) {
-            if (!pkg) continue;
-            const status = eligibility[pkg.product.identifier];
-            logAnalyticsEvent('trial_eligibility_checked', {
-              plan,
-              status,
-              trial_shown:
-                getFreeTrialLabel(pkg) !== null && status === 'eligible' ? 1 : 0,
-            });
-          }
-        }
-      } else {
-        setOfferingError(true);
+      const result = await loadPaywallOffers({ force, timeoutMs: OFFERS_TIMEOUT_MS });
+      setOffers(result);
+      // 年額が無い構成なら月額を初期選択にする
+      if (!result.annual && result.monthly) {
+        setSelectedPlan('monthly');
       }
-    } catch {
-      setOfferingError(true);
+
+      const initialPackage = result.annual ?? result.monthly;
+      const initialTrialLabel = initialPackage
+        ? resolveTrialLabel(initialPackage.product.introPrice, getEligibilityFor(result, initialPackage))
+        : null;
+      logAnalyticsEvent('paywall_plans_shown', {
+        elapsed_ms: Date.now() - openedAtRef.current,
+        from_cache: fromCache ? 1 : 0,
+        trial_shown: initialTrialLabel ? 1 : 0,
+      });
+
+      // iOSで資格チェックを通った場合のみ記録（planごとに1イベント）
+      if (result.eligibility) {
+        for (const [plan, pkg] of [
+          ['monthly', result.monthly],
+          ['annual', result.annual],
+        ] as const) {
+          if (!pkg) continue;
+          const status = result.eligibility[pkg.product.identifier] ?? 'unknown';
+          logAnalyticsEvent('trial_eligibility_checked', {
+            plan,
+            status,
+            trial_shown: resolveTrialLabel(pkg.product.introPrice, status) !== null ? 1 : 0,
+          });
+        }
+      }
+    } catch (error) {
+      const reason: PaywallOffersFailureReason =
+        error instanceof PaywallOffersError ? error.reason : 'error';
+      setOffersError(reason);
+      logAnalyticsEvent('paywall_offerings_failed', { reason });
     } finally {
-      setIsLoadingOfferings(false);
+      setIsLoadingOffers(false);
     }
   }, []);
 
   useEffect(() => {
     if (isRevenueCatReady) {
-      loadOfferings();
+      loadOffers();
     } else if (!isSubscriptionLoading) {
       // Context初期化は完了したがSDK準備不可 → エラー表示
-      setIsLoadingOfferings(false);
-      setOfferingError(true);
+      setIsLoadingOffers(false);
+      setOffersError('sdk_not_ready');
+      logAnalyticsEvent('paywall_offerings_failed', { reason: 'sdk_not_ready' });
     }
-  }, [isRevenueCatReady, isSubscriptionLoading, loadOfferings]);
+  }, [isRevenueCatReady, isSubscriptionLoading, loadOffers]);
 
-  // タイムアウト（安全策: 15秒でローディング強制終了）
-  useEffect(() => {
-    if (!isLoadingOfferings) return;
-    const timeout = setTimeout(() => {
-      setIsLoadingOfferings(false);
-      setOfferingError(true);
-    }, 15000);
-    return () => clearTimeout(timeout);
-  }, [isLoadingOfferings]);
-
-  // 年額の割引率を動的に計算
-  const discountPercent = (() => {
-    if (!monthlyPackage || !annualPackage) return null;
-    const monthlyPrice = monthlyPackage.product.price;
-    const annualPrice = annualPackage.product.price;
-    if (monthlyPrice <= 0) return null;
-    return Math.round((1 - annualPrice / (monthlyPrice * 12)) * 100);
-  })();
+  const monthlyPackage = offers?.monthly ?? null;
+  const annualPackage = offers?.annual ?? null;
 
   // 無料トライアル表示（ストア側でIntro Offerを設定すると自動で反映される）
   // iOSではユーザー単位の資格が 'eligible' の場合のみ表示する
   // （トライアル利用済みユーザーへの「7日間無料」誤表示を防ぐ。迷ったら非表示）
-  const getTrialLabelWithEligibility = (
-    pkg: PurchasesPackage | null,
-  ): string | null => {
-    const label = getFreeTrialLabel(pkg);
-    if (!label) return null;
-    if (trialEligibility !== null && pkg) {
-      return trialEligibility[pkg.product.identifier] === 'eligible' ? label : null;
-    }
-    return label; // Android等はintroPriceベース判定のまま
-  };
-  const monthlyTrialLabel = getTrialLabelWithEligibility(monthlyPackage);
-  const annualTrialLabel = getTrialLabelWithEligibility(annualPackage);
-  const selectedTrialLabel = selectedPlan === 'annual' ? annualTrialLabel : monthlyTrialLabel;
+  const monthlyTrialLabel = monthlyPackage
+    ? resolveTrialLabel(monthlyPackage.product.introPrice, getEligibilityFor(offers, monthlyPackage))
+    : null;
+  const annualTrialLabel = annualPackage
+    ? resolveTrialLabel(annualPackage.product.introPrice, getEligibilityFor(offers, annualPackage))
+    : null;
+  const discountPercent = getDiscountPercent(monthlyPackage?.product.price, annualPackage?.product.price);
+  const annualPerDayLabel = getAnnualPerDayLabel(
+    annualPackage?.product.price,
+    annualPackage?.product.currencyCode,
+  );
 
-  // 年額プランの1日あたり換算（日本円のみ表示）
-  const annualPerDayLabel = (() => {
-    if (!annualPackage) return null;
-    const { price, currencyCode } = annualPackage.product;
-    if (price <= 0 || currencyCode !== 'JPY') return null;
-    return `1日あたり約${Math.round(price / 365)}円`;
-  })();
+  const selectedPackage = selectedPlan === 'annual' ? annualPackage : monthlyPackage;
+  const selectedTrialLabel = selectedPlan === 'annual' ? annualTrialLabel : monthlyTrialLabel;
+  // 購入ボタン直下の1行：トライアル後の価格・自動更新・いつでも解約
+  const renewalNote = getRenewalNote({
+    trialLabel: selectedTrialLabel,
+    priceString: selectedPackage?.product.priceString ?? null,
+    plan: selectedPlan,
+  });
+
+  const monthlyNotes = monthlyTrialLabel ? [`${monthlyTrialLabel}無料トライアル付き`] : [];
+  const annualNotes = [
+    ...(annualTrialLabel ? [`${annualTrialLabel}無料トライアル付き`] : []),
+    ...(discountPercent !== null
+      ? [`${discountPercent}%お得${annualPerDayLabel ? `・${annualPerDayLabel}` : ''}`]
+      : []),
+  ];
 
   const handlePurchase = async () => {
-    const pkg = selectedPlan === 'annual' ? annualPackage : monthlyPackage;
+    const pkg = selectedPackage;
     if (!pkg) return;
 
     logAnalyticsEvent('purchase_started', { plan: selectedPlan });
@@ -200,6 +188,7 @@ export default function PaywallScreen() {
           navigation.goBack();
           break;
         case 'pending':
+          logAnalyticsEvent('purchase_pending', { plan: selectedPlan });
           Alert.alert(
             '処理中',
             '購入は完了しましたが、プレミアム機能の反映に時間がかかっています。「購入を復元」ボタンをお試しください。',
@@ -220,7 +209,11 @@ export default function PaywallScreen() {
           logAnalyticsEvent('purchase_cancelled', { plan: selectedPlan });
           break;
       }
-    } catch {
+    } catch (error) {
+      logAnalyticsEvent('purchase_failed', {
+        plan: selectedPlan,
+        reason: getPurchasesErrorReason(error),
+      });
       Alert.alert(
         '購入エラー',
         '購入処理中にエラーが発生しました。しばらくしてから再度お試しください。',
@@ -255,20 +248,20 @@ export default function PaywallScreen() {
     }
   };
 
-  // 再試行ボタン: SDK未初期化ならretryInitialization、初期化済みならloadOfferings
+  // 再試行ボタン: SDK未初期化ならretryInitialization、初期化済みならキャッシュを使わず再取得
   const handleRetry = useCallback(async () => {
     if (!isRevenueCatReady) {
-      setIsLoadingOfferings(true);
-      setOfferingError(false);
+      setIsLoadingOffers(true);
+      setOffersError(null);
       await retryInitialization();
-      // 成功すれば isRevenueCatReady=true → useEffectが loadOfferings() を自動発火
+      // 成功すれば isRevenueCatReady=true → useEffectが loadOffers() を自動発火
     } else {
-      loadOfferings();
+      loadOffers(true);
     }
-  }, [isRevenueCatReady, retryInitialization, loadOfferings]);
+  }, [isRevenueCatReady, retryInitialization, loadOffers]);
 
   const isProcessing = isPurchasing || isRestoring;
-  const canPurchase = !isProcessing && !isLoadingOfferings && (monthlyPackage || annualPackage);
+  const canPurchase = !isProcessing && !isLoadingOffers && selectedPackage !== null;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]}>
@@ -278,68 +271,53 @@ export default function PaywallScreen() {
           onPress={() => navigation.goBack()}
           style={styles.closeButton}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          accessibilityRole="button"
+          accessibilityLabel="閉じる"
         >
           <Ionicons name="close" size={28} color={themeColors.text.primary} />
         </TouchableOpacity>
       </View>
 
       <ScrollView
+        style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* タイトル */}
-        <Text style={[styles.title, { color: themeColors.text.primary }, textBase]}>
+        {/* 見出し（入口ごとに変える） */}
+        <Text style={[styles.eyebrow, { color: themeColors.primary }, textBase]}>
           PivotLog Premium
         </Text>
+        <Text
+          style={[styles.title, { color: themeColors.text.primary }, textBase]}
+          accessibilityRole="header"
+        >
+          {hero.title}
+        </Text>
         <Text style={[styles.subtitle, { color: themeColors.text.secondary }, textBase]}>
-          すべてのAI機能を制限なく使えます
+          {hero.subtitle}
         </Text>
 
-        {/* 機能一覧 */}
-        <View style={[styles.featureCard, { backgroundColor: themeColors.surface }]}>
-          {FEATURES.map((feature, index) => (
-            <View
-              key={feature.text}
-              style={[
-                styles.featureRow,
-                index < FEATURES.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: themeColors.border },
-              ]}
-            >
-              <Ionicons name={feature.icon} size={22} color={themeColors.primary} />
-              <Text style={[styles.featureText, { color: themeColors.text.primary }, textBase]}>
-                {feature.text}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        {/* AIリフレクションのサンプル */}
-        <View style={[styles.sampleCard, { backgroundColor: themeColors.surface }]}>
-          <View style={styles.sampleHeader}>
-            <Ionicons name="sparkles" size={16} color={themeColors.primary} />
-            <Text style={[styles.sampleLabel, { color: themeColors.primary }, textBase]}>
-              今日の気づき（サンプル）
-            </Text>
-          </View>
-          <Text style={[styles.sampleText, { color: themeColors.text.secondary }, textBase]}>
-            {SAMPLE_REFLECTION}
-          </Text>
+        {/* 無料／プレミアムの比較表 */}
+        <View style={styles.comparisonContainer}>
+          <PremiumComparisonTable />
         </View>
 
         {/* プラン選択 */}
-        {isLoadingOfferings ? (
+        {isLoadingOffers ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={themeColors.primary} />
             <Text style={[styles.loadingText, { color: themeColors.text.secondary }, textBase]}>
               プランを読み込み中...
             </Text>
           </View>
-        ) : offeringError ? (
+        ) : offersError ? (
           <View style={styles.errorContainer}>
             <Text style={[styles.errorText, { color: themeColors.text.secondary }, textBase]}>
-              {isRevenueCatReady
-                ? 'プランの読み込みに失敗しました。'
-                : 'ストアとの接続に失敗しました。'}
+              {offersError === 'billing_unavailable'
+                ? 'この端末ではストアの課金が利用できないため、プランを表示できません。'
+                : offersError === 'sdk_not_ready'
+                  ? 'ストアとの接続に失敗しました。'
+                  : 'プランの読み込みに失敗しました。'}
               {'\n'}再度お試しください。
             </Text>
             {__DEV__ && (
@@ -348,129 +326,38 @@ export default function PaywallScreen() {
               </Text>
             )}
             <TouchableOpacity
-              style={[
-                styles.retryButton,
-                { borderColor: themeColors.primary },
-                isLoadingOfferings && styles.retryButtonDisabled,
-              ]}
+              style={[styles.retryButton, { borderColor: themeColors.primary }]}
               onPress={handleRetry}
-              disabled={isLoadingOfferings}
+              accessibilityRole="button"
             >
-              {isLoadingOfferings ? (
-                <ActivityIndicator size="small" color={themeColors.primary} />
-              ) : (
-                <Text style={[styles.retryButtonText, { color: themeColors.primary }, textBase]}>
-                  再試行
-                </Text>
-              )}
+              <Text style={[styles.retryButtonText, { color: themeColors.primary }, textBase]}>
+                再試行
+              </Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <View style={styles.planContainer}>
-            {/* 月額プラン */}
+          <View style={styles.planContainer} accessibilityRole="radiogroup">
             {monthlyPackage && (
-              <TouchableOpacity
-                style={[
-                  styles.planCard,
-                  { borderColor: selectedPlan === 'monthly' ? themeColors.primary : themeColors.border, backgroundColor: themeColors.surface },
-                  selectedPlan === 'monthly' && styles.planCardSelected,
-                ]}
+              <PlanCard
+                name="月額プラン"
+                priceLabel={formatPlanPrice(monthlyPackage.product.priceString, 'monthly')}
+                notes={monthlyNotes}
+                selected={selectedPlan === 'monthly'}
+                disabled={isProcessing}
                 onPress={() => setSelectedPlan('monthly')}
-                disabled={isProcessing}
-              >
-                <View style={styles.planRadio}>
-                  <View style={[
-                    styles.radioOuter,
-                    { borderColor: selectedPlan === 'monthly' ? themeColors.primary : themeColors.border },
-                  ]}>
-                    {selectedPlan === 'monthly' && (
-                      <View style={[styles.radioInner, { backgroundColor: themeColors.primary }]} />
-                    )}
-                  </View>
-                </View>
-                <View style={styles.planInfo}>
-                  <Text style={[styles.planName, { color: themeColors.text.primary }, textBase]}>
-                    月額プラン
-                  </Text>
-                  <Text style={[styles.planPrice, { color: themeColors.text.primary }, textBase]}>
-                    {monthlyPackage.product.priceString}/月
-                  </Text>
-                  {monthlyTrialLabel && (
-                    <Text style={[styles.discountBadge, { color: themeColors.primary }, textBase]}>
-                      {monthlyTrialLabel}無料トライアル付き
-                    </Text>
-                  )}
-                </View>
-              </TouchableOpacity>
+              />
             )}
-
-            {/* 年額プラン */}
             {annualPackage && (
-              <TouchableOpacity
-                style={[
-                  styles.planCard,
-                  { borderColor: selectedPlan === 'annual' ? themeColors.primary : themeColors.border, backgroundColor: themeColors.surface },
-                  selectedPlan === 'annual' && styles.planCardSelected,
-                ]}
-                onPress={() => setSelectedPlan('annual')}
+              <PlanCard
+                name="年額プラン"
+                priceLabel={formatPlanPrice(annualPackage.product.priceString, 'annual')}
+                notes={annualNotes}
+                selected={selectedPlan === 'annual'}
                 disabled={isProcessing}
-              >
-                <View style={styles.planRadio}>
-                  <View style={[
-                    styles.radioOuter,
-                    { borderColor: selectedPlan === 'annual' ? themeColors.primary : themeColors.border },
-                  ]}>
-                    {selectedPlan === 'annual' && (
-                      <View style={[styles.radioInner, { backgroundColor: themeColors.primary }]} />
-                    )}
-                  </View>
-                </View>
-                <View style={styles.planInfo}>
-                  <Text style={[styles.planName, { color: themeColors.text.primary }, textBase]}>
-                    年額プラン
-                  </Text>
-                  <Text style={[styles.planPrice, { color: themeColors.text.primary }, textBase]}>
-                    {annualPackage.product.priceString}/年
-                  </Text>
-                  {annualTrialLabel && (
-                    <Text style={[styles.discountBadge, { color: themeColors.primary }, textBase]}>
-                      {annualTrialLabel}無料トライアル付き
-                    </Text>
-                  )}
-                  {discountPercent !== null && discountPercent > 0 && (
-                    <Text style={[styles.discountBadge, { color: themeColors.primary }, textBase]}>
-                      {discountPercent}%お得{annualPerDayLabel ? `・${annualPerDayLabel}` : ''}
-                    </Text>
-                  )}
-                </View>
-              </TouchableOpacity>
+                onPress={() => setSelectedPlan('annual')}
+              />
             )}
           </View>
-        )}
-
-        {/* 購入ボタン */}
-        <TouchableOpacity
-          style={[
-            styles.purchaseButton,
-            { backgroundColor: themeColors.primary },
-            !canPurchase && styles.purchaseButtonDisabled,
-          ]}
-          onPress={handlePurchase}
-          disabled={!canPurchase}
-        >
-          {isPurchasing ? (
-            <ActivityIndicator size="small" color={themeColors.text.inverse} />
-          ) : (
-            <Text style={[styles.purchaseButtonText, { color: themeColors.text.inverse }, textBase]}>
-              {selectedTrialLabel ? `まずは${selectedTrialLabel}無料で試す` : 'プレミアムを始める'}
-            </Text>
-          )}
-        </TouchableOpacity>
-
-        {selectedTrialLabel && (
-          <Text style={[styles.trialNote, { color: themeColors.text.secondary }, textBase]}>
-            無料期間中はいつでも解約できます
-          </Text>
         )}
 
         {/* 復元・利用規約 */}
@@ -478,6 +365,8 @@ export default function PaywallScreen() {
           style={styles.restoreButton}
           onPress={handleRestore}
           disabled={isProcessing}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isProcessing }}
         >
           {isRestoring ? (
             <ActivityIndicator size="small" color={themeColors.text.secondary} />
@@ -489,25 +378,56 @@ export default function PaywallScreen() {
         </TouchableOpacity>
 
         <View style={styles.legalContainer}>
-          <TouchableOpacity onPress={() => Linking.openURL(LEGAL_URLS.TERMS)}>
+          <TouchableOpacity onPress={() => Linking.openURL(LEGAL_URLS.TERMS)} accessibilityRole="link">
             <Text style={[styles.legalText, { color: themeColors.text.placeholder }, textBase]}>
               利用規約
             </Text>
           </TouchableOpacity>
           <Text style={[styles.legalSeparator, { color: themeColors.text.placeholder }]}>・</Text>
-          <TouchableOpacity onPress={() => Linking.openURL(LEGAL_URLS.PRIVACY)}>
+          <TouchableOpacity onPress={() => Linking.openURL(LEGAL_URLS.PRIVACY)} accessibilityRole="link">
             <Text style={[styles.legalText, { color: themeColors.text.placeholder }, textBase]}>
               プライバシーポリシー
             </Text>
           </TouchableOpacity>
           <Text style={[styles.legalSeparator, { color: themeColors.text.placeholder }]}>・</Text>
-          <TouchableOpacity onPress={() => Linking.openURL(LEGAL_URLS.TOKUSHOHO)}>
+          <TouchableOpacity onPress={() => Linking.openURL(LEGAL_URLS.TOKUSHOHO)} accessibilityRole="link">
             <Text style={[styles.legalText, { color: themeColors.text.placeholder }, textBase]}>
               特定商取引法に基づく表記
             </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* 購入ボタン（画面下に固定。スクロールしなくても価格と押す場所が見える） */}
+      <View
+        style={[
+          styles.footer,
+          { borderTopColor: themeColors.border, backgroundColor: themeColors.background },
+        ]}
+      >
+        <TouchableOpacity
+          style={[
+            styles.purchaseButton,
+            { backgroundColor: themeColors.primary },
+            !canPurchase && styles.purchaseButtonDisabled,
+          ]}
+          onPress={handlePurchase}
+          disabled={!canPurchase}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canPurchase, busy: isPurchasing }}
+        >
+          {isPurchasing ? (
+            <ActivityIndicator size="small" color={themeColors.text.inverse} />
+          ) : (
+            <Text style={[styles.purchaseButtonText, { color: themeColors.text.inverse }, textBase]}>
+              {getPurchaseButtonLabel(selectedTrialLabel)}
+            </Text>
+          )}
+        </TouchableOpacity>
+        <Text style={[styles.renewalNote, { color: themeColors.text.secondary }, textBase]}>
+          {renewalNote}
+        </Text>
+      </View>
     </SafeAreaView>
   );
 }
@@ -525,59 +445,37 @@ const styles = StyleSheet.create({
   closeButton: {
     padding: spacing.xs,
   },
-  scrollContent: {
-    paddingHorizontal: spacing.padding.screen,
-    paddingBottom: spacing.xxl,
-  },
-  title: {
-    fontSize: fonts.size.heading,
-    fontFamily: fonts.family.bold,
-    textAlign: 'center',
-    marginTop: spacing.xl,
-  },
-  subtitle: {
-    fontSize: fonts.size.body,
-    fontFamily: fonts.family.regular,
-    textAlign: 'center',
-    marginTop: spacing.sm,
-    marginBottom: spacing.xl,
-  },
-  featureCard: {
-    borderRadius: spacing.borderRadius.large,
-    overflow: 'hidden',
-    marginBottom: spacing.xl,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.lg,
-    gap: spacing.md,
-  },
-  featureText: {
-    fontSize: fonts.size.body,
-    fontFamily: fonts.family.regular,
+  scroll: {
     flex: 1,
   },
-  sampleCard: {
-    borderRadius: spacing.borderRadius.large,
-    padding: spacing.lg,
-    marginBottom: spacing.xl,
+  scrollContent: {
+    paddingHorizontal: spacing.padding.screen,
+    paddingBottom: spacing.lg,
   },
-  sampleHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  sampleLabel: {
+  eyebrow: {
     fontSize: fonts.size.labelSmall,
     fontFamily: fonts.family.bold,
+    textAlign: 'center',
+    letterSpacing: 1,
+    marginTop: spacing.lg,
   },
-  sampleText: {
+  title: {
+    fontSize: fonts.size.title,
+    fontFamily: fonts.family.bold,
+    textAlign: 'center',
+    lineHeight: 34,
+    marginTop: spacing.sm,
+  },
+  subtitle: {
     fontSize: fonts.size.label,
     fontFamily: fonts.family.regular,
-    lineHeight: 22,
+    textAlign: 'center',
+    lineHeight: fonts.lineHeight.insightSub + 2,
+    marginTop: spacing.md,
+    marginBottom: spacing.xl,
+  },
+  comparisonContainer: {
+    marginBottom: spacing.xl,
   },
   loadingContainer: {
     alignItems: 'center',
@@ -608,55 +506,39 @@ const styles = StyleSheet.create({
     fontSize: fonts.size.label,
     fontFamily: fonts.family.bold,
   },
-  retryButtonDisabled: {
-    opacity: 0.5,
-  },
   planContainer: {
     gap: spacing.md,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.sm,
   },
-  planCard: {
-    flexDirection: 'row',
+  restoreButton: {
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: spacing.borderRadius.large,
-    padding: spacing.lg,
-  },
-  planCardSelected: {
-    borderWidth: 2,
-  },
-  planRadio: {
-    marginRight: spacing.md,
-  },
-  radioOuter: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    alignItems: 'center',
+    paddingVertical: spacing.md,
+    minHeight: 48,
     justifyContent: 'center',
   },
-  radioInner: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  planInfo: {
-    flex: 1,
-  },
-  planName: {
+  restoreText: {
     fontSize: fonts.size.label,
     fontFamily: fonts.family.regular,
   },
-  planPrice: {
-    fontSize: fonts.size.body,
-    fontFamily: fonts.family.bold,
-    marginTop: 2,
+  legalContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  discountBadge: {
+  legalText: {
     fontSize: fonts.size.labelSmall,
-    fontFamily: fonts.family.bold,
-    marginTop: 2,
+    fontFamily: fonts.family.regular,
+  },
+  legalSeparator: {
+    fontSize: fonts.size.labelSmall,
+    marginHorizontal: spacing.xs,
+  },
+  footer: {
+    paddingHorizontal: spacing.padding.screen,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   purchaseButton: {
     borderRadius: spacing.borderRadius.large,
@@ -672,35 +554,11 @@ const styles = StyleSheet.create({
     fontSize: fonts.size.body,
     fontFamily: fonts.family.bold,
   },
-  trialNote: {
+  renewalNote: {
     fontSize: fonts.size.labelSmall,
     fontFamily: fonts.family.regular,
     textAlign: 'center',
+    lineHeight: 18,
     marginTop: spacing.sm,
-  },
-  restoreButton: {
-    alignItems: 'center',
-    paddingVertical: spacing.lg,
-    minHeight: 48,
-    justifyContent: 'center',
-  },
-  restoreText: {
-    fontSize: fonts.size.label,
-    fontFamily: fonts.family.regular,
-  },
-  legalContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingBottom: spacing.lg,
-  },
-  legalText: {
-    fontSize: fonts.size.labelSmall,
-    fontFamily: fonts.family.regular,
-  },
-  legalSeparator: {
-    fontSize: fonts.size.labelSmall,
-    marginHorizontal: spacing.xs,
   },
 });
