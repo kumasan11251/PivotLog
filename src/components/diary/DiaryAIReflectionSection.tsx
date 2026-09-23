@@ -43,9 +43,9 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
     canRegenerate,
     canGenerate,
     limitReason,
+    isUnverified: isLimitUnverified,
     isLoading: isLimitLoading,
     refreshUsage,
-    error: limitError,
   } = useAIReflectionLimit({ diaryDate: dateString, hasLocalReflection });
 
   useEffect(() => { loadSavedReflection(); }, [loadSavedReflection]);
@@ -89,11 +89,11 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
 
   // 無料ユーザーが今月の枠を使い切っていて、まだこの日の気づきを持っていないときは
   // 灰色のボタン＋Alertではなく、カード型のプレミアム導線を出す。
-  // 利用状況の取得に失敗したとき（limitError）は安全側で「上限」扱いになるので、誤ってカードを出さない。
+  // 利用状況が取得できず未確認のとき（isLimitUnverified）はカードを出さない（本当に上限かわからないため）。
   const showLimitCard =
     !isPremium &&
     !isLimitLoading &&
-    !limitError &&
+    !isLimitUnverified &&
     !canGenerate &&
     limitReason === 'MONTHLY_LIMIT_REACHED' &&
     hasDiaryContent &&

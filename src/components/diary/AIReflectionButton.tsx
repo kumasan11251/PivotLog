@@ -42,16 +42,19 @@ const AIReflectionButton: React.FC<AIReflectionButtonProps> = ({
     ? disabled
     : disabled || isLimitReached || (!!errorMessage && !retryable);
 
+  // 日記が空のまま上限に達している状態。まだ何も書いていない人に上限の話を先に出さない
+  const isEmptyWhileLimited = disabled && isLimitReached && !errorMessage;
+
   // ボタンテキスト（初回生成のみ表示されるので、再生成関連のテキストは不要）
   const buttonText = useMemo(() => {
     if (errorMessage) {
       return retryable ? 'もう一度試す' : '生成できませんでした';
     }
-    if (isLimitReached) {
+    if (isLimitReached && !disabled) {
       return '利用上限に達しました';
     }
     return '気づきを受け取る';
-  }, [isLimitReached, errorMessage, retryable]);
+  }, [disabled, isLimitReached, errorMessage, retryable]);
 
   const buttonBackgroundColor = isButtonDisabled
     ? themeColors.border
@@ -63,8 +66,12 @@ const AIReflectionButton: React.FC<AIReflectionButtonProps> = ({
 
   // ヒントテキストを決定
   const hintText = useMemo(() => {
+    // 日記が空で上限にも達しているとき（無料）は、やわらかく事実だけ添える
+    if (isEmptyWhileLimited && !isPremium) {
+      return '今月の無料分は受け取り済みです。来月、また受け取れます';
+    }
     // 日記未入力時は無料・プレミアム問わずヒントを表示
-    if (disabled && !isLimitReached) {
+    if (disabled) {
       return '日記を入力すると気づきを受け取れます';
     }
 
@@ -81,7 +88,7 @@ const AIReflectionButton: React.FC<AIReflectionButtonProps> = ({
     }
 
     return null;
-  }, [disabled, isPremium, remainingThisMonth, isLimitReached, isFeatureLocked]);
+  }, [disabled, isPremium, remainingThisMonth, isFeatureLocked, isEmptyWhileLimited]);
 
   return (
     <View style={styles.container}>
@@ -115,7 +122,7 @@ const AIReflectionButton: React.FC<AIReflectionButtonProps> = ({
           >
             {buttonText}
           </Text>
-          {isFeatureLocked && (
+          {isFeatureLocked && !isEmptyWhileLimited && (
             <View style={[styles.proBadge, { backgroundColor: themeColors.primary }]}>
               <Text style={styles.proBadgeText}>PRO</Text>
             </View>

@@ -121,6 +121,11 @@ export interface UsageLimitCheckResult {
   usedThisMonth: number;
   /** この日記の再生成回数 */
   regenerationsUsed: number;
+  /**
+   * 利用状況を取得できず、未確認のまま「生成可」としているか。
+   * true のときは残り回数を断定表示せず、上限到達の導線も出さない（最終判定はサーバーに任せる）
+   */
+  isUnverified?: boolean;
 }
 
 /**

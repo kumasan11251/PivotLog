@@ -5,7 +5,7 @@
  */
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSubscription } from '../contexts/SubscriptionContext';
-import { checkAIReflectionLimit } from '../services/firebase/aiUsage';
+import { checkAIReflectionLimit, UNVERIFIED_USAGE_LIMIT_RESULT } from '../services/firebase/aiUsage';
 import type { UsageLimitCheckResult } from '../types/subscription';
 
 interface UseAIReflectionLimitProps {
@@ -30,6 +30,8 @@ interface UseAIReflectionLimitReturn {
   canGenerate: boolean;
   /** 制限に達している場合の理由 */
   limitReason: UsageLimitCheckResult['limitReason'];
+  /** 利用状況を取得できず、未確認のまま生成可にしているか */
+  isUnverified: boolean;
   /** 読み込み中かどうか */
   isLoading: boolean;
   /** 利用状況を再読み込み */
@@ -62,15 +64,8 @@ export const useAIReflectionLimit = ({
     } catch (err) {
       console.error('[useAIReflectionLimit] Error fetching usage:', err);
       setError('利用状況の取得に失敗しました');
-      // エラー時はデフォルト値を設定（安全のため制限を厳しめに）
-      setUsageCheck({
-        canGenerate: false,
-        limitReason: 'MONTHLY_LIMIT_REACHED',
-        remainingThisMonth: 0,
-        remainingRegenerations: null,
-        usedThisMonth: 0,
-        regenerationsUsed: 0,
-      });
+      // 取得できないときは未確認のまま生成可にする（誤ロック防止。最終判定はサーバー側）
+      setUsageCheck(UNVERIFIED_USAGE_LIMIT_RESULT);
     } finally {
       setIsLoading(false);
     }
@@ -127,6 +122,7 @@ export const useAIReflectionLimit = ({
     canRegenerate,
     canGenerate: usageCheck?.canGenerate || false,
     limitReason: usageCheck?.limitReason,
+    isUnverified: usageCheck?.isUnverified ?? false,
     isLoading,
     refreshUsage: fetchUsage,
     error,

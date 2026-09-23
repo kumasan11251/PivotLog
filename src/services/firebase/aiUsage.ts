@@ -59,28 +59,49 @@ export const getCurrentDate = (): string => {
  */
 export const getAIReflectionUsage = async (): Promise<AIReflectionUsage | null> => {
   try {
-    const usageRef = getUserUsageRef();
-
-    return await withRetry(
-      async () => {
-        const doc = await usageRef.doc(AI_REFLECTION_USAGE_DOC).get();
-        if (Boolean(doc.exists)) {
-          return doc.data() as AIReflectionUsage;
-        }
-        return null;
-      },
-      {
-        maxRetries: 3,
-        baseDelayMs: 1000,
-        onRetry: (attempt, error) => {
-          console.warn(`[Usage] 利用状況取得リトライ (${attempt}/3):`, error.message);
-        },
-      }
-    );
+    return await fetchAIReflectionUsageOrThrow();
   } catch (error) {
     console.error('[Usage] AIリフレクション利用状況の取得に失敗:', error);
     return null;
   }
+};
+
+/**
+ * 利用状況を取得する（失敗時は例外）。
+ * 「ドキュメントが無い（未利用）」は null、「取得できなかった」は throw で区別する
+ */
+const fetchAIReflectionUsageOrThrow = async (): Promise<AIReflectionUsage | null> => {
+  const usageRef = getUserUsageRef();
+  return withRetry(
+    async () => {
+      const doc = await usageRef.doc(AI_REFLECTION_USAGE_DOC).get();
+      if (Boolean(doc.exists)) {
+        return doc.data() as AIReflectionUsage;
+      }
+      return null;
+    },
+    {
+      maxRetries: 3,
+      baseDelayMs: 1000,
+      onRetry: (attempt, error) => {
+        console.warn(`[Usage] 利用状況取得リトライ (${attempt}/3):`, error.message);
+      },
+    }
+  );
+};
+
+/**
+ * 利用状況が取得できなかったときの結果。
+ * 生成はサーバー側でも上限判定されるため、クライアントでは止めない。
+ * 残り回数は不明（null）にして「残り3回」のような断定表示を避ける
+ */
+export const UNVERIFIED_USAGE_LIMIT_RESULT: UsageLimitCheckResult = {
+  canGenerate: true,
+  remainingThisMonth: null,
+  remainingRegenerations: null,
+  usedThisMonth: 0,
+  regenerationsUsed: 0,
+  isUnverified: true,
 };
 
 /**
@@ -125,7 +146,7 @@ export const checkAIReflectionLimit = async (
   limits: AIUsageLimits = DEFAULT_AI_USAGE_LIMITS
 ): Promise<UsageLimitCheckResult> => {
   try {
-    const usage = await getAIReflectionUsage();
+    const usage = await fetchAIReflectionUsageOrThrow();
     const currentMonth = getCurrentYearMonth();
     const currentDateStr = getCurrentDate();
 
@@ -201,15 +222,9 @@ export const checkAIReflectionLimit = async (
     };
   } catch (error) {
     console.error('[Usage] 利用制限チェックに失敗:', error);
-    // エラー時は安全のため生成を許可しない
-    return {
-      canGenerate: false,
-      limitReason: 'MONTHLY_LIMIT_REACHED',
-      remainingThisMonth: 0,
-      remainingRegenerations: null,
-      usedThisMonth: 0,
-      regenerationsUsed: 0,
-    };
+    // 取得できないときに「上限到達」と表示すると、枠が残っている人を誤ってロックしてしまう。
+    // 未確認のまま生成可とし、実際の上限判定はサーバーに任せる
+    return UNVERIFIED_USAGE_LIMIT_RESULT;
   }
 };
 
