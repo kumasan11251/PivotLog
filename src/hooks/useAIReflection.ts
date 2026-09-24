@@ -7,6 +7,7 @@ import { getDiaryByDate } from '../utils/storage';
 import { useAIReflectionContext } from '../contexts/AIReflectionContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { logAnalyticsEvent } from '../services/firebase';
+import { queueReviewPromptTrigger } from '../utils/reviewPromptQueue';
 
 /** 構造化エラー型 */
 export interface ReflectionError {
@@ -173,6 +174,10 @@ export const useAIReflection = ({
       if (result) {
         setReflection(result);
         setLocalError(false);
+
+        // 気づきを受け取った直後は満足度が高い瞬間。ここではダイアログを出さず、
+        // ホームに戻ったときにレビュー依頼を試せるよう預けておく（ガードは useReviewRequest 側）
+        queueReviewPromptTrigger('ai_reflection');
 
         // フェードインアニメーション
         Animated.timing(fadeAnim, {

@@ -6,8 +6,24 @@
  * OS からは取得できないため、ここでは「試行した事実」だけを扱う。
  */
 
-/** レビュー依頼のトリガー種別 */
-export type ReviewPromptTrigger = 'streak3' | 'total50' | 'total100';
+/**
+ * レビュー依頼のトリガー種別。
+ * - streak3 / streak7: 連続記録のマイルストーン演出のあと
+ * - total10 / total50 / total100: 総記録日数のマイルストーン演出のあと
+ * - ai_reflection: AIの気づきを受け取ったあと、ホームに戻ったとき
+ * - weekly_insight: 週間ふりかえりを生成して読んだあと、ホームに戻ったとき
+ */
+export type ReviewPromptTrigger =
+  | 'streak3'
+  | 'streak7'
+  | 'total10'
+  | 'total50'
+  | 'total100'
+  | 'ai_reflection'
+  | 'weekly_insight';
+
+/** ai_reflection トリガーを出すのに必要な最低の総記録日数（初日の人にはまだ聞かない） */
+export const AI_REFLECTION_REVIEW_MIN_TOTAL_DAYS = 3;
 
 /** レビュー依頼の試行1件 */
 export interface ReviewPromptAttempt {
@@ -33,12 +49,22 @@ export const REVIEW_YEAR_WINDOW_DAYS = 365;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const VALID_TRIGGERS: readonly ReviewPromptTrigger[] = ['streak3', 'total50', 'total100'];
+const VALID_TRIGGERS: readonly ReviewPromptTrigger[] = [
+  'streak3',
+  'streak7',
+  'total10',
+  'total50',
+  'total100',
+  'ai_reflection',
+  'weekly_insight',
+];
 
 /**
  * 達成マイルストーンからレビュー依頼トリガーを導出する。
  * 連続マイルストーンと累計マイルストーンが同時成立した場合は累計を優先する
- * （累計は通常一度しか成立しないが、streak3 は連続を切らして再開すると再成立しうるため）。
+ * （累計は通常一度しか成立しないが、連続は途切れて再開すると再成立しうるため）。
+ * 対象は連続3・7日と累計10・50・100日。14日以降の連続や累計200日以降は、
+ * それまでに年3回・30日間隔の枠を使い切っている想定なので対象にしない。
  *
  * @returns 対象トリガー、または対象外の場合 null
  */
@@ -47,9 +73,11 @@ export const deriveReviewPromptTrigger = (
   achievedTotalMilestone: number | null,
 ): ReviewPromptTrigger | null => {
   // 累計優先
+  if (achievedTotalMilestone === 10) return 'total10';
   if (achievedTotalMilestone === 50) return 'total50';
   if (achievedTotalMilestone === 100) return 'total100';
   if (achievedMilestone === 3) return 'streak3';
+  if (achievedMilestone === 7) return 'streak7';
   return null;
 };
 

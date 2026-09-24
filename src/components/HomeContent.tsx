@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, ScrollView } from 'react-native';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, useIsFocused } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import type { HomeScreenNavigationProp } from '../types/navigation';
@@ -24,7 +24,8 @@ import { useReviewRequest } from '../hooks/useReviewRequest';
 import { useWeekendReview } from '../hooks/useWeekendReview';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 import type { WeekendReviewStepKey } from '../utils/weekendReview';
-import { deriveReviewPromptTrigger } from '../utils/reviewPrompt';
+import { deriveReviewPromptTrigger, AI_REFLECTION_REVIEW_MIN_TOTAL_DAYS } from '../utils/reviewPrompt';
+import { peekPendingReviewPromptTrigger, takePendingReviewPromptTrigger } from '../utils/reviewPromptQueue';
 import { loadUserSettings } from '../utils/storage';
 import { getTodayDateString, getStreakInfo } from '../utils/homeHelpers';
 import { getEffectiveToday } from '../utils/dateUtils';
@@ -167,6 +168,19 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
     }
     prevIsActiveRef.current = isActive;
   }, [isActive, refreshTodayDiary]);
+
+  // 別画面で預けられたレビュー依頼トリガー（AIの気づき・週間ふりかえり）を、
+  // ホームが実際に見えている（スタック上で最前面 かつ ホームタブ）ときに取り出して試行する。
+  // ai_reflection は記録がまだ少ない人には出さない（初日の人に聞いても書けることがない）
+  const isFocused = useIsFocused();
+  useEffect(() => {
+    if (!isFocused || !isActive || isStreakLoading) return;
+    if (!peekPendingReviewPromptTrigger()) return;
+    const pending = takePendingReviewPromptTrigger();
+    if (!pending) return;
+    if (pending === 'ai_reflection' && totalDays < AI_REFLECTION_REVIEW_MIN_TOTAL_DAYS) return;
+    requestReviewIfEligible(pending);
+  }, [isFocused, isActive, isStreakLoading, totalDays, requestReviewIfEligible]);
 
   // ナビゲーションハンドラ
   const handleNavigateToSettings = useCallback(() => {

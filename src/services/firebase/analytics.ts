@@ -85,6 +85,11 @@ export type AnalyticsEventParams = {
    */
   review_prompt_attempted: { trigger: ReviewPromptTrigger };
   /**
+   * 設定の「アプリを評価する」からストアの評価ページを開いた。
+   * 純正ダイアログと違って表示保証があるので、review_prompt_attempted とは分けて数える
+   */
+  review_link_opened: { source: 'settings' };
+  /**
    * 週間ふりかえり（V3）の「来週、やりとげたいこと」候補に対する本人の選択。
    * action: adopt=追加 / dismiss=選ばない（smaller は旧バージョンの「小さくする」。現行UIからは送らない）。
    * from: insight=ふりかえり画面から / habit=習慣タブの候補チップから

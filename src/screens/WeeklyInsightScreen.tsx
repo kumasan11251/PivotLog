@@ -22,6 +22,7 @@ import { isWeeklyInsightV2, isWeeklyInsightV3 } from '../types/weeklyInsight';
 import { weeklyToHistoryItem } from '../utils/insightHistoryAdapters';
 import ScreenHeader from '../components/common/ScreenHeader';
 import type { RootStackParamList } from '../types/navigation';
+import { queueReviewPromptTrigger } from '../utils/reviewPromptQueue';
 
 type WeeklyInsightScreenRouteProp = RouteProp<RootStackParamList, 'WeeklyInsight'>;
 
@@ -110,6 +111,16 @@ const WeeklyInsightScreen: React.FC = () => {
   useEffect(() => {
     isGeneratingRef.current = isGenerating;
   }, [isGenerating]);
+
+  // 生成（保存分の読み込みではなく）を待って結果が表示されたら、
+  // ホームに戻ったときにレビュー依頼を試せるよう預けておく。ここでダイアログは出さない
+  const wasGeneratingRef = useRef(false);
+  useEffect(() => {
+    if (wasGeneratingRef.current && state === 'loaded' && insight) {
+      queueReviewPromptTrigger('weekly_insight');
+    }
+    wasGeneratingRef.current = isGenerating;
+  }, [isGenerating, state, insight]);
 
   // 週セレクター＋本文の左右スワイプで前後の週へ（日記入力画面と同じく画面のどこを払っても動く）
   // 左に払う＝次の週、右に払う＝前の週。左端の帯は「戻る」に譲る

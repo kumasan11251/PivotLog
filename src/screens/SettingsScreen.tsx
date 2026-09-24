@@ -32,6 +32,8 @@ import { getEffectiveToday } from '../utils/dateUtils';
 import ScreenHeader from '../components/common/ScreenHeader';
 import DevDebugPanel from '../components/common/DevDebugPanel';
 import { LEGAL_URLS } from '../constants/legal';
+import { openStoreReviewPage } from '../utils/storeReview';
+import { logAnalyticsEvent } from '../services/firebase/analytics';
 
 // 1日の開始時刻の選択肢（0時〜12時）
 const DAY_START_HOUR_OPTIONS = Array.from({ length: 13 }, (_, i) => i);
@@ -540,6 +542,17 @@ const SettingsScreen: React.FC = () => {
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>その他</Text>
           <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
+            {/* ストア評価（純正ダイアログは表示保証がないので、ここはストアへの直リンク） */}
+            <SettingItem
+              icon="star-outline"
+              label="アプリを評価する"
+              value={Platform.OS === 'ios' ? 'App Storeでレビューを書く' : 'Google Playで評価する'}
+              onPress={() => {
+                logAnalyticsEvent('review_link_opened', { source: 'settings' });
+                openStoreReviewPage();
+              }}
+              themeColors={themeColors}
+            />
             {/* フィードバック */}
             <SettingItem
               icon="chatbubble-ellipses-outline"

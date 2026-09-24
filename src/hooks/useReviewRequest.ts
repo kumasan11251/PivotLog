@@ -4,7 +4,8 @@
  * 設計方針（plans/dl-growth/phase1-store-cvr-aso/phase1-review-prompt-spec-2026-07-03.md）:
  * - 純正 API（expo-store-review）のみを使用。独自UI・事前フィルタリングはしない。
  * - 呼び出しは「試行」であり表示保証はない。試行した事実のみ記録する。
- * - ホームのマイルストーン演出完了コールバック起点でのみ呼ぶ。
+ * - 呼び出し元はホームのみ（マイルストーン演出完了コールバック、または別画面で
+ *   reviewPromptQueue に預けられたトリガーをホームが前面に戻ったときに取り出した分）。
  * - 条件評価 → 1〜2秒遅延 → 遅延後に再度 isActive / isOffline を確認 → 履歴保存 →
  *   requestReview() の順で処理する。stale closure を避けるため最新値は ref で見る。
  */
