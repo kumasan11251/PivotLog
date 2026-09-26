@@ -90,6 +90,11 @@ export type AnalyticsEventParams = {
   /** 人生の節目カード（生後○日・残り○日・進捗○%など）のその日の初回表示。value: 節目の値 */
   life_milestone_shown: { kind: LifeMilestoneKind; value: number };
   /**
+   * ホームを開いた瞬間の「前回からの差分」演出の表示（6時間以上空いたときだけ）。
+   * level: subtle=6時間〜2日 / strong=2日以上（おかえりなさい付き）。gap_days: 前回ホームを見てからの日数（切り捨て）
+   */
+  countdown_gap_shown: { level: 'subtle' | 'strong'; gap_days: number };
+  /**
    * ストア評価依頼（純正 StoreReview）の試行。全ガード通過後、requestReview() 直前に送る。
    * OS はダイアログの表示有無・評価有無を返さないため「試行した事実」のみ。
    * 効果は App Store Connect / Play Console の評価件数と突き合わせて読む

@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
-import { View, StyleSheet, Animated } from 'react-native';
+import { View, Text, StyleSheet, Animated } from 'react-native';
 import CountdownDisplay from './CountdownDisplay';
 import SectionHeader from './SectionHeader';
-import { getColors, spacing } from '../../theme';
+import { getColors, fonts, spacing, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { CountdownMode } from '../../hooks/useDisplaySettings';
 import type { TimeLeft } from '../../utils/timeCalculations';
@@ -16,7 +16,14 @@ interface CountdownSectionProps {
   onToggleMode: () => void;
   /** コンテンツ部分の透明度（アニメーション用） */
   contentOpacity?: Animated.Value;
+  /** 前回からの差分の1行（演出中だけ） */
+  gapCaption?: string | null;
+  /** 差分の1行の表示（0→1→0）。透明度と高さに使う */
+  gapCaptionProgress?: Animated.Value;
 }
+
+/** 差分の1行ぶんの高さ（出るときにカードがなめらかに伸びる） */
+const GAP_CAPTION_HEIGHT = 22;
 
 /**
  * カウントダウン表示セクション
@@ -27,6 +34,8 @@ const CountdownSection: React.FC<CountdownSectionProps> = ({
   countdownMode,
   onToggleMode,
   contentOpacity,
+  gapCaption,
+  gapCaptionProgress,
 }) => {
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
@@ -46,6 +55,21 @@ const CountdownSection: React.FC<CountdownSectionProps> = ({
       <ContentWrapper style={contentStyle}>
         <CountdownDisplay timeLeft={timeLeft} mode={countdownMode} />
       </ContentWrapper>
+      {gapCaption && gapCaptionProgress && (
+        <Animated.View
+          style={[
+            styles.gapCaptionContainer,
+            {
+              height: gapCaptionProgress.interpolate({ inputRange: [0, 1], outputRange: [0, GAP_CAPTION_HEIGHT] }),
+              opacity: gapCaptionProgress,
+            },
+          ]}
+        >
+          <Text style={[styles.gapCaption, { color: themeColors.text.secondary }]} numberOfLines={1}>
+            {gapCaption}
+          </Text>
+        </Animated.View>
+      )}
     </View>
   );
 };
@@ -68,6 +92,16 @@ const styles = StyleSheet.create({
     height: 80,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  gapCaptionContainer: {
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+  },
+  gapCaption: {
+    fontSize: fonts.size.labelSmall,
+    fontFamily: fonts.family.regular,
+    textAlign: 'center',
+    ...textBase,
   },
 });
 

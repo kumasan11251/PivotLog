@@ -24,6 +24,7 @@ import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useReviewRequest } from '../hooks/useReviewRequest';
 import { useWeekendReview } from '../hooks/useWeekendReview';
 import { useReminderSuggestion } from '../hooks/useReminderSuggestion';
+import { useCountdownGap } from '../hooks/useCountdownGap';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 import type { WeekendReviewStepKey } from '../utils/weekendReview';
 import { deriveReviewPromptTrigger, AI_REFLECTION_REVIEW_MIN_TOTAL_DAYS } from '../utils/reviewPrompt';
@@ -184,6 +185,13 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
     requestReviewIfEligible(pending);
   }, [isFocused, isActive, isStreakLoading, totalDays, requestReviewIfEligible]);
 
+  // 前回ホームを見てから6時間以上空いていたら、前回の残り時間から今の値まで数字を減らして見せる
+  const countdownGap = useCountdownGap({
+    isVisible: isFocused && isActive,
+    birthday,
+    targetLifespan,
+  });
+
   // 最初の記録のあと一度だけ「毎晩のお知らせ」を提案する（リマインダーは既定オフで、設定の奥にしか入口がなかった）
   const reminderSuggestion = useReminderSuggestion({
     enabled: isFocused && isActive && !isStreakLoading,
@@ -288,10 +296,12 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
           {/* 上部セクション：残り時間カウントダウン */}
           <View style={styles.sectionWrapper}>
             <CountdownSection
-              timeLeft={timeLeft}
+              timeLeft={countdownGap.animatedTimeLeft ?? timeLeft}
               countdownMode={countdownMode}
               onToggleMode={handleToggleCountdownMode}
               contentOpacity={countdownFadeAnim}
+              gapCaption={countdownGap.caption}
+              gapCaptionProgress={countdownGap.captionProgress}
             />
           </View>
 
