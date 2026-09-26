@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -22,6 +22,8 @@ import {
   signInWithApple,
   sendPasswordResetEmail,
   getErrorMessage,
+  logAnalyticsEvent,
+  logScreenView,
 } from '../services/firebase';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -61,8 +63,8 @@ const AppleIcon: React.FC<{ size?: number; color?: string }> = ({
 );
 
 const AuthScreen: React.FC = () => {
-  const { isReturningUser } = useAuth();
-  const [mode, setMode] = useState<AuthMode>(isReturningUser ? 'login' : 'signup');
+  const { isReturningUser, canDismissAuthScreen, closeSignIn } = useAuth();
+  const [mode, setMode] = useState<AuthMode>(isReturningUser || canDismissAuthScreen ? 'login' : 'signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -70,6 +72,11 @@ const AuthScreen: React.FC = () => {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isAppleLoading, setIsAppleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 認証画面は Stack の外にあるため、NavigationContainer の screen_view に乗らない。ここで送る
+  useEffect(() => {
+    logScreenView('Auth');
+  }, []);
 
   const handleSubmit = async () => {
     setError(null);
@@ -95,8 +102,10 @@ const AuthScreen: React.FC = () => {
     try {
       if (mode === 'login') {
         await signInWithEmail(email, password);
+        logAnalyticsEvent('login', { method: 'email' });
       } else {
         await signUpWithEmail(email, password);
+        logAnalyticsEvent('sign_up', { method: 'email' });
       }
       // 認証成功後はAuthProviderが自動的に状態を更新し、
       // App.tsxのナビゲーションが適切な画面に遷移する
@@ -113,6 +122,7 @@ const AuthScreen: React.FC = () => {
 
     try {
       await signInAnonymously();
+      logAnalyticsEvent('sign_up', { method: 'anonymous' });
       // 認証成功後はAuthProviderが自動的に状態を更新
     } catch (err) {
       setError(getErrorMessage(err));
@@ -127,6 +137,7 @@ const AuthScreen: React.FC = () => {
 
     try {
       await signInWithGoogle();
+      logAnalyticsEvent('login', { method: 'google' });
       // 認証成功後はAuthProviderが自動的に状態を更新
     } catch (err) {
       setError(getErrorMessage(err));
@@ -141,6 +152,7 @@ const AuthScreen: React.FC = () => {
 
     try {
       await signInWithApple();
+      logAnalyticsEvent('login', { method: 'apple' });
       // 認証成功後はAuthProviderが自動的に状態を更新
     } catch (err) {
       setError(getErrorMessage(err));
@@ -323,20 +335,35 @@ const AuthScreen: React.FC = () => {
               </TouchableOpacity>
             )}
 
-            {/* 匿名ログイン */}
-            <TouchableOpacity
-              style={styles.anonymousButton}
-              onPress={handleAnonymousLogin}
-              disabled={isLoading || isGoogleLoading || isAppleLoading}
-            >
-              <Text style={styles.anonymousButtonText}>
-                ログインせずに始める
-              </Text>
-            </TouchableOpacity>
+            {canDismissAuthScreen ? (
+              // オンボーディングから開いたとき：すでに匿名で始めているので、閉じて戻るだけ
+              <TouchableOpacity
+                style={styles.anonymousButton}
+                onPress={closeSignIn}
+                disabled={isLoading || isGoogleLoading || isAppleLoading}
+              >
+                <Text style={styles.anonymousButtonText}>
+                  戻る
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <>
+                {/* 匿名ログイン */}
+                <TouchableOpacity
+                  style={styles.anonymousButton}
+                  onPress={handleAnonymousLogin}
+                  disabled={isLoading || isGoogleLoading || isAppleLoading}
+                >
+                  <Text style={styles.anonymousButtonText}>
+                    ログインせずに始める
+                  </Text>
+                </TouchableOpacity>
 
-            <Text style={styles.anonymousNote}>
-              ※ 後からアカウントを作成してデータを引き継げます
-            </Text>
+                <Text style={styles.anonymousNote}>
+                  ※ 後からアカウントを作成してデータを引き継げます
+                </Text>
+              </>
+            )}
           </View>
         </View>
       </KeyboardAvoidingView>

@@ -318,10 +318,12 @@ const InitialSetupScreen: React.FC = () => {
       }
 
       // 少し待ってから遷移（アニメーション完了を待つ）
+      // 設定を終えた人の半数以上が初回の日記を書かずに離れていたため、ホームの上に今日の日記を開いて渡す
+      // （戻るとホーム。dayStartHour は初期設定では未設定＝0 なので initialDate は省略して今日にする）
       setTimeout(() => {
         navigation.reset({
-          index: 0,
-          routes: [{ name: 'Home' }],
+          index: 1,
+          routes: [{ name: 'Home' }, { name: 'DiaryEntry', params: {} }],
         });
       }, 500);
     } catch {

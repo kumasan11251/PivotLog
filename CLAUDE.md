@@ -76,11 +76,11 @@ android/.../pivotlog/    # Androidネイティブ（ウィジェット, ブリ�
 
 ### ナビゲーションフロー
 
-1. `RootNavigator`が認証状態を判定 → 未認証の場合は**AuthScreen**（匿名ログインも可能）
+1. `RootNavigator`が認証状態を判定 → 初回起動は自動で匿名ログイン（オンボーディングに「すでにアカウントをお持ちの方」→ 閉じられる**AuthScreen**）。ログアウト後など未認証の場合は**AuthScreen**（匿名ログインも可能）
 2. 認証済みの場合、`MainNavigator`が初期化チェック →
    - 設定済み → **Home**
    - 設定未完了かつオンボーディング未完了 → **Onboarding**
-   - 設定未完了かつオンボーディング完了済み → **InitialSetup**
+   - 設定未完了かつオンボーディング完了済み → **InitialSetup**（完了後は Home の上に今日の **DiaryEntry** を開く）
 3. **Home**画面はTabBarでホーム/記録一覧を切り替え（client-side routing、スタックナビゲーションではない）
 4. 日記入力・設定編集・インサイト画面は別スタックスクリーン
 
@@ -104,6 +104,8 @@ android/.../pivotlog/    # Androidネイティブ（ウィジェット, ブリ�
   - `@pivot_log_weekly_goals_expanded` - 習慣タブ「今週、やりとげたいこと」の開閉状態（`open`/`closed`）。端末単位・同期なし。未設定時は目標が空で前週候補がある週だけ自動で開く
   - `@pivot_log_weekend_review` - 週末のふりかえりカード（`src/utils/weekendReview.ts`、テスト `npm run test:weekend-review`）の「習慣・目標を見に行った」印と完了イベント送信済みフラグ。`{date, viewedSteps, completedLogged}`。日付が変わればまっさら。端末単位・同期なし
   - `@pivot_log_review_prompt_history` - ストア評価依頼（純正 StoreReview）の試行履歴。トリガーは `src/utils/reviewPrompt.ts`（連続3・7日／累計10・50・100日はホームの演出完了後、`ai_reflection`／`weekly_insight` は別画面で `src/utils/reviewPromptQueue.ts` に預けてホームに戻ったとき）。30日間隔・年3回・同一トリガー年1回。設定の「アプリを評価する」はストア直リンク（`src/utils/storeReview.ts`）。テスト `npm run test:review-prompt`。端末単位・同期なし
+  - `@pivot_log_has_signed_in` - この端末で一度でもログイン状態になった印（`src/contexts/AuthContext.tsx`）。無く、ユーザー別キャッシュ（`@pivot_log_cache_`）も無ければ初回起動とみなし、認証画面を出さずに自動で匿名ログインしてオンボーディングへ進む。ログアウト後・既存アカウントは従来どおり認証画面。端末単位・同期なし
+  - `@pivot_log_reminder_suggestion` - ホームの「毎晩21時のお知らせ」提案カード（`src/hooks/useReminderSuggestion.ts`）への回答（`accepted`/`declined`/`dismissed`）。記録1日以上・リマインダーオフ・未回答のときだけ出す。端末単位・同期なし
 - **Firestore**: クラウド同期（`users/{userId}/settings`, `diaries`, `habits`, `homeDisplay`, `widget`, `subscription`）。公開設定は `appConfig/version`（最新/最低バージョン情報、未認証読み取り可）
 - 日記エントリのIDは日付文字列（`YYYY-MM-DD`）。保存時は全エントリを読み込み→更新/追加→ソート→全体書き戻し
 - 習慣は `users/{userId}/habits/{YYYY-MM-DD}` に1日1ドキュメント（`items` 配列）。読み取りは常にローカルキャッシュ、`syncHabitsFromFirestore()` でキャッシュを最新化。書き込み失敗時は同期キュー（`saveHabits`）で再送

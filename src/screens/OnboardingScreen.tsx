@@ -15,6 +15,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { OnboardingScreenNavigationProp } from '../types/navigation';
 import { setOnboardingComplete, loadUserSettings } from '../utils/storage';
 import { logAnalyticsEvent } from '../services/firebase';
+import { useAuth } from '../contexts/AuthContext';
 import { colors, fonts, spacing } from '../theme';
 import {
   AnimatedHourglassIcon,
@@ -83,6 +84,7 @@ const renderIcon = (iconType: OnboardingSlide['icon'], isActive: boolean) => {
 
 const OnboardingScreen: React.FC = () => {
   const navigation = useNavigation<OnboardingScreenNavigationProp>();
+  const { user, openSignIn } = useAuth();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isSetupComplete, setIsSetupComplete] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -208,6 +210,8 @@ const OnboardingScreen: React.FC = () => {
   };
 
   const isLastSlide = currentIndex === slides.length - 1;
+  // 初回起動は自動で匿名ログインしているため、機種変更などで戻ってきた人の入口をここに置く
+  const showSignInLink = !!user?.isAnonymous && (currentIndex === 0 || isLastSlide);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -295,6 +299,13 @@ const OnboardingScreen: React.FC = () => {
             <Text style={styles.nextButtonText}>次へ</Text>
           </TouchableOpacity>
         )}
+        <View style={styles.signInLinkContainer}>
+          {showSignInLink && (
+            <TouchableOpacity onPress={openSignIn} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.signInLinkText}>すでにアカウントをお持ちの方</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -452,6 +463,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: fonts.family.bold,
     color: colors.text.inverse,
+  },
+  // スライドを切り替えてもボタンの位置が動かないよう、リンクが無いときも高さを確保する
+  signInLinkContainer: {
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  signInLinkText: {
+    fontSize: 13,
+    fontFamily: fonts.family.regular,
+    color: colors.text.secondary,
+    textDecorationLine: 'underline',
   },
 });
 

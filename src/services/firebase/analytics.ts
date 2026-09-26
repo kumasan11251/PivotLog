@@ -62,6 +62,17 @@ export type AnalyticsEventParams = {
   paywall_offerings_failed: {
     reason: 'sdk_not_ready' | 'billing_unavailable' | 'no_current' | 'timeout' | 'error';
   };
+  /**
+   * アカウントの新規作成。method: anonymous_auto=初回起動の自動匿名ログイン /
+   * anonymous=認証画面の「ログインせずに始める」 / email=メールで新規登録
+   */
+  sign_up: { method: 'anonymous_auto' | 'anonymous' | 'email' };
+  /** 認証画面からのログイン（Google/Apple は新規・既存を区別しない） */
+  login: { method: 'email' | 'google' | 'apple' };
+  /** ホームの「毎晩のお知らせ」提案カードの初回表示（端末で1回） */
+  reminder_suggestion_shown: undefined;
+  /** 提案カードへの回答。granted: 通知が許可されリマインダーを設定できたか */
+  reminder_suggestion_answered: { action: 'accept' | 'dismiss'; granted: 0 | 1 };
   /** オンボーディング完了。skipped: スキップボタン経由かどうか */
   onboarding_completed: { skipped: 0 | 1 };
   /** 初期設定（誕生日・目標寿命）完了 */

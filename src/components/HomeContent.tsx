@@ -12,6 +12,7 @@ import ProgressSection from './home/ProgressSection';
 import PerspectiveSection from './home/PerspectiveSection';
 import LifeMilestoneCard from './home/LifeMilestoneCard';
 import WeekendReviewCard from './home/WeekendReviewCard';
+import ReminderSuggestionCard from './home/ReminderSuggestionCard';
 import SeasonalBackdrop from './home/SeasonalBackdrop';
 import NightMoon from './home/NightMoon';
 import { useTimeCalculation } from '../hooks/useTimeCalculation';
@@ -22,6 +23,7 @@ import { useHomeAnimations } from '../hooks/useHomeAnimations';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useReviewRequest } from '../hooks/useReviewRequest';
 import { useWeekendReview } from '../hooks/useWeekendReview';
+import { useReminderSuggestion } from '../hooks/useReminderSuggestion';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 import type { WeekendReviewStepKey } from '../utils/weekendReview';
 import { deriveReviewPromptTrigger, AI_REFLECTION_REVIEW_MIN_TOTAL_DAYS } from '../utils/reviewPrompt';
@@ -182,6 +184,12 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
     requestReviewIfEligible(pending);
   }, [isFocused, isActive, isStreakLoading, totalDays, requestReviewIfEligible]);
 
+  // 最初の記録のあと一度だけ「毎晩のお知らせ」を提案する（リマインダーは既定オフで、設定の奥にしか入口がなかった）
+  const reminderSuggestion = useReminderSuggestion({
+    enabled: isFocused && isActive && !isStreakLoading,
+    totalDays,
+  });
+
   // ナビゲーションハンドラ
   const handleNavigateToSettings = useCallback(() => {
     navigation.navigate('Settings');
@@ -319,6 +327,17 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
               />
             )}
           </View>
+
+          {/* 毎晩のお知らせの提案（最初の記録のあと一度だけ） */}
+          {reminderSuggestion.visible && (
+            <View style={styles.sectionWrapper}>
+              <ReminderSuggestionCard
+                busy={reminderSuggestion.busy}
+                onAccept={reminderSuggestion.accept}
+                onDismiss={reminderSuggestion.dismiss}
+              />
+            </View>
+          )}
 
           {/* 週末のふりかえり（日曜・月曜だけ） */}
           {weekendReview.variant && isDayStartHourLoaded && (
