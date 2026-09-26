@@ -12,6 +12,7 @@
     "test:weekend-review": "node --test scripts/weekend-review.test.cjs",
     "test:paywall": "node --test scripts/paywall.test.cjs",
     "test:review-prompt": "node --test scripts/review-prompt.test.cjs",
+    "test:time-calculations": "node --test scripts/time-calculations.test.cjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

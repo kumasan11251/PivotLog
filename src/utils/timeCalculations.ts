@@ -34,6 +34,20 @@ export const parseBirthday = (birthday: string): Date => {
 };
 
 /**
+ * date に months か月を足す。移動先の月に同じ日が無ければ月末に丸める（1/31 + 1か月 = 2/28）。
+ * 時刻はそのまま保つ
+ */
+export const addMonthsClamped = (date: Date, months: number): Date => {
+  const result = new Date(date);
+  const day = date.getDate();
+  result.setDate(1);
+  result.setMonth(result.getMonth() + months);
+  const lastDayOfMonth = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+  result.setDate(Math.min(day, lastDayOfMonth));
+  return result;
+};
+
+/**
  * 目標日までの残り時間を referenceDate ベースで計算する純粋関数。
  * native (Swift/Kotlin) 移植時の仕様固定用。`calculateTimeLeft` はこの薄い wrapper。
  */
@@ -61,35 +75,22 @@ export const calculateTimeLeftAt = (
     };
   }
 
-  // ミリ秒から各単位に変換
-  const totalSeconds = Math.floor(diffMs / 1000);
-  const totalMinutes = Math.floor(totalSeconds / 60);
-  const totalHours = Math.floor(totalMinutes / 60);
-
-  // 年と月の計算（正確な日数を考慮）
-  let months = 0;
-  let tempDate = new Date(now);
-
-  while (
-    tempDate.getFullYear() < targetDate.getFullYear() ||
-    (tempDate.getFullYear() === targetDate.getFullYear() &&
-      tempDate.getMonth() < targetDate.getMonth())
-  ) {
-    tempDate.setMonth(tempDate.getMonth() + 1);
-    if (tempDate <= targetDate) {
-      months++;
-    }
+  // 「今」から何か月足しても目標日を越えないかを数える。
+  // 足すたびに前の結果へ setMonth を重ねると、29〜31日起点で存在しない日（2/30 など）が翌月へあふれ、
+  // 月を1つ取りこぼして「02月32日」のような表示になるため、毎回「今」から直接足して月末に丸める
+  let months =
+    (targetDate.getFullYear() - now.getFullYear()) * 12 + (targetDate.getMonth() - now.getMonth());
+  while (months > 0 && addMonthsClamped(now, months).getTime() > targetDate.getTime()) {
+    months--;
   }
 
   const years = Math.floor(months / 12);
   const remainingMonths = months % 12;
 
-  // 残りの日数を計算
-  tempDate = new Date(now);
-  tempDate.setFullYear(tempDate.getFullYear() + years);
-  tempDate.setMonth(tempDate.getMonth() + remainingMonths);
-  const remainingMs = targetDate.getTime() - tempDate.getTime();
-  const remainingDays = Math.floor(remainingMs / (1000 * 60 * 60 * 24));
+  // 年・月を足した時点から目標日までの残りを、日・時・分・秒に分ける
+  const anchor = addMonthsClamped(now, months);
+  const remainingSeconds = Math.floor((targetDate.getTime() - anchor.getTime()) / 1000);
+  const remainingDays = Math.floor(remainingSeconds / (60 * 60 * 24));
 
   // 総日数、週数、年数の計算
   const totalDays = diffMs / (1000 * 60 * 60 * 24);
@@ -100,9 +101,9 @@ export const calculateTimeLeftAt = (
     years,
     months: remainingMonths,
     days: remainingDays,
-    hours: totalHours % 24,
-    minutes: totalMinutes % 60,
-    seconds: totalSeconds % 60,
+    hours: Math.floor(remainingSeconds / (60 * 60)) % 24,
+    minutes: Math.floor(remainingSeconds / 60) % 60,
+    seconds: remainingSeconds % 60,
     totalDays,
     totalWeeks,
     totalYears,
