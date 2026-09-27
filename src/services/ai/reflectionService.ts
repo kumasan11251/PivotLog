@@ -13,6 +13,10 @@ import {
   ReflectionPromptParams,
 } from './prompts';
 import { generateReflectionViaCloudFunctions } from '../firebase/functions';
+import type { GenerateReflectionRequest as CloudReflectionRequest } from '../firebase/functions';
+
+/** Cloud Functions にだけ渡す追加パラメータ（直接API呼び出しの開発用プロバイダーでは使わない） */
+type ReflectionCallParams = ReflectionPromptParams & Pick<CloudReflectionRequest, 'diaryDate' | 'previousFocus'>;
 
 /**
  * リフレクション生成のリクエストパラメータ
@@ -39,6 +43,8 @@ export interface GenerateReflectionRequest {
     wastedTime: string;
     tomorrow: string;
   }>;
+  /** 昨日の「明日、大切にしたいこと」と、それへの今日の答え（答えたときだけ） */
+  previousFocus?: CloudReflectionRequest['previousFocus'];
 }
 
 /**
@@ -371,7 +377,7 @@ const generateGeminiReflection = async (
  * 本番環境で使用（APIキーはサーバーサイドで安全に管理）
  */
 const generateCloudFunctionsReflection = async (
-  params: ReflectionPromptParams & { diaryDate?: string }
+  params: ReflectionCallParams
 ): Promise<AIReflectionData> => {
   console.log('[Cloud Functions] Calling generateReflection');
 
@@ -384,6 +390,7 @@ const generateCloudFunctionsReflection = async (
     remainingDays: params.remainingDays,
     diaryDate: params.diaryDate,
     recentEntries: params.recentEntries, // Phase 2
+    ...(params.previousFocus && { previousFocus: params.previousFocus }),
   });
 
   // V2形式の場合（schemaVersion === 2 && understanding が存在）
@@ -421,7 +428,7 @@ const generateCloudFunctionsReflection = async (
  */
 const generateByProvider = async (
   provider: AIProvider,
-  params: ReflectionPromptParams & { diaryDate?: string },
+  params: ReflectionCallParams,
   apiKey?: string
 ): Promise<AIReflectionData> => {
   switch (provider) {
@@ -460,7 +467,7 @@ export const generateReflection = async (
   // デバッグ: 使用するプロバイダーをログ出力
   console.log('[AI Reflection] Provider:', config.provider);
 
-  const params: ReflectionPromptParams & { diaryDate?: string } = {
+  const params: ReflectionCallParams = {
     goodTime: request.goodTime,
     wastedTime: request.wastedTime,
     tomorrow: request.tomorrow,
@@ -469,6 +476,7 @@ export const generateReflection = async (
     remainingDays: request.remainingDays,
     diaryDate: request.diaryDate,
     recentEntries: request.recentEntries, // Phase 2
+    previousFocus: request.previousFocus,
   };
 
   try {

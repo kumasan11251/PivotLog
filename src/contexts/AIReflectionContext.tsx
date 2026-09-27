@@ -9,6 +9,8 @@ import type { UsageLimitReason } from '../types/subscription';
 import { updateDiaryAIReflection, loadUserSettings, getRecentDiaryEntries } from '../utils/storage';
 import { generateReflection } from '../services/ai';
 import { calculateCurrentAge, calculateTimeLeft } from '../utils/timeCalculations';
+import { addDaysToDateString } from '../utils/dateUtils';
+import type { PreviousFocusResult } from '../utils/previousFocus';
 
 /** 生成タスクの状態 */
 export type ReflectionGenerationStatus = 'idle' | 'generating' | 'completed' | 'error';
@@ -29,6 +31,8 @@ export interface StartGenerationParams {
     goodTime: string;
     wastedTime: string;
     tomorrow: string;
+    /** 前日の「明日、大切にしたいこと」への今日の答え（null/未指定＝未回答） */
+    previousFocusResult?: PreviousFocusResult | null;
   };
 }
 
@@ -169,6 +173,13 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
           remainingYears = Math.floor(timeLeft.totalYears);
           remainingDays = Math.floor(timeLeft.totalDays);
         }
+        // 昨日の「明日、大切にしたいこと」に「できた」「また明日」と答えていれば、AIにも伝える
+        const yesterdayFocus = recentDiaries
+          .find((diary) => diary.date === addDaysToDateString(dateString, -1))
+          ?.tomorrow?.trim();
+        const previousFocus = yesterdayFocus && formState.previousFocusResult
+          ? { text: yesterdayFocus, result: formState.previousFocusResult }
+          : undefined;
         const recentEntries = recentDiaries.map((diary) => ({
           date: diary.date,
           goodTime: diary.goodTime,
@@ -186,6 +197,7 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
           remainingDays,
           diaryDate: dateString,
           recentEntries: recentEntries.length > 0 ? recentEntries : undefined,
+          ...(previousFocus && { previousFocus }),
         });
 
         // 生成結果をメモリ保持（completedを見た消費者が確実に読めるよう、通知より先に行う）

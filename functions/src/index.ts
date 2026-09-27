@@ -819,6 +819,37 @@ interface GenerateReflectionRequest {
   skipUsageCheck?: boolean;
   /** 直近の日記データ（Phase 2で追加） */
   recentEntries?: RecentDiaryEntry[];
+  /** 昨日の「明日、大切にしたいこと」と、それへの今日の答え（1.0.9〜、答えたときだけ届く） */
+  previousFocus?: PreviousFocusInput;
+}
+
+/**
+ * 昨日の「明日、大切にしたいこと」への今日の答え
+ * done=できた / carried=また明日（今日も持ち越す）。「できなかった」は選択肢に無い
+ */
+interface PreviousFocusInput {
+  text: string;
+  result: 'done' | 'carried';
+}
+
+/** プロンプトに載せる昨日の言葉の最大文字数 */
+const PREVIOUS_FOCUS_MAX_LENGTH = 200;
+
+/**
+ * クライアントから届いた previousFocus を検証する（不正・空なら undefined＝無かった扱い）
+ */
+function sanitizePreviousFocus(value: unknown): PreviousFocusInput | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { text, result } = value as { text?: unknown; result?: unknown };
+  if (typeof text !== 'string' || !text.trim()) return undefined;
+  if (result !== 'done' && result !== 'carried') return undefined;
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  return {
+    text: normalized.length > PREVIOUS_FOCUS_MAX_LENGTH
+      ? `${normalized.slice(0, PREVIOUS_FOCUS_MAX_LENGTH)}…`
+      : normalized,
+    result,
+  };
 }
 
 /**
@@ -909,6 +940,7 @@ export function generateUserPrompt(
   diaryDate?: string,
 ): string {
   const { goodTime, wastedTime, tomorrow, currentAge, remainingYears } = params;
+  const previousFocus = sanitizePreviousFocus(params.previousFocus);
 
   const todayLabel = diaryDate ? `（${diaryDate}）` : '';
   let prompt = `【ユーザー情報】
@@ -918,6 +950,11 @@ ${currentAge}歳。目標寿命まで残り約${remainingYears}年。
 ✨ 良かったこと: ${goodTime?.trim() || '（記入なし）'}
 💭 後悔していること: ${wastedTime?.trim() || '（記入なし）'}
 🌅 明日大切にしたいこと: ${tomorrow?.trim() || '（記入なし）'}`;
+
+  if (previousFocus) {
+    const answer = previousFocus.result === 'done' ? 'できた' : 'また明日（今日も持ち越す）';
+    prompt += `\n🔁 昨日「明日大切にしたい」と書いたこと: 「${previousFocus.text}」 → 本人の今日の答え: ${answer}`;
+  }
 
   if (recentContext.length > 0) {
     prompt += `\n\n【直近の日記（古い順、最大${RECENT_DIARY_CONTEXT_DAYS}日分）】\n`;
@@ -943,6 +980,11 @@ ${currentAge}歳。目標寿命まで残り約${remainingYears}年。
   }
   if (recentContext.length > 0) {
     focusPoints.push('直近の日記に繰り返しや繋がりがあれば、日付（M/D）を添えて根拠にしてください。見えなければ気づきパートは書かないでください');
+  }
+  if (previousFocus?.result === 'done') {
+    focusPoints.push('本人は昨日の「明日大切にしたいこと」を「できた」と答えています。understanding か insight で自然に一言触れてかまいません。大げさに褒めず、何があったからできたのかに目を向ける程度にしてください');
+  } else if (previousFocus?.result === 'carried') {
+    focusPoints.push('本人は昨日の「明日大切にしたいこと」を「また明日」として今日も持ち越しました。できなかった理由を探ったり責めたりしないでください。直近の日記でも同じ内容が続いているときだけ、一歩を小さくする候補を experiments に1つ入れてかまいません');
   }
   if (recentContext.some((entry) => entry.previousHint)) {
     focusPoints.push('「前回の提案」と同じ候補・同じ言い回しは避けてください');

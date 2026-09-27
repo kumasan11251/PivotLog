@@ -20,6 +20,13 @@ import type { LifeMilestoneKind } from '../../utils/lifeMilestones';
 export type AnalyticsEventParams = {
   /** 日記の保存成功（自動保存含む）。is_new: その日の初回保存かどうか */
   diary_saved: { is_new: 0 | 1; filled_fields: number };
+  /**
+   * 日記画面「昨日のあなたの言葉」への答え。result: done=できた / carried=また明日 / cleared=取り消し。
+   * carried_in: 「また明日」で今日の「明日、大切にしたいこと」欄に言葉が入った（欄が空だった／既に含んでいた）か
+   */
+  previous_focus_answered: { result: 'done' | 'carried' | 'cleared'; carried_in: 0 | 1 };
+  /** 「また明日」で欄に書いてあったときに「足す」を押した */
+  previous_focus_appended: undefined;
   /** AIリフレクションの生成リクエスト */
   ai_reflection_requested: undefined;
   /**

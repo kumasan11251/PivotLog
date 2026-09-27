@@ -7,6 +7,7 @@ import { COLLECTIONS, USER_SUBCOLLECTIONS } from './config';
 import { getCurrentUser } from './auth';
 import { withRetry } from '../../utils/retry';
 import type { AIReflectionData } from '../../types/aiReflection';
+import type { PreviousFocusResult } from '../../utils/previousFocus';
 import type { HabitItem, HabitsByDate } from '../../types/habit';
 
 // 型定義
@@ -27,6 +28,7 @@ export interface DiaryEntry {
   createdAt: string; // 作成日時 ISO 8601
   updatedAt: string; // 更新日時 ISO 8601
   aiReflection?: AIReflectionData; // PivotLogからの気づき（オプショナル）
+  previousFocusResult?: PreviousFocusResult | null; // 前日の「明日、大切にしたいこと」への答え（null＝未回答）
 }
 
 export interface HomeDisplaySettings {

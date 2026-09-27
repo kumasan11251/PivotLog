@@ -8,6 +8,7 @@ import { useAIReflectionContext } from '../contexts/AIReflectionContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { logAnalyticsEvent } from '../services/firebase';
 import { queueReviewPromptTrigger } from '../utils/reviewPromptQueue';
+import type { PreviousFocusResult } from '../utils/previousFocus';
 
 /** 構造化エラー型 */
 export interface ReflectionError {
@@ -22,6 +23,7 @@ interface UseAIReflectionProps {
     goodTime: string;
     wastedTime: string;
     tomorrow: string;
+    previousFocusResult?: PreviousFocusResult | null;
   };
   /** 利用制限チェック後のコールバック */
   onLimitReached?: (reason: UsageLimitReason) => void;

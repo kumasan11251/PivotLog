@@ -12,6 +12,7 @@ import { PLACEHOLDERS, ENCOURAGEMENT_MESSAGES, getDailyElement } from '../consta
 import { getEffectiveToday } from '../utils/dateUtils';
 import { cancelTodayReminderAndReschedule, clearBadge } from '../services/notification';
 import { logAnalyticsEvent } from '../services/firebase';
+import { normalizePreviousFocusResult, type PreviousFocusResult } from '../utils/previousFocus';
 
 export type DiaryFieldKey = 'goodTime' | 'wastedTime' | 'tomorrow';
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -20,17 +21,22 @@ export interface DiaryFormState {
   goodTime: string;
   wastedTime: string;
   tomorrow: string;
+  /** 前日の「明日、大切にしたいこと」への答え（null＝未回答） */
+  previousFocusResult: PreviousFocusResult | null;
 }
 
-const EMPTY_FORM: DiaryFormState = { goodTime: '', wastedTime: '', tomorrow: '' };
+const EMPTY_FORM: DiaryFormState = { goodTime: '', wastedTime: '', tomorrow: '', previousFocusResult: null };
 
 const normalized = (form: DiaryFormState): DiaryFormState => ({
   goodTime: form.goodTime.trim(),
   wastedTime: form.wastedTime.trim(),
   tomorrow: form.tomorrow.trim(),
+  previousFocusResult: form.previousFocusResult,
 });
 const formsEqual = (a: DiaryFormState, b: DiaryFormState) =>
-  a.goodTime === b.goodTime && a.wastedTime === b.wastedTime && a.tomorrow === b.tomorrow;
+  a.goodTime === b.goodTime && a.wastedTime === b.wastedTime && a.tomorrow === b.tomorrow &&
+  a.previousFocusResult === b.previousFocusResult;
+// 本文が空なら日記は無い扱い（答えだけでは日記を作らない。本文を書いたときに一緒に保存される）
 const isEmpty = (form: DiaryFormState) => !form.goodTime && !form.wastedTime && !form.tomorrow;
 
 export const useDiaryEntry = (
@@ -87,6 +93,15 @@ export const useDiaryEntry = (
     });
   }, []);
 
+  const setPreviousFocusResult = useCallback((result: PreviousFocusResult | null) => {
+    setFormState(prev => {
+      const next = { ...prev, previousFocusResult: result };
+      formRef.current = next;
+      onFormStateChangeRef.current?.(next);
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     // 同じ画面内で読み込み済みの日付は、そのスナップショットをそのまま引き継ぐ。
     // 再取得すると、切替直後の入力を遅れて返ったデータで上書きする可能性がある。
@@ -102,6 +117,7 @@ export const useDiaryEntry = (
         goodTime: existingDiary.goodTime || '',
         wastedTime: existingDiary.wastedTime || '',
         tomorrow: existingDiary.tomorrow || '',
+        previousFocusResult: normalizePreviousFocusResult(existingDiary.previousFocusResult),
       } : { ...EMPTY_FORM };
       formRef.current = loaded;
       savedRef.current = normalized(loaded);
@@ -127,7 +143,8 @@ export const useDiaryEntry = (
 
         try {
           if (isEmpty(snapshot)) {
-            await deleteDiaryEntry(dateString);
+            // 答えだけ変わった（本文はまだ無い）ときは、消す日記も無いので書き込まない
+            if (!isEmpty(savedRef.current)) await deleteDiaryEntry(dateString);
           } else {
             const now = new Date().toISOString();
             const entry: DiaryEntry = { id: dateString, date: dateString, ...snapshot, createdAt: now, updatedAt: now };
@@ -219,6 +236,7 @@ export const useDiaryEntry = (
   return {
     formState,
     setFieldValue,
+    setPreviousFocusResult,
     focusedField,
     setFocusedField,
     saveStatus,

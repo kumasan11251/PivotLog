@@ -6,6 +6,7 @@
 
 import functions from '@react-native-firebase/functions';
 import type { MonthlyThemeType } from '../../types/monthlyInsight';
+import type { PreviousFocusResult } from '../../utils/previousFocus';
 
 /**
  * サポートするAIモデルの型
@@ -43,6 +44,8 @@ export interface GenerateReflectionRequest {
   diaryDate?: string;
   /** 直近の日記データ（Phase 2で追加） */
   recentEntries?: RecentDiaryEntry[];
+  /** 昨日の「明日、大切にしたいこと」と、それへの今日の答え（答えたときだけ） */
+  previousFocus?: { text: string; result: PreviousFocusResult };
 }
 
 /**

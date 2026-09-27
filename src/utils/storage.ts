@@ -17,6 +17,7 @@ import {
   loadAIConsentFromFirestore,
 } from '../services/firebase/firestore';
 import type { AIReflectionData } from '../types/aiReflection';
+import type { PreviousFocusResult } from './previousFocus';
 import type { AIConsentStatus } from '../types/aiConsent';
 import { CURRENT_CONSENT_VERSION } from '../types/aiConsent';
 import { addToSyncQueue, clearSyncQueue } from './syncQueue';
@@ -43,6 +44,7 @@ export interface DiaryEntry {
   createdAt: string; // 作成日時 ISO 8601
   updatedAt: string; // 更新日時 ISO 8601
   aiReflection?: AIReflectionData; // PivotLogからの気づき（オプショナル）
+  previousFocusResult?: PreviousFocusResult | null; // 前日の「明日、大切にしたいこと」への答え（null＝未回答）
 }
 
 export interface HomeDisplaySettings {

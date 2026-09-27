@@ -17,6 +17,14 @@ import EncouragementHeader from './EncouragementHeader';
 import PreviousDayFocusHint from './PreviousDayFocusHint';
 import ProgressIndicator from './ProgressIndicator';
 import { usePreviousDayFocus } from '../../hooks/usePreviousDayFocus';
+import { logAnalyticsEvent } from '../../services/firebase';
+import {
+  appendPreviousFocus,
+  carryPreviousFocus,
+  containsPreviousFocus,
+  uncarryPreviousFocus,
+  type PreviousFocusResult,
+} from '../../utils/previousFocus';
 
 export interface DiaryEntryPageHandle {
   flushPendingSave: () => Promise<boolean>;
@@ -63,6 +71,7 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
   const {
     formState,
     setFieldValue,
+    setPreviousFocusResult,
     focusedField,
     setFocusedField,
     isLoading,
@@ -76,6 +85,29 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
     initialPreviousFocus,
     cachePreviousFocus
   );
+
+  // 「できた」「また明日」。同じものをもう一度押したら取り消す。
+  // 「また明日」を外すとき（取り消し・「できた」へ切り替え）は、持ち越した言葉が手つかずなら欄から外す
+  const handlePreviousFocusSelect = useCallback((selected: PreviousFocusResult) => {
+    if (!previousFocus) return;
+    const current = formState.previousFocusResult;
+    const next = current === selected ? null : selected;
+    let tomorrow = formState.tomorrow;
+    if (current === 'carried') tomorrow = uncarryPreviousFocus(tomorrow, previousFocus);
+    if (next === 'carried') tomorrow = carryPreviousFocus(tomorrow, previousFocus);
+    setPreviousFocusResult(next);
+    if (tomorrow !== formState.tomorrow) setFieldValue('tomorrow', tomorrow);
+    logAnalyticsEvent('previous_focus_answered', {
+      result: next ?? 'cleared',
+      carried_in: next === 'carried' && containsPreviousFocus(tomorrow, previousFocus) ? 1 : 0,
+    });
+  }, [formState.previousFocusResult, formState.tomorrow, previousFocus, setFieldValue, setPreviousFocusResult]);
+
+  const handlePreviousFocusAppend = useCallback(() => {
+    if (!previousFocus) return;
+    setFieldValue('tomorrow', appendPreviousFocus(formState.tomorrow, previousFocus));
+    logAnalyticsEvent('previous_focus_appended');
+  }, [formState.tomorrow, previousFocus, setFieldValue]);
 
   const scrollViewRef = useRef<ScrollView>(null);
   const scrollContentRef = useRef<View>(null);
@@ -157,7 +189,13 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
             onNext={onNext}
             onOpenPicker={onOpenDatePicker}
           />
-          <PreviousDayFocusHint text={previousFocus} />
+          <PreviousDayFocusHint
+            text={previousFocus}
+            result={formState.previousFocusResult}
+            todayTomorrow={formState.tomorrow}
+            onSelect={handlePreviousFocusSelect}
+            onAppend={handlePreviousFocusAppend}
+          />
           {fields.map(field => (
             <View key={field.key} ref={field.container}>
               <DiaryInputField
