@@ -15,6 +15,7 @@
     "test:countdown-gap": "node --test scripts/countdown-gap.test.cjs",
     "test:time-calculations": "node --test scripts/time-calculations.test.cjs",
     "test:previous-focus": "node --test scripts/previous-focus.test.cjs",
+    "ios:preflight": "bash scripts/ios-preflight.sh",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
