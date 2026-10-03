@@ -26,6 +26,7 @@ const {
   collectRecentHabitSuggestions,
   filterHabitSuggestions,
   HABIT_SUGGESTION_LOOKBACK_DAYS,
+  habitFamilyKey,
 } = loader()('src/utils/habitListOps.ts');
 
 const item = (title, id = title) => ({ id, title, completed: false, createdAt: '2026-09-01T00:00:00.000Z' });
@@ -107,6 +108,25 @@ test('filterHabitSuggestions: 今日にあるタイトルは除き、残り枠�
   assert.deepEqual(titles(filterHabitSuggestions(candidates, [item('a'), item('b')])), ['c']);
   // 満杯なら候補なし
   assert.deepEqual(filterHabitSuggestions(candidates, [item('x'), item('y'), item('z')]), []);
+});
+
+test('数字だけ違う項目は同じ習慣とみなし、最新の数だけを候補にする', () => {
+  const byDate = {
+    '2026-09-19': [item('腕立て伏せ10回'), item('読書')],
+    '2026-09-20': [item('腕立て伏せ11回'), item('読書')],
+    '2026-09-21': [item('読書')], // 腕立て伏せはお休み
+  };
+  const candidates = collectRecentHabitSuggestions(byDate, '2026-09-22');
+  assert.deepEqual(titles(candidates), ['読書', '腕立て伏せ11回']);
+  // 今日「12回」を入れたら、「11回」は候補から外れる
+  assert.deepEqual(titles(filterHabitSuggestions(candidates, [item('腕立て伏せ12回')])), ['読書']);
+});
+
+test('habitFamilyKey: 全角数字・小数も同じ扱い、数字以外が違えば別の習慣', () => {
+  assert.equal(habitFamilyKey('腕立て伏せ１０回'), habitFamilyKey('腕立て伏せ11回'));
+  assert.equal(habitFamilyKey('ランニング3.5km'), habitFamilyKey('ランニング4km'));
+  assert.notEqual(habitFamilyKey('腕立て伏せ10回'), habitFamilyKey('腹筋10回'));
+  assert.equal(habitFamilyKey(' 読書 '), '読書');
 });
 
 test('候補が空なら空配列', () => {

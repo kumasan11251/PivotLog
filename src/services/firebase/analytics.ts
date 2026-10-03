@@ -25,8 +25,8 @@ export type AnalyticsEventParams = {
    * carried_in: 「また明日」で今日の「明日、大切にしたいこと」欄に言葉が入った（欄が空だった／既に含んでいた）か
    */
   previous_focus_answered: { result: 'done' | 'carried' | 'cleared'; carried_in: 0 | 1 };
-  /** 「また明日」で欄に書いてあったときに「足す」を押した */
-  previous_focus_appended: undefined;
+  /** 「また明日」の「足す」／「できた」のあとの「明日も続ける」を押した（result: その時点の答え） */
+  previous_focus_appended: { result: 'done' | 'carried' | 'none' };
   /** AIリフレクションの生成リクエスト */
   ai_reflection_requested: undefined;
   /**

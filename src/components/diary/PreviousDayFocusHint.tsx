@@ -14,7 +14,7 @@ interface PreviousDayFocusHintProps {
   todayTomorrow: string;
   /** 答えを選んだ（同じものをもう一度押したら取り消し。判断は呼び出し側） */
   onSelect: (result: PreviousFocusResult) => void;
-  /** 「また明日」で欄に書いてあったときの「足す」 */
+  /** 「また明日」で欄に書いてあったときの「足す」／「できた」のあとの「明日も続ける」 */
   onAppend: () => void;
 }
 
@@ -32,6 +32,8 @@ const COLLAPSED_LINES = 3;
  * - 「できた」「また明日」を答えられる（2026-09-26〜）。答えなくてもよく、未回答の印も出さない。
  *   「できなかった」「やめる」は置かない（押さない＝手放す。自分で諦めを認めさせない）
  * - 「また明日」は今日の「明日、大切にしたいこと」欄へ持ち越す（空欄のときだけ入れ、書いてあれば「足す」を出す）
+ * - 「できた」のあとに「明日も続ける」を出し、押すと言葉を今日の「明日」欄へ入れる（2026-10-03〜）。
+ *   答えは done のまま（「また明日」＝持ち越しと混ぜない。AIが「できなかった」と受け取らないように）
  * - 下に続く3つの入力欄と見た目を揃えない（枠線なし・淡い塗り・大きめの角丸）ことで、
  *   「4つ目の入力項目」に見えないようにする
  * - 最初から言葉が見えている状態。長文（3行超）のときだけ省略し、タップで全文を開ける
@@ -134,11 +136,25 @@ const PreviousDayFocusHint: React.FC<PreviousDayFocusHintProps> = ({
           );
         })}
       </View>
-      {result === 'done' && (
+      {result === 'done' && (isCarriedIn ? (
         <Text style={[styles.note, { color: themeColors.text.secondary }]}>
-          昨日の言葉が、今日につながりましたね
+          昨日の言葉が、今日につながりましたね。明日の欄にも入っています
         </Text>
-      )}
+      ) : (
+        <View style={styles.appendRow}>
+          <Text style={[styles.note, styles.appendText, { color: themeColors.text.secondary }]}>
+            昨日の言葉が、今日につながりましたね
+          </Text>
+          <Pressable
+            onPress={onAppend}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="昨日の言葉を、明日も続ける"
+          >
+            <Text style={[styles.appendAction, { color: themeColors.primaryDark }]}>明日も続ける</Text>
+          </Pressable>
+        </View>
+      ))}
       {result === 'carried' && (isCarriedIn ? (
         <Text style={[styles.note, { color: themeColors.text.secondary }]}>
           今日の「明日、大切にしたいこと」に入れておきました

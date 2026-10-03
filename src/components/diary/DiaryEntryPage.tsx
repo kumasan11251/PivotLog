@@ -103,11 +103,12 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
     });
   }, [formState.previousFocusResult, formState.tomorrow, previousFocus, setFieldValue, setPreviousFocusResult]);
 
+  // 「また明日」の「足す」と、「できた」のあとの「明日も続ける」。答え（done / carried）は変えない
   const handlePreviousFocusAppend = useCallback(() => {
     if (!previousFocus) return;
     setFieldValue('tomorrow', appendPreviousFocus(formState.tomorrow, previousFocus));
-    logAnalyticsEvent('previous_focus_appended');
-  }, [formState.tomorrow, previousFocus, setFieldValue]);
+    logAnalyticsEvent('previous_focus_appended', { result: formState.previousFocusResult ?? 'none' });
+  }, [formState.previousFocusResult, formState.tomorrow, previousFocus, setFieldValue]);
 
   const scrollViewRef = useRef<ScrollView>(null);
   const scrollContentRef = useRef<View>(null);
