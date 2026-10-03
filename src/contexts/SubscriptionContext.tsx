@@ -16,7 +16,7 @@ import React, {
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import firestore from '@react-native-firebase/firestore';
+import { doc, getFirestore, setDoc } from '@react-native-firebase/firestore';
 import type {
   SubscriptionTier,
   SubscriptionStatus,
@@ -143,19 +143,14 @@ export const SubscriptionProvider: React.FC<SubscriptionProviderProps> = ({
     if (lastSyncedTierRef.current === newStatus.tier) return;
 
     try {
-      await firestore()
-        .collection(COLLECTIONS.USERS)
-        .doc(userId)
-        .collection(COLLECTIONS.SUBSCRIPTION)
-        .doc('status')
-        .set({
-          tier: newStatus.tier,
-          isPremium: newStatus.isPremium,
-          ...(newStatus.expiresAt && { expiresAt: newStatus.expiresAt }),
-          ...(newStatus.isAutoRenewEnabled !== undefined && { isAutoRenewEnabled: newStatus.isAutoRenewEnabled }),
-          ...(newStatus.platform && { platform: newStatus.platform }),
-          updatedAt: newStatus.updatedAt || new Date().toISOString(),
-        }, { merge: true });
+      await setDoc(doc(getFirestore(), COLLECTIONS.USERS, userId, COLLECTIONS.SUBSCRIPTION, 'status'), {
+        tier: newStatus.tier,
+        isPremium: newStatus.isPremium,
+        ...(newStatus.expiresAt && { expiresAt: newStatus.expiresAt }),
+        ...(newStatus.isAutoRenewEnabled !== undefined && { isAutoRenewEnabled: newStatus.isAutoRenewEnabled }),
+        ...(newStatus.platform && { platform: newStatus.platform }),
+        updatedAt: newStatus.updatedAt || new Date().toISOString(),
+      }, { merge: true });
       lastSyncedTierRef.current = newStatus.tier;
     } catch (error) {
       console.error('[Subscription] Firestoreへの同期に失敗:', error);
@@ -515,18 +510,13 @@ export const SubscriptionProvider: React.FC<SubscriptionProviderProps> = ({
 
       // Firestoreにも保存（Cloud Functions用）
       if (user) {
-        await firestore()
-          .collection(COLLECTIONS.USERS)
-          .doc(user.uid)
-          .collection(COLLECTIONS.SUBSCRIPTION)
-          .doc('status')
-          .set({
-            tier,
-            isPremium: tier === 'premium',
-            updatedAt: new Date().toISOString(),
-            // 開発用フラグ
-            __devOverride: true,
-          }, { merge: true });
+        await setDoc(doc(getFirestore(), COLLECTIONS.USERS, user.uid, COLLECTIONS.SUBSCRIPTION, 'status'), {
+          tier,
+          isPremium: tier === 'premium',
+          updatedAt: new Date().toISOString(),
+          // 開発用フラグ
+          __devOverride: true,
+        }, { merge: true });
         console.log(`[Subscription] Firestoreのティアも ${tier} に更新しました`);
       }
     } catch (error) {
@@ -549,17 +539,12 @@ export const SubscriptionProvider: React.FC<SubscriptionProviderProps> = ({
 
       // Firestoreも無料プランにリセット
       if (user) {
-        await firestore()
-          .collection(COLLECTIONS.USERS)
-          .doc(user.uid)
-          .collection(COLLECTIONS.SUBSCRIPTION)
-          .doc('status')
-          .set({
-            tier: 'free',
-            isPremium: false,
-            updatedAt: new Date().toISOString(),
-            __devOverride: false,
-          }, { merge: true });
+        await setDoc(doc(getFirestore(), COLLECTIONS.USERS, user.uid, COLLECTIONS.SUBSCRIPTION, 'status'), {
+          tier: 'free',
+          isPremium: false,
+          updatedAt: new Date().toISOString(),
+          __devOverride: false,
+        }, { merge: true });
         console.log('[Subscription] Firestoreのティアを free にリセットしました');
       }
     } catch (error) {

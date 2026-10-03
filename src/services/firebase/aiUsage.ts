@@ -3,7 +3,16 @@
  *
  * AIリフレクション、週次・月次インサイトの利用状況をFirestoreで管理
  */
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getFirestore,
+  setDoc,
+  updateDoc,
+} from '@react-native-firebase/firestore';
 import { COLLECTIONS } from './config';
 import { getCurrentUser } from './auth';
 import { withRetry } from '../../utils/retry';
@@ -27,10 +36,7 @@ const getUserUsageRef = () => {
   if (!user) {
     throw new Error('ユーザーがログインしていません');
   }
-  return firestore()
-    .collection(COLLECTIONS.USERS)
-    .doc(user.uid)
-    .collection(COLLECTIONS.USAGE);
+  return collection(getFirestore(), COLLECTIONS.USERS, user.uid, COLLECTIONS.USAGE);
 };
 
 /**
@@ -74,9 +80,9 @@ const fetchAIReflectionUsageOrThrow = async (): Promise<AIReflectionUsage | null
   const usageRef = getUserUsageRef();
   return withRetry(
     async () => {
-      const doc = await usageRef.doc(AI_REFLECTION_USAGE_DOC).get();
-      if (Boolean(doc.exists)) {
-        return doc.data() as AIReflectionUsage;
+      const docSnapshot = await getDoc(doc(usageRef, AI_REFLECTION_USAGE_DOC));
+      if (docSnapshot.exists()) {
+        return docSnapshot.data() as AIReflectionUsage;
       }
       return null;
     },
@@ -243,8 +249,8 @@ export const recordAIReflectionUsage = async (
     await withRetry(
       async () => {
         // 現在の利用状況を取得
-        const doc = await usageRef.doc(AI_REFLECTION_USAGE_DOC).get();
-        const currentUsage = Boolean(doc.exists) ? (doc.data() as AIReflectionUsage) : null;
+        const docSnapshot = await getDoc(doc(usageRef, AI_REFLECTION_USAGE_DOC));
+        const currentUsage = docSnapshot.exists() ? (docSnapshot.data() as AIReflectionUsage) : null;
 
         // 月次カウントを更新
         const currentMonthlyCount = currentUsage?.monthlyUsage?.[currentMonth]?.count || 0;
@@ -276,7 +282,7 @@ export const recordAIReflectionUsage = async (
           updatedAt: now,
         };
 
-        await usageRef.doc(AI_REFLECTION_USAGE_DOC).set(updatedUsage, { merge: true });
+        await setDoc(doc(usageRef, AI_REFLECTION_USAGE_DOC), updatedUsage, { merge: true });
       },
       {
         maxRetries: 3,
@@ -303,16 +309,16 @@ export const deleteDiaryReflectionHistory = async (
 ): Promise<void> => {
   try {
     const usageRef = getUserUsageRef();
-    const usageDoc = await usageRef.doc(AI_REFLECTION_USAGE_DOC).get();
+    const usageDoc = await getDoc(doc(usageRef, AI_REFLECTION_USAGE_DOC));
 
-    if (Boolean(usageDoc.exists)) {
+    if (usageDoc.exists()) {
       const data = usageDoc.data() as AIReflectionUsage | undefined;
       if (data?.reflectionHistory && data.reflectionHistory[diaryDate]) {
         // reflectionHistoryから該当日付のエントリを削除
         const updatedReflectionHistory = { ...data.reflectionHistory };
         delete updatedReflectionHistory[diaryDate];
 
-        await usageRef.doc(AI_REFLECTION_USAGE_DOC).update({
+        await updateDoc(doc(usageRef, AI_REFLECTION_USAGE_DOC), {
           reflectionHistory: updatedReflectionHistory,
           updatedAt: new Date().toISOString(),
         });
@@ -333,7 +339,7 @@ export const deleteDiaryReflectionHistory = async (
 export const resetAIReflectionUsage = async (): Promise<void> => {
   try {
     const usageRef = getUserUsageRef();
-    await usageRef.doc(AI_REFLECTION_USAGE_DOC).delete();
+    await deleteDoc(doc(usageRef, AI_REFLECTION_USAGE_DOC));
     console.log('[Usage] AIリフレクション利用状況をリセットしました');
   } catch (error) {
     console.error('[Usage] AIリフレクション利用状況のリセットに失敗:', error);
@@ -348,7 +354,7 @@ export const resetAIReflectionUsage = async (): Promise<void> => {
 export const resetReflectionHistory = async (): Promise<void> => {
   try {
     const usageRef = getUserUsageRef();
-    await usageRef.doc(AI_REFLECTION_USAGE_DOC).update({
+    await updateDoc(doc(usageRef, AI_REFLECTION_USAGE_DOC), {
       reflectionHistory: {},
       updatedAt: new Date().toISOString(),
     });
@@ -372,9 +378,9 @@ export const getWeeklyInsightUsage = async (): Promise<WeeklyInsightUsage | null
 
     return await withRetry(
       async () => {
-        const doc = await usageRef.doc(WEEKLY_INSIGHT_USAGE_DOC).get();
-        if (Boolean(doc.exists)) {
-          return doc.data() as WeeklyInsightUsage;
+        const docSnapshot = await getDoc(doc(usageRef, WEEKLY_INSIGHT_USAGE_DOC));
+        if (docSnapshot.exists()) {
+          return docSnapshot.data() as WeeklyInsightUsage;
         }
         return null;
       },
@@ -494,9 +500,10 @@ export const resetMonthlyUsage = async (): Promise<void> => {
     const usageRef = getUserUsageRef();
     const currentMonth = getCurrentYearMonth();
 
-    await usageRef.doc(AI_REFLECTION_USAGE_DOC).set(
+    await setDoc(
+      doc(usageRef, AI_REFLECTION_USAGE_DOC),
       {
-        [`monthlyUsage.${currentMonth}`]: firestore.FieldValue.delete(),
+        [`monthlyUsage.${currentMonth}`]: deleteField(),
         updatedAt: new Date().toISOString(),
       },
       { merge: true }

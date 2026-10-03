@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   LayoutAnimation,
-  UIManager,
   Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,11 +30,6 @@ import {
 
 const MAX_CUSTOM_TEXT_LENGTH = 100;
 const HELP_EXPANDED_KEY = '@pivot_log_widget_help_expanded';
-
-// AndroidでLayoutAnimationを有効にする
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 // メッセージソースの選択肢
 const MESSAGE_SOURCE_OPTIONS: { value: MessageSource; label: string; description: string }[] = [

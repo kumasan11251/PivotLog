@@ -3,7 +3,7 @@
  * Firestore の公開ドキュメント appConfig/version から最新バージョン情報を取得する
  * 認証不要・起動時に1回だけ呼ばれる想定（失敗時は静かに諦める）
  */
-import firestore from '@react-native-firebase/firestore';
+import { doc, getDoc, getFirestore } from '@react-native-firebase/firestore';
 import { COLLECTIONS } from './config';
 import { isValidVersion } from '../../utils/version';
 import type { AppVersionConfig, PlatformVersionConfig } from '../../types/appVersion';
@@ -59,12 +59,12 @@ export const fetchAppVersionConfig = async (): Promise<AppVersionConfig | null> 
       setTimeout(() => reject(new Error('appConfig フェッチがタイムアウトしました')), FETCH_TIMEOUT_MS);
     });
 
-    const doc = await Promise.race([
-      firestore().collection(COLLECTIONS.APP_CONFIG).doc('version').get(),
+    const docSnapshot = await Promise.race([
+      getDoc(doc(getFirestore(), COLLECTIONS.APP_CONFIG, 'version')),
       timeout,
     ]);
 
-    const data = doc.data();
+    const data = docSnapshot.data();
     if (typeof data !== 'object' || data === null) {
       return null;
     }

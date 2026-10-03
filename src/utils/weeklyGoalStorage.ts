@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import firestore from '@react-native-firebase/firestore';
+import { collection, doc, getDocsFromServer, getFirestore, setDoc } from '@react-native-firebase/firestore';
 import { getCurrentUser } from '../services/firebase/auth';
 import { COLLECTIONS } from '../services/firebase/config';
 import { emptyWeeklyGoals, type WeeklyGoals } from '../types/weeklyGoal';
@@ -70,13 +70,13 @@ export const syncWeeklyGoals = (uid: string | null = getCurrentUser()?.uid ?? nu
   if (existing) return existing;
   const epoch = epochs.get(uid) ?? 0;
   const active = () => getCurrentUser()?.uid === uid && (epochs.get(uid) ?? 0) === epoch;
-  const collection = firestore().collection(COLLECTIONS.USERS).doc(uid).collection(COLLECTIONS.WEEKLY_GOALS);
+  const goalsRef = collection(getFirestore(), COLLECTIONS.USERS, uid, COLLECTIONS.WEEKLY_GOALS);
   const work = async () => {
     while (active()) {
       const pending = await serial(uid, async () => Object.entries(await read(uid)).find(([, entry]) => entry.pending));
       if (!pending || !active()) break;
       const [week, entry] = pending;
-      await collection.doc(week).set({ ...entry.value, mutationId: entry.mutationId });
+      await setDoc(doc(goalsRef, week), { ...entry.value, mutationId: entry.mutationId });
       if (!active()) return;
       await serial(uid, async () => {
         if (!active()) return;
@@ -91,16 +91,16 @@ export const syncWeeklyGoals = (uid: string | null = getCurrentUser()?.uid ?? nu
     if (!active()) return;
     // 取得中のローカル編集や、まだサーバーへ届いていない内容は上書きしない。
     const before = await serial(uid, () => read(uid));
-    const remote = await collection.get({ source: 'server' });
+    const remote = await getDocsFromServer(goalsRef);
     if (!active()) return;
     await serial(uid, async () => {
       if (!active()) return;
       const cache = await read(uid);
-      for (const doc of remote.docs) {
-        const data = doc.data();
-        if (cache[doc.id]?.pending || cache[doc.id]?.mutationId !== before[doc.id]?.mutationId) continue;
+      for (const docSnap of remote.docs) {
+        const data = docSnap.data();
+        if (cache[docSnap.id]?.pending || cache[docSnap.id]?.mutationId !== before[docSnap.id]?.mutationId) continue;
         if (!Array.isArray(data.goals) || !data.resolutions || typeof data.mutationId !== 'string') continue;
-        cache[doc.id] = { value: { goals: data.goals, resolutions: data.resolutions }, mutationId: data.mutationId, pending: false };
+        cache[docSnap.id] = { value: { goals: data.goals, resolutions: data.resolutions }, mutationId: data.mutationId, pending: false };
       }
       await AsyncStorage.setItem(keyFor(uid), JSON.stringify(cache));
     });

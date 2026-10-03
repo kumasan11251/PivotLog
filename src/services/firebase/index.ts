@@ -3,7 +3,7 @@
  */
 
 // Firebase設定
-export { default as firebase, db, COLLECTIONS, isFirebaseInitialized } from './config';
+export { db, COLLECTIONS, isFirebaseInitialized } from './config';
 
 // 認証サービス
 export {

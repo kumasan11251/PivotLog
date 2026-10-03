@@ -4,7 +4,8 @@
  * Cloud Functions のエンドポイントを呼び出すためのユーティリティ
  */
 
-import functions from '@react-native-firebase/functions';
+import { getApp } from '@react-native-firebase/app';
+import { getFunctions, httpsCallable } from '@react-native-firebase/functions';
 import type { MonthlyThemeType } from '../../types/monthlyInsight';
 import type { PreviousFocusResult } from '../../utils/previousFocus';
 
@@ -134,9 +135,7 @@ export async function generateReflectionViaCloudFunctions(
 ): Promise<ReflectionResponse> {
   try {
     // 東京リージョンのFunctionを呼び出す
-    const generateReflection = functions()
-      .app.functions('asia-northeast1')
-      .httpsCallable('generateReflection');
+    const generateReflection = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateReflection');
 
     const result = await generateReflection(request);
     return result.data as ReflectionResponse;
@@ -159,9 +158,7 @@ export async function generateWeeklyInsightViaCloudFunctions(
 ): Promise<WeeklyInsightResponse> {
   try {
     // 東京リージョンのFunctionを呼び出す
-    const generateWeeklyInsight = functions()
-      .app.functions('asia-northeast1')
-      .httpsCallable('generateWeeklyInsight');
+    const generateWeeklyInsight = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateWeeklyInsight');
 
     const result = await generateWeeklyInsight(request);
     return result.data as WeeklyInsightResponse;
@@ -224,9 +221,7 @@ export async function generateWeeklyInsightV2ViaCloudFunctions(
 ): Promise<WeeklyInsightV2Response> {
   try {
     // 東京リージョンのFunctionを呼び出す
-    const generateWeeklyInsightV2 = functions()
-      .app.functions('asia-northeast1')
-      .httpsCallable('generateWeeklyInsightV2');
+    const generateWeeklyInsightV2 = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateWeeklyInsightV2');
 
     const result = await generateWeeklyInsightV2(request);
     return result.data as WeeklyInsightV2Response;
@@ -271,9 +266,7 @@ export async function generateWeeklyInsightV3ViaCloudFunctions(
   request: GenerateWeeklyInsightV3Request
 ): Promise<WeeklyInsightV3Response> {
   try {
-    const generateWeeklyInsightV3 = functions()
-      .app.functions('asia-northeast1')
-      .httpsCallable('generateWeeklyInsightV3');
+    const generateWeeklyInsightV3 = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateWeeklyInsightV3');
 
     const result = await generateWeeklyInsightV3(request);
     return result.data as WeeklyInsightV3Response;
@@ -388,9 +381,7 @@ export async function generateMonthlyInsightViaCloudFunctions(
 ): Promise<MonthlyInsightResponse> {
   try {
     // 東京リージョンのFunctionを呼び出す
-    const generateMonthlyInsight = functions()
-      .app.functions('asia-northeast1')
-      .httpsCallable('generateMonthlyInsight');
+    const generateMonthlyInsight = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateMonthlyInsight');
 
     const result = await generateMonthlyInsight(request);
     return result.data as MonthlyInsightResponse;

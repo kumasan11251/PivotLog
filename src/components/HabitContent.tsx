@@ -9,7 +9,6 @@ import {
   Easing,
   LayoutAnimation,
   Platform,
-  UIManager,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import ScreenHeader from './common/ScreenHeader';
@@ -30,11 +29,6 @@ import type { HomeScreenNavigationProp } from '../types/navigation';
 import type { HabitCalendarMode } from '../types/habit';
 import { spacing, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
-
-// AndroidでLayoutAnimationを有効にする（旧アーキテクチャ向け。新アーキテクチャでは未定義）
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 /** ヘッダー下バーの表示切り替え。記録一覧はアイコン、習慣は「週」「月」の文字 */
 const CALENDAR_MODE_SEGMENTS: PeriodSelectorSegment<HabitCalendarMode>[] = [

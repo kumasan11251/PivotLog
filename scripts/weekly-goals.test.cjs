@@ -49,20 +49,24 @@ function environment() {
     setItem: async (key, value) => { if (failLocal) throw Error('disk full'); disk.set(key, value); },
     removeItem: async (key) => { disk.delete(key); },
   };
-  const firebase = () => ({ collection: () => ({ doc: (owner) => ({ collection: () => ({
-    doc: (week) => ({ set: async (data) => {
+  // modular API（collection(db, 'users', uid, 'weeklyGoals') / doc / setDoc / getDocsFromServer）の代役
+  const firebase = {
+    getFirestore: () => ({}),
+    collection: (_db, _users, owner) => ({ owner }),
+    doc: ({ owner }, week) => ({ owner, week }),
+    setDoc: async ({ owner, week }, data) => {
       writes.push({ owner, week, data: structuredClone(data) });
       await onWrite();
       if (failNetwork) throw Error('offline');
       remote.set(`${owner}/${week}`, structuredClone(data));
-    } }),
-    get: async () => {
+    },
+    getDocsFromServer: async ({ owner }) => {
       const docs = [...remote].filter(([key]) => key.startsWith(`${owner}/`)).map(([key, data]) => ({ id: key.split('/')[1], data: () => structuredClone(data) }));
       await onRead();
       if (failNetwork) throw Error('offline');
       return { docs };
     },
-  }) }) }) });
+  };
   const createRepository = () => loader({
     '@react-native-async-storage/async-storage': storage,
     '@react-native-firebase/firestore': firebase,

@@ -2,7 +2,21 @@
  * Firestore サービス
  * データベース操作関連の機能を提供
  */
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  limit as limitTo,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from '@react-native-firebase/firestore';
 import { COLLECTIONS, USER_SUBCOLLECTIONS } from './config';
 import { getCurrentUser } from './auth';
 import { withRetry } from '../../utils/retry';
@@ -43,7 +57,7 @@ const getUserDocRef = () => {
   if (!user) {
     throw new Error('ユーザーがログインしていません');
   }
-  return firestore().collection(COLLECTIONS.USERS).doc(user.uid);
+  return doc(getFirestore(), COLLECTIONS.USERS, user.uid);
 };
 
 // =============== ユーザー設定 ===============
@@ -59,7 +73,8 @@ export const saveUserSettingsToFirestore = async (
 
     await withRetry(
       async () => {
-        await userDoc.collection(COLLECTIONS.SETTINGS).doc('user').set(
+        await setDoc(
+          doc(collection(userDoc, COLLECTIONS.SETTINGS), 'user'),
           {
             ...settings,
             updatedAt: new Date().toISOString(),
@@ -89,8 +104,8 @@ export const loadUserSettingsFromFirestore = async (): Promise<UserSettings | nu
 
   return await withRetry(
     async () => {
-      const doc = await userDoc.collection(COLLECTIONS.SETTINGS).doc('user').get();
-      const docData = doc.data();
+      const docSnapshot = await getDoc(doc(collection(userDoc, COLLECTIONS.SETTINGS), 'user'));
+      const docData = docSnapshot.data();
       return docData ? (docData as UserSettings) : null;
     },
     {
@@ -113,7 +128,8 @@ export const saveHomeDisplaySettingsToFirestore = async (
 ): Promise<void> => {
   try {
     const userDoc = getUserDocRef();
-    await userDoc.collection(COLLECTIONS.SETTINGS).doc('display').set(
+    await setDoc(
+      doc(collection(userDoc, COLLECTIONS.SETTINGS), 'display'),
       {
         ...settings,
         updatedAt: new Date().toISOString(),
@@ -131,8 +147,8 @@ export const saveHomeDisplaySettingsToFirestore = async (
  */
 export const loadHomeDisplaySettingsFromFirestore = async (): Promise<HomeDisplaySettings | null> => {
   const userDoc = getUserDocRef();
-  const doc = await userDoc.collection(COLLECTIONS.SETTINGS).doc('display').get();
-  const docData = doc.data();
+  const docSnapshot = await getDoc(doc(collection(userDoc, COLLECTIONS.SETTINGS), 'display'));
+  const docData = docSnapshot.data();
 
   if (docData) {
     return docData as HomeDisplaySettings;
@@ -160,7 +176,8 @@ export const saveWidgetSettingsToFirestore = async (
 ): Promise<void> => {
   try {
     const userDoc = getUserDocRef();
-    await userDoc.collection(COLLECTIONS.SETTINGS).doc('widget').set(
+    await setDoc(
+      doc(collection(userDoc, COLLECTIONS.SETTINGS), 'widget'),
       {
         ...settings,
         updatedAt: new Date().toISOString(),
@@ -179,8 +196,8 @@ export const saveWidgetSettingsToFirestore = async (
 export const loadWidgetSettingsFromFirestore = async (): Promise<WidgetSettingsFirestore | null> => {
   try {
     const userDoc = getUserDocRef();
-    const doc = await userDoc.collection(COLLECTIONS.SETTINGS).doc('widget').get();
-    const docData = doc.data();
+    const docSnapshot = await getDoc(doc(collection(userDoc, COLLECTIONS.SETTINGS), 'widget'));
+    const docData = docSnapshot.data();
 
     if (docData) {
       return docData as WidgetSettingsFirestore;
@@ -206,7 +223,8 @@ export const saveDiaryEntryToFirestore = async (
 
     await withRetry(
       async () => {
-        await userDoc.collection(COLLECTIONS.DIARIES).doc(entry.id).set(
+        await setDoc(
+          doc(collection(userDoc, COLLECTIONS.DIARIES), entry.id),
           {
             ...entry,
             updatedAt: now,
@@ -242,7 +260,8 @@ export const updateDiaryAIReflectionInFirestore = async (
 
     await withRetry(
       async () => {
-        await userDoc.collection(COLLECTIONS.DIARIES).doc(id).set(
+        await setDoc(
+          doc(collection(userDoc, COLLECTIONS.DIARIES), id),
           {
             id,
             date: id,
@@ -274,11 +293,10 @@ export const loadDiaryEntriesFromFirestore = async (): Promise<DiaryEntry[]> => 
 
   return await withRetry(
     async () => {
-      const snapshot = await userDoc
-        .collection(COLLECTIONS.DIARIES)
-        .orderBy('date', 'desc')
-        .get();
-      return snapshot.docs.map((doc) => doc.data() as DiaryEntry);
+      const snapshot = await getDocs(
+        query(collection(userDoc, COLLECTIONS.DIARIES), orderBy('date', 'desc'))
+      );
+      return snapshot.docs.map((docSnap) => docSnap.data() as DiaryEntry);
     },
     {
       maxRetries: 1,
@@ -300,8 +318,8 @@ export const getDiaryByDateFromFirestore = async (
 
   return await withRetry(
     async () => {
-      const doc = await userDoc.collection(COLLECTIONS.DIARIES).doc(date).get();
-      const docData = doc.data();
+      const docSnapshot = await getDoc(doc(collection(userDoc, COLLECTIONS.DIARIES), date));
+      const docData = docSnapshot.data();
       return docData ? (docData as DiaryEntry) : null;
     },
     {
@@ -321,14 +339,14 @@ export const getDiaryByDateFromFirestore = async (
 export const deleteDiaryEntryFromFirestore = async (id: string): Promise<void> => {
   try {
     const userDoc = getUserDocRef();
-    await userDoc.collection(COLLECTIONS.DIARIES).doc(id).delete();
+    await deleteDoc(doc(collection(userDoc, COLLECTIONS.DIARIES), id));
     console.log(`[Firestore] 日記 ${id} を削除しました`);
 
     // AIリフレクションの生成履歴も削除（月間利用回数は維持）
     // idは日付形式（YYYY-MM-DD）なので、そのまま使用
     try {
-      const usageRef = userDoc.collection(COLLECTIONS.USAGE).doc('aiReflection');
-      const usageDoc = await usageRef.get();
+      const usageRef = doc(collection(userDoc, COLLECTIONS.USAGE), 'aiReflection');
+      const usageDoc = await getDoc(usageRef);
 
       if (usageDoc.exists()) {
         const data = usageDoc.data();
@@ -337,7 +355,7 @@ export const deleteDiaryEntryFromFirestore = async (id: string): Promise<void> =
           const updatedReflectionHistory = { ...data.reflectionHistory };
           delete updatedReflectionHistory[id];
 
-          await usageRef.update({
+          await updateDoc(usageRef, {
             reflectionHistory: updatedReflectionHistory,
             updatedAt: new Date().toISOString(),
           });
@@ -369,13 +387,15 @@ export const getDiariesByMonthFromFirestore = async (
 
   return await withRetry(
     async () => {
-      const snapshot = await userDoc
-        .collection(COLLECTIONS.DIARIES)
-        .where('date', '>=', startDate)
-        .where('date', '<=', endDate)
-        .orderBy('date', 'desc')
-        .get();
-      return snapshot.docs.map((doc) => doc.data() as DiaryEntry);
+      const snapshot = await getDocs(
+        query(
+          collection(userDoc, COLLECTIONS.DIARIES),
+          where('date', '>=', startDate),
+          where('date', '<=', endDate),
+          orderBy('date', 'desc')
+        )
+      );
+      return snapshot.docs.map((docSnap) => docSnap.data() as DiaryEntry);
     },
     {
       maxRetries: 1,
@@ -406,12 +426,12 @@ export const saveHabitDayToFirestore = async (
 ): Promise<void> => {
   try {
     const userDoc = getUserDocRef();
-    const docRef = userDoc.collection(COLLECTIONS.HABITS).doc(date);
+    const docRef = doc(collection(userDoc, COLLECTIONS.HABITS), date);
 
     await withRetry(
       async () => {
         if (items.length === 0) {
-          await docRef.delete();
+          await deleteDoc(docRef);
           return;
         }
         const data: HabitDayDocument = {
@@ -423,7 +443,7 @@ export const saveHabitDayToFirestore = async (
           ),
           updatedAt: new Date().toISOString(),
         };
-        await docRef.set(data);
+        await setDoc(docRef, data);
       },
       {
         maxRetries: 3,
@@ -448,12 +468,12 @@ export const loadAllHabitsFromFirestore = async (): Promise<HabitsByDate> => {
 
   return await withRetry(
     async () => {
-      const snapshot = await userDoc.collection(COLLECTIONS.HABITS).get();
+      const snapshot = await getDocs(collection(userDoc, COLLECTIONS.HABITS));
       const result: HabitsByDate = {};
-      for (const doc of snapshot.docs) {
-        const data = doc.data() as Partial<HabitDayDocument>;
+      for (const docSnap of snapshot.docs) {
+        const data = docSnap.data() as Partial<HabitDayDocument>;
         if (Array.isArray(data.items) && data.items.length > 0) {
-          result[doc.id] = data.items;
+          result[docSnap.id] = data.items;
         }
       }
       return result;
@@ -485,23 +505,23 @@ export const deleteAllUserDataFromFirestore = async (): Promise<void> => {
 
     // Firestoreバッチの500件上限を超えないよう、余裕を持って分割する
     const MAX_BATCH_WRITES = 450;
-    let batch = firestore().batch();
+    let batch = writeBatch(getFirestore());
     let writeCount = 0;
 
     // バッチが上限に達したらコミットして新しいバッチを開始する
     const commitBatchIfNeeded = async () => {
       if (writeCount >= MAX_BATCH_WRITES) {
         await batch.commit();
-        batch = firestore().batch();
+        batch = writeBatch(getFirestore());
         writeCount = 0;
       }
     };
 
     // すべてのユーザーサブコレクションを横断して削除
     for (const subcollection of USER_SUBCOLLECTIONS) {
-      const snapshot = await userDoc.collection(subcollection).get();
-      for (const doc of snapshot.docs) {
-        batch.delete(doc.ref);
+      const snapshot = await getDocs(collection(userDoc, subcollection));
+      for (const docSnap of snapshot.docs) {
+        batch.delete(docSnap.ref);
         writeCount += 1;
         await commitBatchIfNeeded();
       }
@@ -513,7 +533,7 @@ export const deleteAllUserDataFromFirestore = async (): Promise<void> => {
     }
 
     // ユーザードキュメント自体を削除（存在する場合）
-    await userDoc.delete();
+    await deleteDoc(userDoc);
 
     console.log('Firestoreのユーザーデータを削除しました');
   } catch (error) {
@@ -578,10 +598,7 @@ export const saveWeeklyInsightToFirestore = async (
 ): Promise<void> => {
   try {
     const userDoc = getUserDocRef();
-    await userDoc
-      .collection(COLLECTIONS.WEEKLY_INSIGHTS)
-      .doc(insight.weekKey)
-      .set({
+    await setDoc(doc(collection(userDoc, COLLECTIONS.WEEKLY_INSIGHTS), insight.weekKey), {
         ...insight,
         updatedAt: new Date().toISOString(),
       });
@@ -599,13 +616,10 @@ export const getWeeklyInsightFromFirestore = async (
 ): Promise<WeeklyInsightDocument | null> => {
   try {
     const userDoc = getUserDocRef();
-    const doc = await userDoc
-      .collection(COLLECTIONS.WEEKLY_INSIGHTS)
-      .doc(weekKey)
-      .get();
+    const docSnapshot = await getDoc(doc(collection(userDoc, COLLECTIONS.WEEKLY_INSIGHTS), weekKey));
 
-    if (doc.exists()) {
-      const data = doc.data() as WeeklyInsightDocument;
+    if (docSnapshot.exists()) {
+      const data = docSnapshot.data() as WeeklyInsightDocument;
       return data;
     }
     return null;
@@ -623,10 +637,7 @@ export const deleteWeeklyInsightFromFirestore = async (
 ): Promise<void> => {
   try {
     const userDoc = getUserDocRef();
-    await userDoc
-      .collection(COLLECTIONS.WEEKLY_INSIGHTS)
-      .doc(weekKey)
-      .delete();
+    await deleteDoc(doc(collection(userDoc, COLLECTIONS.WEEKLY_INSIGHTS), weekKey));
   } catch (error) {
     console.error('[Firestore] 週次インサイトの削除に失敗しました:', error);
     throw error;
@@ -641,13 +652,11 @@ export const getRecentWeeklyInsightsFromFirestore = async (
 ): Promise<WeeklyInsightDocument[]> => {
   try {
     const userDoc = getUserDocRef();
-    const snapshot = await userDoc
-      .collection(COLLECTIONS.WEEKLY_INSIGHTS)
-      .orderBy('weekStartDate', 'desc')
-      .limit(limit)
-      .get();
+    const snapshot = await getDocs(
+      query(collection(userDoc, COLLECTIONS.WEEKLY_INSIGHTS), orderBy('weekStartDate', 'desc'), limitTo(limit))
+    );
 
-    return snapshot.docs.map((doc) => doc.data() as WeeklyInsightDocument);
+    return snapshot.docs.map((docSnap) => docSnap.data() as WeeklyInsightDocument);
   } catch (error) {
     console.error('週次インサイト一覧の取得に失敗しました:', error);
     return [];
@@ -665,13 +674,15 @@ export const getDiariesByDateRangeFromFirestore = async (
 
   return await withRetry(
     async () => {
-      const snapshot = await userDoc
-        .collection(COLLECTIONS.DIARIES)
-        .where('date', '>=', startDate)
-        .where('date', '<=', endDate)
-        .orderBy('date', 'asc')
-        .get();
-      return snapshot.docs.map((doc) => doc.data() as DiaryEntry);
+      const snapshot = await getDocs(
+        query(
+          collection(userDoc, COLLECTIONS.DIARIES),
+          where('date', '>=', startDate),
+          where('date', '<=', endDate),
+          orderBy('date', 'asc')
+        )
+      );
+      return snapshot.docs.map((docSnap) => docSnap.data() as DiaryEntry);
     },
     {
       maxRetries: 1,
@@ -796,10 +807,7 @@ export const saveMonthlyInsightToFirestore = async (
     const userDoc = getUserDocRef();
     // undefinedフィールドを除去してから保存
     const cleanedInsight = removeUndefinedFields(insight as unknown as Record<string, unknown>);
-    await userDoc
-      .collection(COLLECTIONS.MONTHLY_INSIGHTS)
-      .doc(insight.monthKey)
-      .set({
+    await setDoc(doc(collection(userDoc, COLLECTIONS.MONTHLY_INSIGHTS), insight.monthKey), {
         ...cleanedInsight,
         updatedAt: new Date().toISOString(),
       });
@@ -817,13 +825,10 @@ export const getMonthlyInsightFromFirestore = async (
 ): Promise<MonthlyInsightDocument | null> => {
   try {
     const userDoc = getUserDocRef();
-    const doc = await userDoc
-      .collection(COLLECTIONS.MONTHLY_INSIGHTS)
-      .doc(monthKey)
-      .get();
+    const docSnapshot = await getDoc(doc(collection(userDoc, COLLECTIONS.MONTHLY_INSIGHTS), monthKey));
 
-    if (doc.exists()) {
-      const data = doc.data() as MonthlyInsightDocument;
+    if (docSnapshot.exists()) {
+      const data = docSnapshot.data() as MonthlyInsightDocument;
       return data;
     }
     return null;
@@ -841,10 +846,7 @@ export const deleteMonthlyInsightFromFirestore = async (
 ): Promise<void> => {
   try {
     const userDoc = getUserDocRef();
-    await userDoc
-      .collection(COLLECTIONS.MONTHLY_INSIGHTS)
-      .doc(monthKey)
-      .delete();
+    await deleteDoc(doc(collection(userDoc, COLLECTIONS.MONTHLY_INSIGHTS), monthKey));
   } catch (error) {
     console.error('[Firestore] 月次インサイトの削除に失敗しました:', error);
     throw error;
@@ -859,13 +861,11 @@ export const getRecentMonthlyInsightsFromFirestore = async (
 ): Promise<MonthlyInsightDocument[]> => {
   try {
     const userDoc = getUserDocRef();
-    const snapshot = await userDoc
-      .collection(COLLECTIONS.MONTHLY_INSIGHTS)
-      .orderBy('monthStartDate', 'desc')
-      .limit(limit)
-      .get();
+    const snapshot = await getDocs(
+      query(collection(userDoc, COLLECTIONS.MONTHLY_INSIGHTS), orderBy('monthStartDate', 'desc'), limitTo(limit))
+    );
 
-    return snapshot.docs.map((doc) => doc.data() as MonthlyInsightDocument);
+    return snapshot.docs.map((docSnap) => docSnap.data() as MonthlyInsightDocument);
   } catch (error) {
     console.error('月次インサイト一覧の取得に失敗しました:', error);
     return [];
@@ -884,7 +884,8 @@ export const saveAIConsentToFirestore = async (
 ): Promise<void> => {
   try {
     const userDoc = getUserDocRef();
-    await userDoc.collection(COLLECTIONS.SETTINGS).doc('aiConsent').set(
+    await setDoc(
+      doc(collection(userDoc, COLLECTIONS.SETTINGS), 'aiConsent'),
       {
         ...consent,
         updatedAt: new Date().toISOString(),
@@ -902,8 +903,8 @@ export const saveAIConsentToFirestore = async (
  */
 export const loadAIConsentFromFirestore = async (): Promise<AIConsentStatus | null> => {
   const userDoc = getUserDocRef();
-  const doc = await userDoc.collection(COLLECTIONS.SETTINGS).doc('aiConsent').get();
-  const docData = doc.data();
+  const docSnapshot = await getDoc(doc(collection(userDoc, COLLECTIONS.SETTINGS), 'aiConsent'));
+  const docData = docSnapshot.data();
 
   if (docData) {
     return docData as AIConsentStatus;

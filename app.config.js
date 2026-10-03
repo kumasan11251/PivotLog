@@ -34,7 +34,7 @@ module.exports = {
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'automatic',
-    newArchEnabled: false,
+    newArchEnabled: true,
     ios: {
       supportsTablet: false,
       bundleIdentifier: 'com.kumasan11251.pivotlog',
@@ -98,7 +98,14 @@ module.exports = {
     },
     plugins: [
       'expo-font',
-      '@react-native-firebase/app',
+      [
+        '@react-native-firebase/app',
+        {
+          // v26.1 から Firebase を SPM で入れるのが既定になった。GoogleSignIn など CocoaPods 側の
+          // Google 系ライブラリと二重に入らないよう、これまでどおり CocoaPods で入れる
+          ios: { disableSPM: true },
+        },
+      ],
       [
         '@react-native-google-signin/google-signin',
         {

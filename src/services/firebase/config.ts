@@ -2,20 +2,16 @@
  * Firebase設定ファイル
  * @react-native-firebase/app は app.config.js のプラグイン設定で自動的に初期化されます
  */
-import firebase from '@react-native-firebase/app';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import { getApps } from '@react-native-firebase/app';
+import { getFirestore } from '@react-native-firebase/firestore';
 
 // Firebaseが初期化されているか確認
 export const isFirebaseInitialized = (): boolean => {
-  return firebase.apps.length > 0;
+  return getApps().length > 0;
 };
 
-// Firebase Auth インスタンス
-export const firebaseAuth = auth;
-
 // Firestore インスタンス
-export const db = firestore();
+export const db = getFirestore();
 
 // Firestoreのコレクション名
 export const COLLECTIONS = {
@@ -44,5 +40,3 @@ export const USER_SUBCOLLECTIONS = [
   COLLECTIONS.USAGE,
   COLLECTIONS.SUBSCRIPTION,
 ] as const;
-
-export default firebase;

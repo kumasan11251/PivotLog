@@ -2,7 +2,22 @@
  * Firebase Authentication サービス
  * ユーザー認証関連の機能を提供
  */
-import auth, { FirebaseAuthTypes } from '@react-native-firebase/auth';
+import {
+  AppleAuthProvider,
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  deleteUser,
+  getAuth,
+  linkWithCredential,
+  onAuthStateChanged as firebaseOnAuthStateChanged,
+  sendPasswordResetEmail as firebaseSendPasswordResetEmail,
+  signInAnonymously as firebaseSignInAnonymously,
+  signInWithCredential,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+} from '@react-native-firebase/auth';
+import type { NativeFirebaseAuthError, User as FirebaseUser } from '@react-native-firebase/auth';
 import {
   GoogleSignin,
   statusCodes,
@@ -13,7 +28,7 @@ import { Platform } from 'react-native';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const appleAuth = Platform.OS === 'ios' ? require('@invertase/react-native-apple-authentication').appleAuth : null;
 
-export type User = FirebaseAuthTypes.User;
+export type User = FirebaseUser;
 
 // 認証プロバイダーの種類
 export type AuthProvider = 'password' | 'google.com' | 'apple.com' | 'anonymous';
@@ -22,7 +37,7 @@ export type AuthProvider = 'password' | 'google.com' | 'apple.com' | 'anonymous'
  * 現在のユーザーの連携済みプロバイダーを取得
  */
 export const getLinkedProviders = (): AuthProvider[] => {
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   if (!currentUser) {
     return [];
   }
@@ -41,7 +56,7 @@ export const isLinkedWithProvider = (providerId: AuthProvider): boolean => {
  * 匿名ユーザーかどうかを確認
  */
 export const isAnonymousUser = (): boolean => {
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   return currentUser?.isAnonymous ?? false;
 };
 
@@ -56,7 +71,7 @@ GoogleSignin.configure({
  * 現在のユーザーを取得
  */
 export const getCurrentUser = (): User | null => {
-  return auth().currentUser;
+  return getAuth().currentUser;
 };
 
 /**
@@ -67,7 +82,8 @@ export const signUpWithEmail = async (
   password: string
 ): Promise<User> => {
   try {
-    const userCredential = await auth().createUserWithEmailAndPassword(
+    const userCredential = await createUserWithEmailAndPassword(
+      getAuth(),
       email,
       password
     );
@@ -86,7 +102,8 @@ export const signInWithEmail = async (
   password: string
 ): Promise<User> => {
   try {
-    const userCredential = await auth().signInWithEmailAndPassword(
+    const userCredential = await signInWithEmailAndPassword(
+      getAuth(),
       email,
       password
     );
@@ -102,7 +119,7 @@ export const signInWithEmail = async (
  */
 export const signInAnonymously = async (): Promise<User> => {
   try {
-    const userCredential = await auth().signInAnonymously();
+    const userCredential = await firebaseSignInAnonymously(getAuth());
     return userCredential.user;
   } catch (error) {
     console.error('匿名ログインエラー:', error);
@@ -115,7 +132,7 @@ export const signInAnonymously = async (): Promise<User> => {
  */
 export const signOut = async (): Promise<void> => {
   try {
-    await auth().signOut();
+    await firebaseSignOut(getAuth());
   } catch (error) {
     console.error('ログアウトエラー:', error);
     throw error;
@@ -127,7 +144,7 @@ export const signOut = async (): Promise<void> => {
  */
 export const sendPasswordResetEmail = async (email: string): Promise<void> => {
   try {
-    await auth().sendPasswordResetEmail(email);
+    await firebaseSendPasswordResetEmail(getAuth(), email);
   } catch (error) {
     console.error('パスワードリセットメール送信エラー:', error);
     throw error;
@@ -142,7 +159,7 @@ export const sendPasswordResetEmail = async (email: string): Promise<void> => {
 export const onAuthStateChanged = (
   callback: (user: User | null) => void
 ): (() => void) => {
-  return auth().onAuthStateChanged(callback);
+  return firebaseOnAuthStateChanged(getAuth(), callback);
 };
 
 /**
@@ -153,8 +170,8 @@ export const linkAccountWithEmail = async (
   password: string
 ): Promise<User> => {
   try {
-    const credential = auth.EmailAuthProvider.credential(email, password);
-    const currentUser = auth().currentUser;
+    const credential = EmailAuthProvider.credential(email, password);
+    const currentUser = getAuth().currentUser;
 
     if (!currentUser) {
       throw new Error('ログインしていません');
@@ -165,7 +182,7 @@ export const linkAccountWithEmail = async (
       throw new Error('既にメールアドレスで連携済みです');
     }
 
-    const userCredential = await currentUser.linkWithCredential(credential);
+    const userCredential = await linkWithCredential(currentUser, credential);
     return userCredential.user;
   } catch (error) {
     console.error('メールアカウントリンクエラー:', error);
@@ -203,10 +220,10 @@ export const signInWithGoogle = async (): Promise<User> => {
     }
 
     // Firebase認証情報を作成
-    const googleCredential = auth.GoogleAuthProvider.credential(idToken);
+    const googleCredential = GoogleAuthProvider.credential(idToken);
 
     // Firebaseでサインイン
-    const userCredential = await auth().signInWithCredential(googleCredential);
+    const userCredential = await signInWithCredential(getAuth(), googleCredential);
     return userCredential.user;
   } catch (error) {
     console.error('Googleサインインエラー:', error);
@@ -244,15 +261,15 @@ export const linkAccountWithGoogle = async (): Promise<User> => {
     }
 
     // Firebase認証情報を作成
-    const googleCredential = auth.GoogleAuthProvider.credential(idToken);
+    const googleCredential = GoogleAuthProvider.credential(idToken);
 
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('ログインしていません');
     }
 
     // 現在のアカウントにGoogleアカウントをリンク
-    const userCredential = await currentUser.linkWithCredential(googleCredential);
+    const userCredential = await linkWithCredential(currentUser, googleCredential);
     return userCredential.user;
   } catch (error) {
     console.error('Googleアカウントリンクエラー:', error);
@@ -295,13 +312,13 @@ export const signInWithApple = async (): Promise<User> => {
     }
 
     // Firebase認証情報を作成
-    const appleCredential = auth.AppleAuthProvider.credential(
+    const appleCredential = AppleAuthProvider.credential(
       identityToken,
       nonce
     );
 
     // Firebaseでサインイン
-    const userCredential = await auth().signInWithCredential(appleCredential);
+    const userCredential = await signInWithCredential(getAuth(), appleCredential);
     return userCredential.user;
   } catch (error) {
     console.error('Appleサインインエラー:', error);
@@ -339,18 +356,18 @@ export const linkAnonymousAccountWithApple = async (): Promise<User> => {
     }
 
     // Firebase認証情報を作成
-    const appleCredential = auth.AppleAuthProvider.credential(
+    const appleCredential = AppleAuthProvider.credential(
       identityToken,
       nonce
     );
 
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('ログインしていません');
     }
 
     // 匿名アカウントとAppleアカウントをリンク
-    const userCredential = await currentUser.linkWithCredential(appleCredential);
+    const userCredential = await linkWithCredential(currentUser, appleCredential);
     return userCredential.user;
   } catch (error) {
     console.error('Appleアカウントリンクエラー:', error);
@@ -363,13 +380,13 @@ export const linkAnonymousAccountWithApple = async (): Promise<User> => {
  */
 export const deleteAccount = async (): Promise<void> => {
   try {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
 
     if (!currentUser) {
       throw new Error('ログインしていません');
     }
 
-    await currentUser.delete();
+    await deleteUser(currentUser);
   } catch (error) {
     console.error('アカウント削除エラー:', error);
     throw error;
@@ -381,7 +398,7 @@ export const deleteAccount = async (): Promise<void> => {
  */
 export const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) {
-    const errorCode = (error as FirebaseAuthTypes.NativeFirebaseAuthError).code;
+    const errorCode = (error as NativeFirebaseAuthError).code;
     const errorMessage = error.message;
 
     // Google Sign-In エラー

@@ -10,7 +10,7 @@
  * - 計測失敗がアプリ動作に影響しないよう、エラーは握りつぶしてログのみ出す
  * - GA4はboolean型パラメータの扱いが不安定なため、フラグは 0 | 1 の数値で送る
  */
-import analytics from '@react-native-firebase/analytics';
+import { getAnalytics, logEvent, logScreenView as firebaseLogScreenView, setUserProperty } from '@react-native-firebase/analytics';
 import type { MainTabType } from '../../types/navigation';
 import type { ReviewPromptTrigger } from '../../utils/reviewPrompt';
 import type { LifeMilestoneKind } from '../../utils/lifeMilestones';
@@ -160,20 +160,20 @@ export function logAnalyticsEvent<K extends keyof AnalyticsEventParams>(
   ...args: AnalyticsEventParams[K] extends undefined ? [] : [AnalyticsEventParams[K]]
 ): void {
   const params = args[0];
-  analytics()
-    .logEvent(name, params)
-    .catch(error => {
-      console.error(`[analytics] イベント送信に失敗: ${name}`, error);
-    });
+  // v26 から logEvent は同期（送信結果は返らない）。引数チェックの例外だけここで握りつぶす
+  try {
+    logEvent(getAnalytics(), name as string, params);
+  } catch (error) {
+    console.error(`[analytics] イベント送信に失敗: ${name}`, error);
+  }
 }
 
 /**
  * 画面表示を記録する（NavigationContainerのonStateChangeから呼ぶ）
  */
 export function logScreenView(screenName: string): void {
-  analytics()
-    .logScreenView({ screen_name: screenName, screen_class: screenName })
-    .catch(error => {
+  firebaseLogScreenView(getAnalytics(), { screen_name: screenName, screen_class: screenName })
+    .catch((error: unknown) => {
       console.error(`[analytics] screen_view送信に失敗: ${screenName}`, error);
     });
 }
@@ -183,9 +183,8 @@ export function logScreenView(screenName: string): void {
  * 継続率・イベントをセグメント比較するときの軸になる
  */
 export function setAnalyticsUserProperty(name: string, value: string | null): void {
-  analytics()
-    .setUserProperty(name, value)
-    .catch(error => {
+  setUserProperty(getAnalytics(), name, value)
+    .catch((error: unknown) => {
       console.error(`[analytics] ユーザープロパティ設定に失敗: ${name}`, error);
     });
 }
