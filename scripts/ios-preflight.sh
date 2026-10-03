@@ -92,16 +92,21 @@ if [[ "$SKIP_SIM" == 1 ]]; then
   echo "▶ 2. シミュレーター起動確認はスキップ（--skip-sim）"
 else
   echo "▶ 2. シミュレーターでの起動確認"
+  SIM_BUILD_FAILED=0
   if [[ "$SKIP_BUILD" == 0 ]]; then
     echo "  シミュレーター用 Release ビルドを作成中（${DEVELOPER_DIR}）… ログ: $SIM_DERIVED.log"
     if ! xcodebuild -workspace "$ROOT/ios/PivotLog.xcworkspace" -scheme PivotLog -configuration Release \
         -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
         -derivedDataPath "$SIM_DERIVED" CODE_SIGNING_ALLOWED=NO build > "$SIM_DERIVED.log" 2>&1; then
       fail "シミュレーター用ビルドに失敗（$SIM_DERIVED.log の末尾を確認）"
+      SIM_BUILD_FAILED=1
     fi
   fi
 
-  if [[ ! -d "$SIM_APP" ]]; then
+  # ビルドに失敗しても途中までの .app が残るので、それで起動確認に進まない
+  if [[ "$SIM_BUILD_FAILED" == 1 ]]; then
+    :
+  elif [[ ! -d "$SIM_APP" ]]; then
     fail "シミュレーター用ビルドが無い: $SIM_APP"
   else
     SIM_XCODE="$(plist "$SIM_APP" DTXcode)"
@@ -129,7 +134,13 @@ else
       xcrun simctl bootstatus "$udid" >/dev/null 2>&1
 
       xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1
-      xcrun simctl install "$udid" "$SIM_APP"
+      # 前に入っていたビルド（開発ビルドなど）を起動して合格にしないよう、消してから入れる
+      xcrun simctl uninstall "$udid" "$BUNDLE_ID" >/dev/null 2>&1
+      if ! install_out="$(xcrun simctl install "$udid" "$SIM_APP" 2>&1)"; then
+        fail "iOS $rt: インストールできない（$(echo "$install_out" | grep -m1 -iE 'error|missing' | sed 's/^[[:space:]]*//')）"
+        [[ "$was_booted" == 0 ]] && xcrun simctl shutdown "$udid" >/dev/null 2>&1
+        continue
+      fi
       since="$(date '+%Y-%m-%d %H:%M:%S')"
       launch_out="$(xcrun simctl launch "$udid" "$BUNDLE_ID" 2>&1)"
       sleep "$LAUNCH_WAIT"
