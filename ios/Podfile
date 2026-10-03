@@ -56,10 +56,10 @@ target 'PivotLog' do
       :mac_catalyst_enabled => false,
       :ccache_enabled => ccache_enabled?(podfile_properties),
     )
-
+# @generated begin pivotlog-pod-fixes - expo prebuild (DO NOT MODIFY) sync-1011d75d63ab38d1e6e38e6dc04bd7220a8b5e27
     # Fix fmt consteval error with Xcode 26 (facebook/react-native#55601)
     # Xcode 27 は deployment target 15.0 未満の Pod をエラーにするため、古い Pod の
-    # IPHONEOS_DEPLOYMENT_TARGET をアプリの最低バージョン(15.1)まで引き上げる
+    # IPHONEOS_DEPLOYMENT_TARGET をアプリの最低バージョンまで引き上げる
     min_ios = podfile_properties['ios.deploymentTarget'] || '15.1'
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |config|
@@ -72,6 +72,7 @@ target 'PivotLog' do
         end
       end
     end
+# @generated end pivotlog-pod-fixes
   end
 end
 

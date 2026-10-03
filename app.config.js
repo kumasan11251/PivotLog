@@ -48,6 +48,30 @@ module.exports = {
         'com.apple.security.application-groups': [
           'group.com.kumasan11251.pivotlog.expowidgets',
         ],
+        // usesAppleSignIn は expo-apple-authentication が無いと付かないので直接書く
+        'com.apple.developer.applesignin': ['Default'],
+      },
+      privacyManifests: {
+        NSPrivacyTracking: false,
+        NSPrivacyCollectedDataTypes: [],
+        NSPrivacyAccessedAPITypes: [
+          {
+            NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp',
+            NSPrivacyAccessedAPITypeReasons: ['C617.1', '0A2A.1', '3B52.1'],
+          },
+          {
+            NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults',
+            NSPrivacyAccessedAPITypeReasons: ['CA92.1', '1C8F.1', 'C56D.1'],
+          },
+          {
+            NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime',
+            NSPrivacyAccessedAPITypeReasons: ['35F9.1'],
+          },
+          {
+            NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace',
+            NSPrivacyAccessedAPITypeReasons: ['E174.1', '85F4.1'],
+          },
+        ],
       },
       infoPlist: {
         CFBundleDevelopmentRegion: 'ja',
@@ -65,6 +89,9 @@ module.exports = {
       predictiveBackGestureEnabled: false,
       package: 'com.kumasan11251.pivotlog',
       googleServicesFile: './google-services.json',
+      permissions: ['com.android.vending.BILLING'],
+      // 広告 ID は使わない（Play の広告 ID 申告を「なし」にしている）
+      blockedPermissions: ['com.google.android.gms.permission.AD_ID'],
     },
     web: {
       favicon: './assets/favicon.png',
@@ -83,11 +110,13 @@ module.exports = {
         {
           ios: {
             useFrameworks: 'static',
+            deploymentTarget: '15.1',
           },
         },
       ],
       '@bacons/apple-targets',
       './plugins/withAndroidWidget',
+      './plugins/withNativeFixes',
       [
         'expo-notifications',
         {
