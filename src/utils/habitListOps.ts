@@ -74,7 +74,16 @@ export const removeHabitItem = (list: HabitItem[], id: string): HabitItem[] | nu
 export const HABIT_SUGGESTION_LOOKBACK_DAYS = 14;
 
 /**
- * 引き継ぎ候補: 選択日より前・直近 lookbackDays 日の項目をタイトルでまとめたもの
+ * 候補をまとめるときの「同じ習慣」の目印: 数字だけを伏せたタイトル
+ * （「腕立て伏せ10回」→「腕立て伏せ11回」のように数を少しずつ変える使い方では、古い数の候補は要らないため）
+ * 全角数字は半角にそろえる。数字を含まないタイトルはそのまま（完全一致で見る）
+ */
+export const habitFamilyKey = (title: string): string =>
+  title.trim().normalize('NFKC').replace(/\d+(?:\.\d+)?/g, '#');
+
+/**
+ * 引き継ぎ候補: 選択日より前・直近 lookbackDays 日の項目を「同じ習慣」（habitFamilyKey）でまとめたもの
+ * - 数字だけ違う項目は、最後に登場したもの（最新の数）だけを候補にする
  * - 並びは「最後に登場した日が新しい順 → 登場回数が多い順 → その日の並び順」。前日の項目が先頭に来る
  * - 1日だけ外した習慣も、しばらくは候補に残る（1日外す＝やめる、ではないため）
  * - 各タイトルは最後に登場した日の項目（id 付き）で返す。現在のリストとの重複除外は filterHabitSuggestions で行う
@@ -94,12 +103,13 @@ export const collectRecentHabitSuggestions = (
     byDate[day].forEach((item, index) => {
       const title = item.title.trim();
       if (!title) return;
-      const found = stats.get(title);
+      const key = habitFamilyKey(title);
+      const found = stats.get(key);
       if (found) {
         found.count += 1;
       } else {
         // 日付は新しい順に見ているので、最初に出会ったものが「最後に登場した日」の項目
-        stats.set(title, { item: { ...item, title }, lastDate: day, count: 1, order: index });
+        stats.set(key, { item: { ...item, title }, lastDate: day, count: 1, order: index });
       }
     });
   }
@@ -118,7 +128,7 @@ export const collectRecentHabitSuggestions = (
  *   見せる数と入る数を一致させる）
  */
 export const filterHabitSuggestions = (candidates: HabitItem[], current: HabitItem[]): HabitItem[] => {
-  const existing = new Set(current.map((item) => item.title));
+  const existing = new Set(current.map((item) => habitFamilyKey(item.title)));
   const remaining = Math.max(0, MAX_HABITS_PER_DAY - current.length);
-  return candidates.filter((item) => !existing.has(item.title)).slice(0, remaining);
+  return candidates.filter((item) => !existing.has(habitFamilyKey(item.title))).slice(0, remaining);
 };
