@@ -1,0 +1,10 @@
+Filled the enclosed transparent book-page area in adaptive-icon.png and splash-icon.png.
+The built-in image_gen repair provided the ivory fill material. Composited only into the original transparent area at x355..672, y677..708, preserving original pixels elsewhere.
+Original canvas, silhouette, hourglass and exterior transparency retained.
+Original files backed up alongside this note.
+Follow-up: applied matching ivory pages to the opaque main icon, preserving the original large-book layout and textured sage background. Updated Web and iOS icons, favicon, native Android launcher density assets, and native iOS/Android splash density assets.
+Pixel assertions verified opaque repaired area, transparent exterior, unchanged pixels outside repair bounds, and identical adaptive/splash outputs.
+Native device rendering has not been verified.
+
+Image generation prompt:
+Use case: precise-object-edit. Make ONE very small correction to this existing transparent PivotLog app icon. The image is 1024 x 1024; preserve exact canvas, object size, placement, colors, texture, book outline and hourglass symbol. The book occupies x333..690 y297..728. There is a mistakenly TRANSPARENT horizontal capsule-shaped page block near the bottom of the book, approximately x356..670 y677..706. Fill ONLY this enclosed horizontal hole with fully opaque warm ivory matching the book's cream front cover (subtle slightly shaded cream acceptable). It must read as the exposed stack of book pages, not a transparent cutout. Preserve the dark sage lower book-cover outline around it and the left spine. Do not alter any other pixels or shapes. All space OUTSIDE the silhouette of the book must remain transparent. The cream front cover and green hourglass must remain opaque and unchanged. Do not add shadow, text, objects, border, background, or redesign. Output transparent PNG exactly 1024x1024.
