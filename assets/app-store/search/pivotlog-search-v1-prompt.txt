@@ -1,0 +1,15 @@
+Use case: ads-marketing
+Create a finished minimalist Japanese App Store search result creative for PivotLog. Landscape 3:2 aspect ratio, target 1920x1280. Image 1 is the approved brand/header visual reference: preserve its sage linen diary, ivory pen, beautiful clear hourglass with pale warm sand, creamy ivory backdrop, morning light and premium photographic materials. Recompose into a fresh search card, not a cropped header.
+Composition: an editorial typographic composition with generous margins. Upper-left text block in dark deep sage #3E503B on a very clean light ivory background. Main headline exactly two lines:
+"今日を大切にする、"
+"振り返り日記。"
+Use large beautifully typeset modern Japanese sans serif, clean medium weight, accurate Japanese characters, elegant readable spacing. Headline dominates the upper-left area and stays readable at thumbnail scale. Beneath headline, one modest smaller supporting line, exactly "3つの問いと、AIの振り返り。"
+No other text, no app-name wordmark needed since App Store shows it separately.
+Still-life arrangement on the right and lower center: the sage linen diary lies at a gentle diagonal, ivory page edges, ribbon bookmark, clear glass hourglass standing alongside, and one slender ivory pen. Cohesive still life, compact, elegant, enough empty space between text and objects. Objects should occupy roughly right 45% and lower-middle of canvas, never overlap text. Gentle sage-tinted ambient backdrop toward the right, ivory behind the typography. Soft diffused sunlight and physically realistic soft shadows; muted sage #8B9D83 and ivory palette. Warm refined Japanese minimalism consistent with Image 1, no visual clutter.
+Critical crop constraint: ALL text and ALL objects within the central 80% canvas width and central 78% canvas height; keep top and bottom 11% free of meaningful elements so a 16:9 crop retains every subject and every word. Full bleed opaque background. No smartphone or fictional UI, no leaves, no plants, no awards, no claims, no pricing, no logos, no watermarks, no borders. Premium advertising photography and typography, serene and beautiful.
+
+Generated using built-in image_gen with the approved header as visual reference.
+Source generated at 1536 x 1024. Exports are upscaled to supported dimensions.
+1920 x 1280: original 3:2 composition. 5244 x 2950: centered landscape crop.
+PNG, opaque RGB, embedded sRGB. App Store Connect preview and submission not performed.
+Specification: https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications

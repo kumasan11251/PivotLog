@@ -1,0 +1,19 @@
+Use case: ads-marketing
+Asset type: Apple App Store product page header artwork for PivotLog, iOS 27 and later. Create a finished premium minimalist still life, ultra-wide 21:9 landscape, target 3840 x 1646 pixels.
+Primary request: A simple, beautiful, refined visual expressing 'cherish today through a quiet moment of journaling'. PivotLog is a calm Japanese diary app combining remaining life time, three daily reflection questions, and AI reflection.
+Brand reference: The actual PivotLog icon is a warm ivory closed diary with muted sage spine and an hourglass symbol on a sage background. Use its concept and palette, but create an original photographic still life, not a giant app icon or UI.
+Scene: seamless matte warm ivory desktop and softly sage-tinted backdrop, subtly blended without a visible horizon. An elegant thin closed sage linen diary lies flat at a gentle diagonal, with ivory page edges and one simple narrow ribbon bookmark. A small exquisitely formed clear glass hourglass with warm pale sand stands beside and slightly behind the diary, partially overlapping it as one cohesive central subject. One slender ivory pen lies along the diary edge. No plant, no extra props.
+Composition: diary + hourglass are a single compact sculptural arrangement centered horizontally, within the middle 45% of canvas width and middle 60% of height. All objects fully visible. Very generous uninterrupted negative space at both sides, above and below. Low three-quarter camera angle. Quiet asymmetry within the centered cluster. Preserve generous bottom clearance for App Store overlays. Wide cinematic editorial composition, not a product catalog grid.
+Style: sophisticated premium still-life product photography with warm tactile linen, paper and physically realistic glass; restrained, gentle, modern Japanese minimalism; beautiful soft directional morning light from upper left, diffused long soft shadows, subtle luminous glass edges, delicate warm sand texture, no harsh contrast.
+Palette: PivotLog muted sage green #8B9D83, deeper sage #5A6B52, creamy ivory and warm off-white. Bright calm tonality with enough sage contrast to read at thumbnail size.
+Text: none. No letters, numbers, wordmarks, labels, slogans, watermarks, UI, device mockups, badges, Apple logos, app icon tile, border or frame. No dramatic mortality imagery. Full bleed opaque background.
+
+Production notes (2026-10-10)
+Generated using the built-in image_gen tool.
+Source: 1916 x 821, RGB, opaque PNG.
+Delivery: resampled to 3840 x 1646, embedded sRGB profile, opaque PNG.
+This export is upscaled; the source was not generated at native 3840-pixel width.
+References:
+https://developer.apple.com/app-store/asset-best-practices/
+https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications
+App Store Connect placement preview and submission have not been performed.
