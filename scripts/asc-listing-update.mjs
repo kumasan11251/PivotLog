@@ -14,6 +14,10 @@
  *     "attributes": {              // text: appStoreVersionLocalizations に PATCH する値（指定したキーだけ変える）
  *       "keywords": "...", "description": "...", "promotionalText": "...", "whatsNew": "..."
  *     },
+ *     "appInfo": {                 // text: 提出準備中の appInfo の appInfoLocalizations（名前・サブタイトル）
+ *       "name": "...", "subtitle": "...", "privacyPolicyUrl": "..."
+ *     },
+ *     "create": true,              // text: その locale のローカライズが無ければ新しく作る（en-US を足すときなど）
  *     "screenshots": {             // screenshots: 指定したファイルで表示タイプのセットを並び順ごと置き換える
  *       "displayType": "APP_IPHONE_67",
  *       "files": ["tmp/imagegen/....png", ...]
@@ -36,6 +40,7 @@ const EDITABLE_STATES = new Set([
   'INVALID_BINARY',
 ]);
 const TEXT_KEYS = new Set(['keywords', 'description', 'promotionalText', 'whatsNew', 'marketingUrl', 'supportUrl']);
+const APP_INFO_KEYS = new Set(['name', 'subtitle', 'privacyPolicyUrl']);
 
 const [mode, configPath] = process.argv.slice(2);
 const dryRun = process.argv.includes('--dry-run');
@@ -94,7 +99,7 @@ async function api(method, path, body) {
   }
 }
 
-async function findLocalization(version, locale) {
+async function findLocalization(version, locale, create) {
   const appId = process.env.ASC_APP_ID;
   const versions = await api(
     'GET',
@@ -104,8 +109,8 @@ async function findLocalization(version, locale) {
   if (!v) throw new Error(`バージョン ${version} が見つかりません`);
   const locs = await api('GET', `/v1/appStoreVersions/${v.id}/appStoreVersionLocalizations`);
   const loc = locs.data.find((l) => l.attributes.locale === locale);
-  if (!loc) throw new Error(`ローカライズ ${locale} が見つかりません`);
-  return { versionId: v.id, state: v.attributes.appStoreState, loc };
+  if (!loc && !create) throw new Error(`ローカライズ ${locale} が見つかりません（作るときは config に "create": true）`);
+  return { versionId: v.id, state: v.attributes.appStoreState, loc: loc ?? null };
 }
 
 async function runText(config, ctx) {
@@ -114,6 +119,28 @@ async function runText(config, ctx) {
     if (!TEXT_KEYS.has(key)) throw new Error(`未対応の項目: ${key}`);
   }
   const editable = EDITABLE_STATES.has(ctx.state);
+  if (config.appInfo) await runAppInfo(config);
+  // appInfo のローカライズを作ると、Apple が版のローカライズも空で作ることがあるので読み直す
+  if (!ctx.loc && config.appInfo && !dryRun) {
+    ctx.loc = (await findLocalization(config.version, config.locale, true)).loc;
+  }
+  if (!ctx.loc) {
+    if (!editable) throw new Error(`${config.version} は ${ctx.state} のためローカライズを追加できません`);
+    console.log(`- ${config.locale} のローカライズを新しく作成: ${Object.keys(attrs).join(', ')}`);
+    if (dryRun) return console.log('(dry-run: 書き込みはしていません)');
+    const res = await api('POST', '/v1/appStoreVersionLocalizations', {
+      data: {
+        type: 'appStoreVersionLocalizations',
+        attributes: { locale: config.locale, ...attrs },
+        relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: ctx.versionId } } },
+      },
+    });
+    for (const [k, v] of Object.entries(attrs)) {
+      if (res.data.attributes[k] !== v) throw new Error(`${k} が反映されていません`);
+    }
+    console.log('作成して読み直しで一致を確認しました');
+    return;
+  }
   const changes = Object.entries(attrs).filter(([k, v]) => ctx.loc.attributes[k] !== v);
   for (const [k] of changes) {
     if (!editable && k !== 'promotionalText') {
@@ -136,6 +163,46 @@ async function runText(config, ctx) {
     if (res.data.attributes[k] !== v) throw new Error(`${k} が反映されていません`);
   }
   console.log('反映して読み直しで一致を確認しました');
+}
+
+// 名前・サブタイトルは版ではなく appInfo 側にある。書き込めるのは提出準備中の appInfo だけ
+async function runAppInfo(config) {
+  const attrs = config.appInfo;
+  for (const key of Object.keys(attrs)) {
+    if (!APP_INFO_KEYS.has(key)) throw new Error(`appInfo の未対応の項目: ${key}`);
+  }
+  if (attrs.name && [...attrs.name].length > 30) throw new Error('name は30字以内です');
+  if (attrs.subtitle && [...attrs.subtitle].length > 30) throw new Error('subtitle は30字以内です');
+  const infos = await api('GET', `/v1/apps/${process.env.ASC_APP_ID}/appInfos`);
+  const info = infos.data.find((i) => EDITABLE_STATES.has(i.attributes.state ?? i.attributes.appStoreState));
+  if (!info) throw new Error('提出準備中の appInfo がありません（先に新しい版を作ってください）');
+  const locs = await api('GET', `/v1/appInfos/${info.id}/appInfoLocalizations`);
+  const loc = locs.data.find((l) => l.attributes.locale === (config.locale ?? 'ja'));
+  if (!loc) {
+    if (!config.create) throw new Error(`appInfo のローカライズ ${config.locale} が見つかりません（作るときは "create": true）`);
+    console.log(`- appInfo: ${config.locale} を新しく作成: ${Object.keys(attrs).join(', ')}`);
+    if (dryRun) return;
+    const res = await api('POST', '/v1/appInfoLocalizations', {
+      data: {
+        type: 'appInfoLocalizations',
+        attributes: { locale: config.locale, ...attrs },
+        relationships: { appInfo: { data: { type: 'appInfos', id: info.id } } },
+      },
+    });
+    for (const [k, v] of Object.entries(attrs)) {
+      if (res.data.attributes[k] !== v) throw new Error(`appInfo の ${k} が反映されていません`);
+    }
+    return;
+  }
+  const changes = Object.entries(attrs).filter(([k, v]) => loc.attributes[k] !== v);
+  for (const [k, v] of changes) console.log(`- appInfo.${k}: ${loc.attributes[k] ?? '(空)'} → ${v}`);
+  if (changes.length === 0 || dryRun) return;
+  const res = await api('PATCH', `/v1/appInfoLocalizations/${loc.id}`, {
+    data: { type: 'appInfoLocalizations', id: loc.id, attributes: Object.fromEntries(changes) },
+  });
+  for (const [k, v] of changes) {
+    if (res.data.attributes[k] !== v) throw new Error(`appInfo の ${k} が反映されていません`);
+  }
 }
 
 async function uploadScreenshot(setId, file) {
@@ -229,7 +296,7 @@ async function runScreenshots(config, ctx) {
 
 loadEnv();
 const config = JSON.parse(readFileSync(resolve(configPath), 'utf8'));
-const ctx = await findLocalization(config.version, config.locale ?? 'ja');
-console.log(`対象: ${config.version}（${ctx.state}）/ ${ctx.loc.attributes.locale}`);
+const ctx = await findLocalization(config.version, config.locale ?? 'ja', mode === 'text' && config.create);
+console.log(`対象: ${config.version}（${ctx.state}）/ ${config.locale ?? 'ja'}${ctx.loc ? '' : '（未作成）'}`);
 if (mode === 'text') await runText(config, ctx);
 else await runScreenshots(config, ctx);
