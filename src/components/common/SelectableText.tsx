@@ -51,6 +51,9 @@ const SelectableText: React.FC<SelectableTextProps> = ({ style, children, testID
         editable={false}
         multiline
         scrollEnabled={false}
+        // iOS の TextInput は既定でタッチを親に譲らない。編集しないので譲り、
+        // 文字の上から払っても画面の左右スワイプ・縦スクロールが効くようにする（範囲選択はネイティブ側なので影響しない）
+        rejectResponderTermination={false}
         selectionColor={themeColors.primary}
         accessibilityLabel={plainText}
         testID={testID}

@@ -159,6 +159,11 @@ export const useHorizontalSwipe = ({
           Math.abs(dx) > Math.abs(dy) * 1.5 &&
           Math.abs(dx) > 15,
         onPanResponderTerminationRequest: () => false,
+        onPanResponderReject: () => {
+          // Grant のあとに今のレスポンダー（タッチを譲らない TextInput など）に断られた。
+          // Release/Terminate は来ないので、ここで戻さないと親ScrollViewの縦スクロールが止まったままになる
+          onSwipeActiveChangeRef.current?.(false);
+        },
         onPanResponderGrant: () => {
           // 横スワイプ中は親ScrollViewの縦スクロールを止めて上下の揺れを防ぐ
           onSwipeActiveChangeRef.current?.(true);
