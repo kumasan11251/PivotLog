@@ -144,7 +144,7 @@ module.exports = {
       ],
     ],
     extra: {
-      geminiApiKey: env.GEMINI_API_KEY || '',
+      // Gemini の API キーはアプリに入れない（配布物から抜き取られるため）。AI は常に Cloud Functions 経由
       revenueCatApiKeyIos: env.REVENUECAT_API_KEY_IOS || process.env.REVENUECAT_API_KEY_IOS || '',
       revenueCatApiKeyAndroid: env.REVENUECAT_API_KEY_ANDROID || process.env.REVENUECAT_API_KEY_ANDROID || '',
       eas: {

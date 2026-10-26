@@ -20,6 +20,9 @@ const db = getFirestore();
 // Gemini APIキーをシークレットとして定義
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
 
+/** ローカルエミュレーターで動いているか（開発用の指定を本番で受け付けないために使う） */
+const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
+
 // ============================================================
 // 利用制限の設定
 // ============================================================
@@ -811,11 +814,11 @@ interface GenerateReflectionRequest {
   currentAge: number;
   remainingYears: number;
   remainingDays: number;
-  /** 使用するAIモデル（デフォルト: DEFAULT_GEMINI_MODEL） */
+  /** 使用するAIモデル（エミュレーターでのみ有効。本番は常に DEFAULT_GEMINI_MODEL） */
   model?: GeminiModel;
   /** 日記の日付（YYYY-MM-DD形式）- 利用制限チェック用 */
   diaryDate?: string;
-  /** 利用制限チェックをスキップするか（開発用） */
+  /** 利用制限チェックをスキップするか（エミュレーターでのみ有効） */
   skipUsageCheck?: boolean;
   /** 直近の日記データ（Phase 2で追加） */
   recentEntries?: RecentDiaryEntry[];
@@ -1448,7 +1451,10 @@ export const generateReflection = onCall(
     // 初回のusageデータを保持（生成成功後の記録時に再利用）
     let cachedUsage: { monthlyCount: number; diaryRegenCount: number; dailyCount: number; hasExistingReflection: boolean } | null = null;
 
-    if (!data.skipUsageCheck) {
+    // 利用制限のスキップはローカルエミュレーターでのみ許可（本番で送られても無視する）
+    const skipUsageCheck = isEmulator && data.skipUsageCheck === true;
+
+    if (!skipUsageCheck) {
       // tier取得とusage取得を並列実行（互いに独立したFirestore読み取り）
       const [tier, usage] = await Promise.all([
         getUserSubscriptionTier(userId),
@@ -1500,8 +1506,8 @@ export const generateReflection = onCall(
       const recentContext = await recentContextPromise;
       console.log(`[generateReflection] Recent diary context: ${recentContext.length} entries`);
       const userPrompt = generateUserPrompt(data, recentContext, isValidDiaryDate ? diaryDate : undefined);
-      // 使用するモデルを決定（デフォルト: DEFAULT_GEMINI_MODEL）
-      const selectedModel: GeminiModel = data.model || DEFAULT_GEMINI_MODEL;
+      // 使用するモデルを決定。本番ではクライアントの指定を受け付けない（高額モデルを指定されないように）
+      const selectedModel: GeminiModel = (isEmulator && data.model) || DEFAULT_GEMINI_MODEL;
       console.log('[generateReflection] Selected model:', selectedModel);
       console.log('[generateReflection] Using V2 schema');
       console.log('[generateReflection] Calling Gemini API...');
@@ -1682,7 +1688,7 @@ export const generateReflection = onCall(
           };
 
           // 生成成功時に利用状況を記録（初回チェック時のusageデータを再利用し、Firestore再読み込みを削減）
-          if (!data.skipUsageCheck) {
+          if (!skipUsageCheck) {
             const isRegenerate = cachedUsage?.hasExistingReflection ?? false;
             await recordAIReflectionUsage(userId, diaryDate, isRegenerate);
           }
