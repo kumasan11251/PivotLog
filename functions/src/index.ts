@@ -2965,6 +2965,7 @@ export const generateWeeklyInsightV2 = onCall(
       if (!response.ok) {
         const errorText = await response.text();
         console.error('[generateWeeklyInsightV2] Gemini API error:', response.status, errorText);
+        throwIfGeminiBillingUnavailable(response.status);
         throw new Error(`Gemini API error: ${response.status}`);
       }
 
@@ -3017,6 +3018,10 @@ export const generateWeeklyInsightV2 = onCall(
       return result;
     } catch (error) {
       console.error('[generateWeeklyInsightV2] Error:', error);
+      // 402（課金停止）は定型文で埋めず、回数も消費させない
+      if (error instanceof HttpsError) {
+        throw error;
+      }
       await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
       return generateFallbackWeeklyInsightV2(data);
     }
@@ -3629,6 +3634,7 @@ export const generateWeeklyInsightV3 = onCall(
       if (!response.ok) {
         const errorText = await response.text();
         console.error('[generateWeeklyInsightV3] Gemini API error:', response.status, errorText);
+        throwIfGeminiBillingUnavailable(response.status);
         throw new Error(`Gemini API error: ${response.status}`);
       }
 
@@ -3670,6 +3676,10 @@ export const generateWeeklyInsightV3 = onCall(
       return result;
     } catch (error) {
       console.error('[generateWeeklyInsightV3] Error:', error);
+      // 402（課金停止）は定型文で埋めず、回数も消費させない
+      if (error instanceof HttpsError) {
+        throw error;
+      }
       await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
       return generateFallbackWeeklyInsightV3(data, habitContext);
     }
