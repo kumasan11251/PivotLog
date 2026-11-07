@@ -209,6 +209,12 @@ export const useAIReflection = ({
             message: '安全性フィルタにより生成できませんでした。日記の内容を変更してお試しください。',
             retryable: false,
           });
+        } else if (error === 'AI_SERVICE_UNAVAILABLE') {
+          setReflectionError({
+            code: 'AI_SERVICE_UNAVAILABLE',
+            message: 'ただいまAI機能をご利用いただけません。時間をおいてもう一度お試しください。',
+            retryable: true,
+          });
         } else {
           setReflectionError({
             code: error,

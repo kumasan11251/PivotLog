@@ -682,6 +682,20 @@ const extractAnswerText = (
 };
 
 /**
+ * Gemini 側の課金停止（402: 前払いクレジット枯渇）はリトライしても回復しないため即座に打ち切る
+ * 利用回数は記録しない（生成成功時のみ記録）
+ */
+const throwIfGeminiBillingUnavailable = (status: number): void => {
+  if (status === 402) {
+    console.error('[Gemini] 402 Payment Required: 前払いクレジットが枯渇しています（AI Studio の「お支払い」で購入）');
+    throw new HttpsError('unavailable', 'ただいまAI機能をご利用いただけません。時間をおいてもう一度お試しください。', {
+      code: 'AI_SERVICE_UNAVAILABLE',
+      retryable: true,
+    });
+  }
+};
+
+/**
  * 直近の日記エントリ（Phase 2で追加）
  */
 interface RecentDiaryEntry {
@@ -1581,9 +1595,13 @@ export const generateReflection = onCall(
 
               if (!response.ok) {
                 const errorText = await response.text();
+                throwIfGeminiBillingUnavailable(response.status);
                 throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
               }
             } catch (sysInstructionError) {
+              if (sysInstructionError instanceof HttpsError) {
+                throw sysInstructionError;
+              }
               // systemInstruction方式が失敗した場合、旧方式（contents連結）にフォールバック
               console.warn('[generateReflection] systemInstruction failed, falling back to combined prompt:', sysInstructionError);
               const combinedPrompt = `${REFLECTION_SYSTEM_PROMPT_V2}\n\n---\n\n${userPrompt}`;
@@ -1600,6 +1618,7 @@ export const generateReflection = onCall(
               if (!response.ok) {
                 const errorText = await response.text();
                 console.error(`[generateReflection] Fallback also failed (attempt ${attempt}):`, response.status, errorText);
+                throwIfGeminiBillingUnavailable(response.status);
                 throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
               }
             }
@@ -1619,6 +1638,7 @@ export const generateReflection = onCall(
             if (!response.ok) {
               const errorText = await response.text();
               console.error(`[generateReflection] Gemini API error (attempt ${attempt}):`, response.status, errorText);
+              throwIfGeminiBillingUnavailable(response.status);
               throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
             }
           }

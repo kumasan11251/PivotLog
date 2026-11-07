@@ -148,6 +148,7 @@ export type PurchaseResult = 'purchased' | 'cancelled' | 'pending' | 'restored';
 export type GenerationErrorCode =
   | 'MODEL_OUTPUT_TRUNCATED'    // MAX_TOKENSによる出力切り詰め
   | 'MODEL_SAFETY_BLOCKED'      // SAFETYフィルタによるブロック
+  | 'AI_SERVICE_UNAVAILABLE'    // Gemini側の課金停止（402）など、時間をおくしかない失敗
   | 'AI_GENERATION_FAILED';     // その他の生成失敗（パースエラー等）
 
 /**
