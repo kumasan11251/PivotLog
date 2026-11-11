@@ -82,10 +82,14 @@ for bundle in "$APP" "$APP"/PlugIns/*.appex; do
 done
 
 APP_CONFIG="$APP/EXConstants.bundle/app.config"
-for key in geminiApiKey revenueCatApiKeyIos; do
-  len="$(python3 -c "import json,sys;print(len(str(json.load(open(sys.argv[1])).get('extra',{}).get(sys.argv[2]) or '')))" "$APP_CONFIG" "$key" 2>/dev/null || echo 0)"
-  if [[ "$len" -gt 0 ]]; then ok "$key が埋め込まれている（${len}文字）"; else fail "$key が空（.env が反映されていない）"; fi
-done
+extra_len() {
+  python3 -c "import json,sys;print(len(str(json.load(open(sys.argv[1])).get('extra',{}).get(sys.argv[2]) or '')))" "$APP_CONFIG" "$1" 2>/dev/null || echo 0
+}
+len="$(extra_len revenueCatApiKeyIos)"
+if [[ "$len" -gt 0 ]]; then ok "revenueCatApiKeyIos が埋め込まれている（${len}文字）"; else fail "revenueCatApiKeyIos が空（.env が反映されていない）"; fi
+# Gemini のキーはアプリに入れない（AI は Cloud Functions 経由。2026-10 に配布物からの流出で不正利用された）
+len="$(extra_len geminiApiKey)"
+if [[ "$len" -eq 0 ]]; then ok "geminiApiKey が含まれていない"; else fail "geminiApiKey が埋め込まれている（${len}文字）"; fi
 
 # ---------------------------------------------------------------------------
 if [[ "$SKIP_SIM" == 1 ]]; then
