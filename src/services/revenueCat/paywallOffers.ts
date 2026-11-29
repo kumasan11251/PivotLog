@@ -14,6 +14,7 @@ export type PaywallOffersFailureReason =
   | 'sdk_not_ready'
   | 'billing_unavailable'
   | 'no_current'
+  | 'no_offering'
   | 'timeout'
   | 'error';
 
@@ -22,6 +23,8 @@ export interface PaywallOffers {
   annual: PurchasesPackage | null;
   /** product ID → トライアル資格（iOSのみ。Androidは null で introPrice ベース判定に委ねる） */
   eligibility: Record<string, TrialEligibilityStatus> | null;
+  /** 取得した Offering の識別子（current のときは null） */
+  offeringId: string | null;
   fetchedAt: number;
 }
 
@@ -41,8 +44,11 @@ export class PaywallOffersError extends Error {
 /** キャッシュの有効期間。価格やIntro Offerの変更は次回起動か30分後に反映される */
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
-let cache: PaywallOffers | null = null;
-let inflight: Promise<PaywallOffers> | null = null;
+/** Offering ごとのキャッシュ（current は '' をキーにする） */
+const cache = new Map<string, PaywallOffers>();
+const inflight = new Map<string, Promise<PaywallOffers>>();
+
+const cacheKey = (offeringId: string | null | undefined): string => offeringId ?? '';
 
 /**
  * Google Play の課金が使えない端末（Playストア無しのエミュレーター等）かを先に確かめる。
@@ -57,7 +63,7 @@ async function isBillingUnavailable(): Promise<boolean> {
   }
 }
 
-async function fetchPaywallOffers(): Promise<PaywallOffers> {
+async function fetchPaywallOffers(offeringId: string | null): Promise<PaywallOffers> {
   if (!(await ensureInitialized())) throw new PaywallOffersError('sdk_not_ready');
   if (await isBillingUnavailable()) throw new PaywallOffersError('billing_unavailable');
 
@@ -68,22 +74,24 @@ async function fetchPaywallOffers(): Promise<PaywallOffers> {
     throw new PaywallOffersError('error', error);
   }
   if (offerings === null) throw new PaywallOffersError('sdk_not_ready');
-  if (!offerings.current) throw new PaywallOffersError('no_current');
+  const offering = offeringId ? offerings.all[offeringId] : offerings.current;
+  if (!offering) throw new PaywallOffersError(offeringId ? 'no_offering' : 'no_current');
 
-  const monthly = offerings.current.availablePackages.find((pkg) => pkg.packageType === 'MONTHLY') ?? null;
-  const annual = offerings.current.availablePackages.find((pkg) => pkg.packageType === 'ANNUAL') ?? null;
+  const monthly = offering.availablePackages.find((pkg) => pkg.packageType === 'MONTHLY') ?? null;
+  const annual = offering.availablePackages.find((pkg) => pkg.packageType === 'ANNUAL') ?? null;
   const productIds = [monthly, annual]
     .filter((pkg): pkg is PurchasesPackage => pkg != null)
     .map((pkg) => pkg.product.identifier);
   // getTrialEligibility は iOS では失敗時も必ずマップを返す（全 'error'）ので、ここで throw されることはない
   const eligibility = productIds.length > 0 ? await getTrialEligibility(productIds) : null;
 
-  return { monthly, annual, eligibility, fetchedAt: Date.now() };
+  return { monthly, annual, eligibility, offeringId, fetchedAt: Date.now() };
 }
 
-/** 有効なキャッシュがあれば返す（期限切れは null） */
-export function getCachedPaywallOffers(): PaywallOffers | null {
-  if (cache && Date.now() - cache.fetchedAt < CACHE_TTL_MS) return cache;
+/** 有効なキャッシュがあれば返す（期限切れは null）。offeringId を省くと current */
+export function getCachedPaywallOffers(offeringId?: string | null): PaywallOffers | null {
+  const cached = cache.get(cacheKey(offeringId));
+  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached;
   return null;
 }
 
@@ -91,22 +99,31 @@ export function getCachedPaywallOffers(): PaywallOffers | null {
  * プラン情報を返す。有効なキャッシュがあれば即解決、なければ取得（同時呼び出しは1本にまとめる）。
  * timeoutMs を超えたら PaywallOffersError('timeout') で reject する（取得自体は裏で続き、成功すればキャッシュされる）
  */
-export function loadPaywallOffers(options?: { force?: boolean; timeoutMs?: number }): Promise<PaywallOffers> {
+export function loadPaywallOffers(options?: {
+  force?: boolean;
+  timeoutMs?: number;
+  /** 取得する Offering（省くと current） */
+  offeringId?: string | null;
+}): Promise<PaywallOffers> {
+  const offeringId = options?.offeringId ?? null;
+  const key = cacheKey(offeringId);
   if (!options?.force) {
-    const cached = getCachedPaywallOffers();
+    const cached = getCachedPaywallOffers(offeringId);
     if (cached) return Promise.resolve(cached);
   }
-  if (!inflight) {
-    inflight = fetchPaywallOffers()
+  const startFetch = (): Promise<PaywallOffers> => {
+    const started = fetchPaywallOffers(offeringId)
       .then((result) => {
-        cache = result;
+        cache.set(key, result);
         return result;
       })
       .finally(() => {
-        inflight = null;
+        inflight.delete(key);
       });
-  }
-  const request = inflight;
+    inflight.set(key, started);
+    return started;
+  };
+  const request = inflight.get(key) ?? startFetch();
   const timeoutMs = options?.timeoutMs;
   if (!timeoutMs) return request;
 
@@ -137,5 +154,5 @@ export function prefetchPaywallOffers(): void {
 
 /** ユーザー切り替え・購入後など、資格や表示内容が変わりうるときに呼ぶ */
 export function clearPaywallOffersCache(): void {
-  cache = null;
+  cache.clear();
 }

@@ -42,32 +42,33 @@ export type AnalyticsEventParams = {
   /** インサイトのチラ見せ（ぼかしプレビュー）表示 */
   insight_teaser_viewed: { type: 'weekly' | 'monthly' };
   /** 購入ボタンタップ */
-  purchase_started: { plan: 'monthly' | 'annual' };
+  purchase_started: { plan: 'monthly' | 'annual'; offer?: 'welcome_half' };
   /** 購入完了 */
-  purchase_completed: { plan: 'monthly' | 'annual' };
+  purchase_completed: { plan: 'monthly' | 'annual'; offer?: 'welcome_half' };
   /** 購入キャンセル */
-  purchase_cancelled: { plan: 'monthly' | 'annual' };
+  purchase_cancelled: { plan: 'monthly' | 'annual'; offer?: 'welcome_half' };
   /**
    * 購入がエラーで終わった（キャンセル以外）。purchase_started の行き先を completed / cancelled / failed / pending で埋める。
    * reason: RevenueCat の readableErrorCode（例: STORE_PROBLEM_ERROR）。取れなければ 'unknown'
    */
-  purchase_failed: { plan: 'monthly' | 'annual'; reason: string };
+  purchase_failed: { plan: 'monthly' | 'annual'; reason: string; offer?: 'welcome_half' };
   /** 購入は通ったが entitlement がリトライ後も未反映（pending）。復元案内を出した */
-  purchase_pending: { plan: 'monthly' | 'annual' };
+  purchase_pending: { plan: 'monthly' | 'annual'; offer?: 'welcome_half' };
   /**
    * ペイウォールでプラン（価格・購入ボタン）まで表示できた。
    * paywall_viewed との差が「プランを見る前に閉じた／表示に失敗した」人数。
    * elapsed_ms: 画面を開いてから表示までの時間。from_cache: 先読みキャッシュで即表示できたか。
-   * trial_shown: 初期選択プランにトライアル文言が出たか
+   * trial_shown: 初期選択プランにトライアル文言が出たか。
+   * welcome_offer: 年額・はじめの1年半額（ウェルカムオファー）の価格で出したか
    */
-  paywall_plans_shown: { elapsed_ms: number; from_cache: 0 | 1; trial_shown: 0 | 1 };
+  paywall_plans_shown: { elapsed_ms: number; from_cache: 0 | 1; trial_shown: 0 | 1; welcome_offer: 0 | 1 };
   /**
    * ペイウォールでプランを表示できなかった。
    * reason: sdk_not_ready=SDK初期化失敗 / billing_unavailable=端末で課金不可（Android） /
    * no_current=Offering未設定 / timeout=15秒超過 / error=取得エラー
    */
   paywall_offerings_failed: {
-    reason: 'sdk_not_ready' | 'billing_unavailable' | 'no_current' | 'timeout' | 'error';
+    reason: 'sdk_not_ready' | 'billing_unavailable' | 'no_current' | 'no_offering' | 'timeout' | 'error';
   };
   /**
    * アカウントの新規作成。method: anonymous_auto=初回起動の自動匿名ログイン /
@@ -78,6 +79,17 @@ export type AnalyticsEventParams = {
   login: { method: 'email' | 'google' | 'apple' };
   /** ホームの「毎晩のお知らせ」提案カードの初回表示（端末で1回） */
   reminder_suggestion_shown: undefined;
+  /**
+   * 年額・はじめの1年半額の案内（ウェルカムオファー）を始めた＝初めてカードを見た（1人1回）。
+   * days_before_today: 今日より前の記録日数（アップデート前から続けている人は3より大きい）
+   */
+  welcome_offer_started: { days_before_today: number };
+  /** ウェルカムオファーのカードがホームに見えた（ホームの表示ごとに1回） */
+  welcome_offer_card_viewed: { days_before_today: number };
+  /** ウェルカムオファーのカードの「くわしく見る」（このあと paywall_viewed source=welcome_offer） */
+  welcome_offer_card_tapped: undefined;
+  /** ウェルカムオファーのカードを閉じた（期限まではペイウォールで半額が出る） */
+  welcome_offer_dismissed: { from: 'card' };
   /** 提案カードへの回答。granted: 通知が許可されリマインダーを設定できたか */
   reminder_suggestion_answered: { action: 'accept' | 'dismiss'; granted: 0 | 1 };
   /** オンボーディング完了。skipped: スキップボタン経由かどうか */

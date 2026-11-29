@@ -18,6 +18,10 @@ const SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
 const DEFAULT_PROPERTY = '514742172';
 
 const FUNNEL_EVENTS = [
+  'welcome_offer_started',
+  'welcome_offer_card_viewed',
+  'welcome_offer_card_tapped',
+  'welcome_offer_dismissed',
   'ai_limit_reached',
   'insight_teaser_viewed',
   'paywall_viewed',

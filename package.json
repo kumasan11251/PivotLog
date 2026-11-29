@@ -11,6 +11,7 @@
     "test:week-utils": "node --test scripts/week-utils.test.cjs",
     "test:weekend-review": "node --test scripts/weekend-review.test.cjs",
     "test:paywall": "node --test scripts/paywall.test.cjs",
+    "test:welcome-offer": "node --test scripts/welcome-offer.test.cjs",
     "test:review-prompt": "node --test scripts/review-prompt.test.cjs",
     "test:countdown-gap": "node --test scripts/countdown-gap.test.cjs",
     "test:time-calculations": "node --test scripts/time-calculations.test.cjs",

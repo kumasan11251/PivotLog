@@ -8,6 +8,8 @@ interface PlanCardProps {
   name: string;
   /** 「¥980/月」 */
   priceLabel: string;
+  /** 割引前の価格（打ち消し線で priceLabel の前に出す） */
+  originalPriceLabel?: string | null;
   /** トライアル・割引などの補足（プライマリカラーで小さく表示） */
   notes?: string[];
   selected: boolean;
@@ -21,6 +23,7 @@ interface PlanCardProps {
 export const PlanCard: React.FC<PlanCardProps> = ({
   name,
   priceLabel,
+  originalPriceLabel = null,
   notes = [],
   selected,
   disabled = false,
@@ -41,7 +44,14 @@ export const PlanCard: React.FC<PlanCardProps> = ({
       disabled={disabled}
       accessibilityRole="radio"
       accessibilityState={{ selected, checked: selected, disabled }}
-      accessibilityLabel={[name, priceLabel, ...notes].join('、')}
+      accessibilityLabel={[
+        name,
+        originalPriceLabel ? `通常${originalPriceLabel}のところ` : null,
+        priceLabel,
+        ...notes,
+      ]
+        .filter(Boolean)
+        .join('、')}
     >
       <View style={styles.radio}>
         <View style={[styles.radioOuter, { borderColor: accentColor }]}>
@@ -50,7 +60,14 @@ export const PlanCard: React.FC<PlanCardProps> = ({
       </View>
       <View style={styles.info}>
         <Text style={[styles.name, { color: themeColors.text.primary }, textBase]}>{name}</Text>
-        <Text style={[styles.price, { color: themeColors.text.primary }, textBase]}>{priceLabel}</Text>
+        <View style={styles.priceRow}>
+          {originalPriceLabel && (
+            <Text style={[styles.originalPrice, { color: themeColors.text.secondary }, textBase]}>
+              {originalPriceLabel}
+            </Text>
+          )}
+          <Text style={[styles.price, { color: themeColors.text.primary }, textBase]}>{priceLabel}</Text>
+        </View>
         {notes.map((note) => (
           <Text key={note} style={[styles.note, { color: themeColors.primary }, textBase]}>
             {note}
@@ -95,10 +112,21 @@ const styles = StyleSheet.create({
     fontSize: fonts.size.label,
     fontFamily: fonts.family.regular,
   },
+  priceRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: spacing.sm,
+    marginTop: 2,
+  },
+  originalPrice: {
+    fontSize: fonts.size.labelSmall,
+    fontFamily: fonts.family.regular,
+    textDecorationLine: 'line-through',
+  },
   price: {
     fontSize: fonts.size.body,
     fontFamily: fonts.family.bold,
-    marginTop: 2,
   },
   note: {
     fontSize: fonts.size.labelSmall,

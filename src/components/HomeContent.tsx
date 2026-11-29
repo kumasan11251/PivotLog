@@ -13,6 +13,7 @@ import PerspectiveSection from './home/PerspectiveSection';
 import LifeMilestoneCard from './home/LifeMilestoneCard';
 import WeekendReviewCard from './home/WeekendReviewCard';
 import ReminderSuggestionCard from './home/ReminderSuggestionCard';
+import WelcomeOfferCard from './home/WelcomeOfferCard';
 import SeasonalBackdrop from './home/SeasonalBackdrop';
 import NightMoon from './home/NightMoon';
 import { useTimeCalculation } from '../hooks/useTimeCalculation';
@@ -24,6 +25,7 @@ import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useReviewRequest } from '../hooks/useReviewRequest';
 import { useWeekendReview } from '../hooks/useWeekendReview';
 import { useReminderSuggestion } from '../hooks/useReminderSuggestion';
+import { useWelcomeOffer } from '../hooks/useWelcomeOffer';
 import { useCountdownGap } from '../hooks/useCountdownGap';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 import type { WeekendReviewStepKey } from '../utils/weekendReview';
@@ -198,6 +200,19 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
     totalDays,
   });
 
+  // 累計3日記録した無料ユーザーに1回だけ、年額のはじめの1年半額を48時間案内する。
+  // お知らせの提案カードが出ている間は重ねない（待っている間は48時間も始まらない）
+  const welcomeOffer = useWelcomeOffer({
+    enabled: isFocused && isActive && !isStreakLoading && !reminderSuggestion.visible,
+    totalDays,
+    hasTodayEntry,
+  });
+
+  const handleOpenWelcomeOffer = useCallback(() => {
+    logAnalyticsEvent('welcome_offer_card_tapped');
+    navigation.navigate('Paywall', { source: 'welcome_offer' });
+  }, [navigation]);
+
   // ナビゲーションハンドラ
   const handleNavigateToSettings = useCallback(() => {
     navigation.navigate('Settings');
@@ -345,6 +360,20 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
                 busy={reminderSuggestion.busy}
                 onAccept={reminderSuggestion.accept}
                 onDismiss={reminderSuggestion.dismiss}
+              />
+            </View>
+          )}
+
+          {/* 年額・はじめの1年半額の案内（累計3日の人に1回だけ・48時間） */}
+          {welcomeOffer.visible && welcomeOffer.paidIntro && !reminderSuggestion.visible && (
+            <View style={styles.sectionWrapper}>
+              <WelcomeOfferCard
+                recordedDays={welcomeOffer.daysBeforeToday}
+                paidIntro={welcomeOffer.paidIntro}
+                regularPriceString={welcomeOffer.regularPriceString}
+                remainingLabel={welcomeOffer.remainingLabel}
+                onOpen={handleOpenWelcomeOffer}
+                onDismiss={welcomeOffer.dismiss}
               />
             </View>
           )}

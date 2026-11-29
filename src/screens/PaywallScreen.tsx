@@ -26,6 +26,7 @@ import {
   PaywallOffersError,
 } from '../services/revenueCat/paywallOffers';
 import type { PaywallOffers, PaywallOffersFailureReason } from '../services/revenueCat/paywallOffers';
+import { loadLocalWelcomeOfferState, loadWelcomeOfferAvailability } from '../services/welcomeOffer';
 import { LEGAL_URLS } from '../constants/legal';
 import { getPaywallHeroCopy } from '../constants/paywall';
 import { PremiumComparisonTable } from '../components/paywall/PremiumComparisonTable';
@@ -38,10 +39,18 @@ import {
   getPurchaseButtonLabel,
   getRenewalNote,
 } from '../utils/paywall';
-import type { PaywallPlan, TrialEligibilityLike } from '../utils/paywall';
+import type { PaidIntroOffer, PaywallPlan, TrialEligibilityLike } from '../utils/paywall';
+import {
+  WELCOME_OFFER_OFFERING_ID,
+  formatWelcomeOfferRemaining,
+  getWelcomeOfferPhase,
+} from '../utils/welcomeOffer';
+import type { WelcomeOfferState } from '../utils/welcomeOffer';
 
 /** プラン読み込みの安全策（超過時はエラー表示＋再試行ボタン） */
 const OFFERS_TIMEOUT_MS = 15000;
+/** ウェルカムオファーの残り時間の表示を更新する間隔 */
+const WELCOME_TICK_MS = 60 * 1000;
 
 /** iOSは資格チェック結果（未掲載は unknown）、Androidは null で introPrice ベース判定に委ねる */
 const getEligibilityFor = (
@@ -80,14 +89,28 @@ export default function PaywallScreen() {
   const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
   const [isLoadingOffers, setIsLoadingOffers] = useState(true);
   const [offersError, setOffersError] = useState<PaywallOffersFailureReason | null>(null);
+  // ウェルカムオファー（年額・はじめの1年半額）。期限内の人だけ welcome_half の年額を出す
+  const [welcomeState, setWelcomeState] = useState<WelcomeOfferState | null>(null);
+  const [welcomeIntro, setWelcomeIntro] = useState<PaidIntroOffer | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const loadOffers = useCallback(async (force = false) => {
     setIsLoadingOffers(true);
     setOffersError(null);
-    // 先読みキャッシュがあれば即表示になる（from_cache=1）
-    const fromCache = !force && getCachedPaywallOffers() !== null;
     try {
-      const result = await loadPaywallOffers({ force, timeoutMs: OFFERS_TIMEOUT_MS });
+      // 期限内のウェルカムオファーがあれば、キャンペーン用の Offering を先に試す（取れなければ通常のプラン）
+      const welcome = await loadLocalWelcomeOfferState();
+      const welcomeActive = getWelcomeOfferPhase(welcome, Date.now()) === 'active';
+      // 先読みキャッシュがあれば即表示になる（from_cache=1）
+      let fromCache = !force && getCachedPaywallOffers(welcomeActive ? WELCOME_OFFER_OFFERING_ID : null) !== null;
+      const availability = welcomeActive ? await loadWelcomeOfferAvailability(OFFERS_TIMEOUT_MS) : null;
+      if (welcomeActive && !availability) {
+        fromCache = !force && getCachedPaywallOffers() !== null;
+      }
+      const result = availability?.offers ?? (await loadPaywallOffers({ force, timeoutMs: OFFERS_TIMEOUT_MS }));
+      setWelcomeState(availability ? welcome : null);
+      setWelcomeIntro(availability?.paidIntro ?? null);
+      setNow(Date.now());
       setOffers(result);
       // 年額が無い構成なら月額を初期選択にする
       if (!result.annual && result.monthly) {
@@ -102,6 +125,7 @@ export default function PaywallScreen() {
         elapsed_ms: Date.now() - openedAtRef.current,
         from_cache: fromCache ? 1 : 0,
         trial_shown: initialTrialLabel ? 1 : 0,
+        welcome_offer: availability ? 1 : 0,
       });
 
       // iOSで資格チェックを通った場合のみ記録（planごとに1イベント）
@@ -140,8 +164,16 @@ export default function PaywallScreen() {
     }
   }, [isRevenueCatReady, isSubscriptionLoading, loadOffers]);
 
+  // 残り時間を1分ごとに更新（画面を開いたまま期限を過ぎても、ストアが受け付ける限りは買える）
+  useEffect(() => {
+    if (!welcomeIntro) return;
+    const timer = setInterval(() => setNow(Date.now()), WELCOME_TICK_MS);
+    return () => clearInterval(timer);
+  }, [welcomeIntro]);
+
   const monthlyPackage = offers?.monthly ?? null;
   const annualPackage = offers?.annual ?? null;
+  const welcomeRemainingLabel = welcomeIntro ? formatWelcomeOfferRemaining(welcomeState, now) : null;
 
   // 無料トライアル表示（ストア側でIntro Offerを設定すると自動で反映される）
   // iOSではユーザー単位の資格が 'eligible' の場合のみ表示する
@@ -154,41 +186,52 @@ export default function PaywallScreen() {
     : null;
   const discountPercent = getDiscountPercent(monthlyPackage?.product.price, annualPackage?.product.price);
   const annualPerDayLabel = getAnnualPerDayLabel(
-    annualPackage?.product.price,
+    welcomeIntro ? annualPackage?.product.introPrice?.price : annualPackage?.product.price,
     annualPackage?.product.currencyCode,
   );
 
   const selectedPackage = selectedPlan === 'annual' ? annualPackage : monthlyPackage;
   const selectedTrialLabel = selectedPlan === 'annual' ? annualTrialLabel : monthlyTrialLabel;
-  // 購入ボタン直下の1行：トライアル後の価格・自動更新・いつでも解約
+  const selectedPaidIntro = selectedPlan === 'annual' ? welcomeIntro : null;
+  // 購入ボタン直下の1行：トライアル・初年度割引のあとの価格・自動更新・いつでも解約
   const renewalNote = getRenewalNote({
     trialLabel: selectedTrialLabel,
     priceString: selectedPackage?.product.priceString ?? null,
     plan: selectedPlan,
+    paidIntro: selectedPaidIntro,
   });
 
   const monthlyNotes = monthlyTrialLabel ? [`${monthlyTrialLabel}無料トライアル付き`] : [];
-  const annualNotes = [
-    ...(annualTrialLabel ? [`${annualTrialLabel}無料トライアル付き`] : []),
-    ...(discountPercent !== null
-      ? [`${discountPercent}%お得${annualPerDayLabel ? `・${annualPerDayLabel}` : ''}`]
-      : []),
-  ];
+  const annualNotes = welcomeIntro
+    ? [
+        [welcomeIntro.discountLabel, welcomeRemainingLabel ? `この案内は${welcomeRemainingLabel}` : null]
+          .filter(Boolean)
+          .join('・'),
+        ...(annualPerDayLabel ? [`${welcomeIntro.periodLabel}は${annualPerDayLabel}`] : []),
+      ].filter((note) => note.length > 0)
+    : [
+        ...(annualTrialLabel ? [`${annualTrialLabel}無料トライアル付き`] : []),
+        ...(discountPercent !== null
+          ? [`${discountPercent}%お得${annualPerDayLabel ? `・${annualPerDayLabel}` : ''}`]
+          : []),
+      ];
+  // 計測用：ウェルカムオファーの価格で買おうとしているか
+  const offerParam = selectedPaidIntro ? ({ offer: 'welcome_half' } as const) : {};
 
   const handlePurchase = async () => {
     const pkg = selectedPackage;
     if (!pkg) return;
 
-    logAnalyticsEvent('purchase_started', { plan: selectedPlan });
+    logAnalyticsEvent('purchase_started', { plan: selectedPlan, ...offerParam });
     try {
       const result = await purchasePackage(pkg);
       switch (result) {
         case 'purchased':
-          logAnalyticsEvent('purchase_completed', { plan: selectedPlan });
+          logAnalyticsEvent('purchase_completed', { plan: selectedPlan, ...offerParam });
           navigation.goBack();
           break;
         case 'pending':
-          logAnalyticsEvent('purchase_pending', { plan: selectedPlan });
+          logAnalyticsEvent('purchase_pending', { plan: selectedPlan, ...offerParam });
           Alert.alert(
             '処理中',
             '購入は完了しましたが、プレミアム機能の反映に時間がかかっています。「購入を復元」ボタンをお試しください。',
@@ -206,13 +249,14 @@ export default function PaywallScreen() {
           );
           break;
         case 'cancelled':
-          logAnalyticsEvent('purchase_cancelled', { plan: selectedPlan });
+          logAnalyticsEvent('purchase_cancelled', { plan: selectedPlan, ...offerParam });
           break;
       }
     } catch (error) {
       logAnalyticsEvent('purchase_failed', {
         plan: selectedPlan,
         reason: getPurchasesErrorReason(error),
+        ...offerParam,
       });
       Alert.alert(
         '購入エラー',
@@ -350,7 +394,14 @@ export default function PaywallScreen() {
             {annualPackage && (
               <PlanCard
                 name="年額プラン"
-                priceLabel={formatPlanPrice(annualPackage.product.priceString, 'annual')}
+                priceLabel={
+                  welcomeIntro
+                    ? `${welcomeIntro.periodLabel} ${welcomeIntro.priceString}`
+                    : formatPlanPrice(annualPackage.product.priceString, 'annual')
+                }
+                originalPriceLabel={
+                  welcomeIntro ? formatPlanPrice(annualPackage.product.priceString, 'annual') : null
+                }
                 notes={annualNotes}
                 selected={selectedPlan === 'annual'}
                 disabled={isProcessing}
@@ -420,7 +471,7 @@ export default function PaywallScreen() {
             <ActivityIndicator size="small" color={themeColors.text.inverse} />
           ) : (
             <Text style={[styles.purchaseButtonText, { color: themeColors.text.inverse }, textBase]}>
-              {getPurchaseButtonLabel(selectedTrialLabel)}
+              {getPurchaseButtonLabel(selectedTrialLabel, selectedPaidIntro)}
             </Text>
           )}
         </TouchableOpacity>

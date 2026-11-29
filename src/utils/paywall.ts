@@ -13,6 +13,10 @@ export interface IntroPriceLike {
   /** 'DAY' | 'WEEK' | 'MONTH' | 'YEAR'（SDKは string 型で返す） */
   periodUnit: string;
   periodNumberOfUnits: number;
+  /** 割引が続く請求期間の数（前払いは1）。無い場合は1とみなす */
+  cycles?: number;
+  /** 「¥1,900」形式 */
+  priceString?: string;
 }
 
 /** iOSのユーザー単位のトライアル資格。null = チェックしていない（Android等） */
@@ -88,13 +92,60 @@ export const getAnnualPerDayLabel = (
   return `1日あたり約${Math.round(price / 365)}円`;
 };
 
+/** 有料の導入オファー（例：はじめの1年¥1,900）の表示用 */
+export interface PaidIntroOffer {
+  /** 「¥1,900」 */
+  priceString: string;
+  /** 「はじめの1年」 */
+  periodLabel: string;
+  /** 定価に対する割引の言い方（「半額」「30%オフ」）。計算できなければ null */
+  discountLabel: string | null;
+}
+
+const PERIOD_UNIT_LABEL: Record<string, string> = {
+  DAY: '日',
+  WEEK: '週間',
+  MONTH: 'ヶ月',
+  YEAR: '年',
+};
+
+/**
+ * 有料の導入オファーを読み取る。無料トライアル（price 0）・未設定・読めない形は null。
+ * regularPrice は定価（割引の言い方の計算用）
+ */
+export const getPaidIntroOffer = (
+  intro: IntroPriceLike | null | undefined,
+  regularPrice: number | null | undefined,
+): PaidIntroOffer | null => {
+  if (!intro || !(intro.price > 0) || !intro.priceString) return null;
+  const unitLabel = PERIOD_UNIT_LABEL[intro.periodUnit];
+  const cycles = intro.cycles && intro.cycles > 0 ? intro.cycles : 1;
+  const units = intro.periodNumberOfUnits * cycles;
+  if (!unitLabel || !Number.isFinite(units) || units <= 0) return null;
+
+  let discountLabel: string | null = null;
+  if (regularPrice != null && regularPrice > intro.price) {
+    // 前払いでない（毎月割引など）場合は1期間あたりの価格どうしで比べる
+    const percent = Math.round((1 - intro.price / regularPrice) * 100);
+    if (percent === 50) discountLabel = '半額';
+    else if (percent > 0) discountLabel = `${percent}%オフ`;
+  }
+  return { priceString: intro.priceString, periodLabel: `はじめの${units}${unitLabel}`, discountLabel };
+};
+
 /** 「¥980/月」形式 */
 export const formatPlanPrice = (priceString: string, plan: PaywallPlan): string =>
   `${priceString}/${PLAN_PERIOD_SUFFIX[plan]}`;
 
 /** 購入ボタンの文言 */
-export const getPurchaseButtonLabel = (trialLabel: string | null): string =>
-  trialLabel ? `まずは${trialLabel}無料で試す` : 'プレミアムを始める';
+export const getPurchaseButtonLabel = (
+  trialLabel: string | null,
+  paidIntro: PaidIntroOffer | null = null,
+): string => {
+  if (trialLabel) return `まずは${trialLabel}無料で試す`;
+  if (paidIntro) return `${paidIntro.periodLabel}を${paidIntro.priceString}で始める`;
+  return 'プレミアムを始める';
+};
 
 /**
  * 購入ボタン直下の1行。
@@ -105,13 +156,17 @@ export const getRenewalNote = (args: {
   trialLabel: string | null;
   priceString: string | null;
   plan: PaywallPlan;
+  paidIntro?: PaidIntroOffer | null;
 }): string => {
-  const { trialLabel, priceString, plan } = args;
+  const { trialLabel, priceString, plan, paidIntro } = args;
   const cancelNote = 'いつでも解約できます';
   if (!priceString) return cancelNote;
   const priceLabel = formatPlanPrice(priceString, plan);
   if (trialLabel) {
     return `${trialLabel}無料のあとは${priceLabel}で自動更新。${cancelNote}`;
+  }
+  if (paidIntro) {
+    return `${paidIntro.periodLabel}は${paidIntro.priceString}、そのあとは${priceLabel}で自動更新。${cancelNote}`;
   }
   return `${priceLabel}で自動更新。${cancelNote}`;
 };

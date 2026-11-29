@@ -34,7 +34,8 @@ export type RootStackParamList = {
       | 'monthly_insight'
       | 'weekly_insight_teaser'
       | 'monthly_insight_teaser'
-      | 'settings';
+      | 'settings'
+      | 'welcome_offer';
   } | undefined;
 };
 
