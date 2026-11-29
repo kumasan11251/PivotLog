@@ -182,6 +182,7 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
             ? themeColors.primary
             : themeColors.text.primary;
       const selectionRingColor = isSelected ? themeColors.primary : 'transparent';
+      const plannedRingColor = level === 'planned' ? themeColors.text.placeholder : 'transparent';
       const linkLeft = linkTo(date, previousDate);
       const linkRight = linkTo(date, nextDate);
       // 演出中の日に触れている塗り・鎖だけを動かす
@@ -225,7 +226,10 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
                 style={[
                   styles.dayCircle,
                   compact && styles.dayCircleCompact,
-                  level === 'planned' && [styles.plannedRing, { borderColor: themeColors.text.placeholder }],
+                  // 枠の太さは常に1のまま色だけ切り替える。Android（New Architecture）では
+                  // overflow: hidden の丸から枠を外す（1→0）と、中の数字が描かれなくなることがあるため
+                  styles.plannedRing,
+                  { borderColor: plannedRingColor },
                 ]}
               >
                 {fillOpacity > 0 && (
@@ -422,12 +426,13 @@ const styles = StyleSheet.create({
   plannedRing: {
     borderWidth: 1,
   },
+  // 透明な枠（plannedRing の 1）の下まで塗り、丸の大きさを枠なしのときと揃える
   dayFill: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+    top: -1,
+    left: -1,
+    right: -1,
+    bottom: -1,
   },
   dayText: {
     fontSize: fonts.size.body,
