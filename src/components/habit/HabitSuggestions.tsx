@@ -17,13 +17,23 @@ interface ChipProps {
   selected?: boolean;
   disabled?: boolean;
   accessibilityLabel?: string;
+  /** 控えめな見た目（小さめ・文字とアイコンを薄く）。候補の一覧で使い、本文の項目より目立たせない */
+  subtle?: boolean;
 }
 
 /**
  * 候補や選択肢を並べるための丸いチップ
  * 日次の「最近の項目から」と、週次の「先週の目標から」「続ける／終える」で同じ見た目を使う
  */
-export const SuggestionChip: React.FC<ChipProps> = ({ label, onPress, icon, selected, disabled, accessibilityLabel }) => {
+export const SuggestionChip: React.FC<ChipProps> = ({
+  label,
+  onPress,
+  icon,
+  selected,
+  disabled,
+  accessibilityLabel,
+  subtle = false,
+}) => {
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   return (
@@ -37,15 +47,27 @@ export const SuggestionChip: React.FC<ChipProps> = ({ label, onPress, icon, sele
           borderColor: selected ? themeColors.primary : themeColors.border,
         },
         !icon && styles.chipNoIcon,
+        subtle && styles.chipSubtle,
         (pressed || disabled) && styles.pressed,
       ]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected: !!selected, disabled: !!disabled }}
     >
-      {icon && <Ionicons name={icon} size={16} color={themeColors.primary} />}
+      {icon && (
+        <Ionicons
+          name={icon}
+          size={subtle ? 14 : 16}
+          color={subtle && !selected ? themeColors.text.secondary : themeColors.primary}
+        />
+      )}
       <Text
-        style={[styles.chipText, { color: themeColors.text.primary }, !!icon && styles.chipTextWithIcon]}
+        style={[
+          styles.chipText,
+          { color: subtle && !selected ? themeColors.text.secondary : themeColors.text.primary },
+          !!icon && styles.chipTextWithIcon,
+          subtle && styles.chipTextSubtle,
+        ]}
         numberOfLines={1}
       >
         {label}
@@ -61,6 +83,8 @@ interface HabitSuggestionsProps<T extends SuggestionItem> {
   onPressItem: (item: T) => void;
   /** 指定すると「すべて追加」を右上に出す（候補が2つ以上のとき） */
   onAddAll?: () => void;
+  /** 見出し行の右端に置く要素（習慣リストの「＋」ボタン） */
+  accessory?: React.ReactNode;
   /** 強調表示する候補（週次で「どう扱うか」を選んでいる最中の候補） */
   selectedId?: string | null;
   /** チップの読み上げ名（既定は「〜を追加」） */
@@ -86,6 +110,7 @@ function HabitSuggestions<T extends SuggestionItem>({
   items,
   onPressItem,
   onAddAll,
+  accessory,
   selectedId,
   itemAccessibilityLabel,
   itemIcon,
@@ -98,11 +123,7 @@ function HabitSuggestions<T extends SuggestionItem>({
     <View>
       <View style={styles.header}>
         <Text style={[styles.title, { color: themeColors.text.secondary }]}>{label}</Text>
-        {onAddAll && items.length > 1 && (
-          <Pressable onPress={onAddAll} hitSlop={8} accessibilityRole="button" accessibilityLabel="すべて追加">
-            <Text style={[styles.addAll, { color: themeColors.primary }]}>すべて追加</Text>
-          </Pressable>
-        )}
+        {accessory}
       </View>
       <View style={styles.chips}>
         {items.map((item) => {
@@ -121,11 +142,24 @@ function HabitSuggestions<T extends SuggestionItem>({
               icon={itemIcon ? itemIcon(item) : 'add'}
               selected={selected}
               onPress={() => onPressItem(item)}
+              subtle
               accessibilityLabel={itemAccessibilityLabel ? itemAccessibilityLabel(item) : `${item.title}を追加`}
             />
           );
         })}
       </View>
+      {/* 「すべて追加」は候補の下に置く（見出し行の右端は「＋」に譲る） */}
+      {onAddAll && items.length > 1 && (
+        <Pressable
+          onPress={onAddAll}
+          hitSlop={8}
+          style={styles.addAllButton}
+          accessibilityRole="button"
+          accessibilityLabel="すべて追加"
+        >
+          <Text style={[styles.addAll, { color: themeColors.text.secondary }]}>すべて追加</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -142,9 +176,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.family.regular,
     ...textBase,
   },
+  addAllButton: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.md,
+  },
   addAll: {
     fontSize: fonts.size.labelSmall,
-    fontFamily: fonts.family.bold,
+    fontFamily: fonts.family.regular,
+    textDecorationLine: 'underline',
     ...textBase,
   },
   chips: {
@@ -169,6 +208,11 @@ const styles = StyleSheet.create({
   chipNoIcon: {
     paddingLeft: spacing.md,
   },
+  // 候補の一覧用: ひとまわり小さく、本文の項目より一段控える
+  chipSubtle: {
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
   chipText: {
     fontSize: fonts.size.label,
     fontFamily: fonts.family.regular,
@@ -177,6 +221,9 @@ const styles = StyleSheet.create({
   },
   chipTextWithIcon: {
     marginLeft: spacing.xs,
+  },
+  chipTextSubtle: {
+    fontSize: fonts.size.labelSmall,
   },
   pressed: {
     opacity: 0.7,

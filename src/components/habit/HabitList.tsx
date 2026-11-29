@@ -381,7 +381,7 @@ const HabitListInner = <T extends HabitListItem>(
           accessibilityRole="button"
           accessibilityLabel="編集"
         >
-          <Feather name="edit-3" size={20} color={themeColors.text.secondary} />
+          <Feather name="edit-3" size={17} color={themeColors.text.secondary} />
         </Pressable>
       </Pressable>
     );
@@ -392,7 +392,27 @@ const HabitListInner = <T extends HabitListItem>(
   // 見出しの下に何か行が続くときだけ、見出しとの間に細線を引く
   const hasBody = hasItems || isAdding || showControls;
   const hasSuggestions = showControls && suggestions.length > 0;
-  const hasFooter = hasSuggestions || !!footer;
+  // 項目があるときは、追加ボタンを細線の下（足すための段）に「＋」だけで置き、線の上を書いた項目だけにする。
+  // 0件のときは何を押せばいいか迷わないよう、項目エリアに文字つきのボタンを出す
+  const showAddButton = showControls && !hasItems;
+  const showPlusButton = showControls && hasItems;
+  const hasFooter = hasSuggestions || !!footer || showPlusButton;
+
+  const plusButton = (
+    <Pressable
+      onPress={() => startAdding()}
+      hitSlop={8}
+      style={({ pressed }) => [
+        styles.plusButton,
+        { backgroundColor: `${themeColors.primary}1A` },
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={`${itemNoun}を追加`}
+    >
+      <Ionicons name="add" size={20} color={themeColors.primary} />
+    </Pressable>
+  );
 
   return (
     <View>
@@ -419,7 +439,7 @@ const HabitListInner = <T extends HabitListItem>(
               editingRowStyle,
             ]}
           >
-            <Ionicons name="ellipse-outline" size={26} color={themeColors.text.placeholder} />
+            <Ionicons name="ellipse-outline" size={20} color={themeColors.text.placeholder} />
             <TextInput
               ref={addInputRef}
               style={[styles.editInput, { color: themeColors.text.primary }]}
@@ -437,35 +457,39 @@ const HabitListInner = <T extends HabitListItem>(
           </View>
         )}
 
-        {showControls && (
+        {showAddButton && (
           <Pressable
             onPress={() => startAdding()}
             hitSlop={8}
             style={({ pressed }) => [
-              styles.addRow,
-              hasItems && [styles.separator, separatorStyle],
+              styles.addButton,
+              { borderColor: themeColors.primary },
               pressed && styles.pressed,
             ]}
             accessibilityRole="button"
             accessibilityLabel={`${itemNoun}を追加`}
           >
-            {/* チェックアイコン（26pt）と左端を揃える */}
-            <View style={styles.addIconBox}>
-              <Ionicons name="add" size={22} color={themeColors.primary} />
-            </View>
-            <Text style={[styles.addRowLabel, { color: themeColors.primary }]}>追加する</Text>
+            {/*
+              項目の行と見間違えないよう、区切り線ではなく点線の枠で「空いている場所」として見せる。
+              残り数は「埋めなければ」と感じさせるので出さない（書くのは任意。ひとつからでいい）
+            */}
+            <Ionicons name="add" size={20} color={themeColors.primary} />
+            <Text style={[styles.addButtonLabel, { color: themeColors.primary }]}>追加する</Text>
           </Pressable>
         )}
 
         {/* 候補チップなど、項目の下に続く補助情報。細線で行と区切る */}
         {hasFooter && (
-          <View style={[styles.footer, separatorStyle]}>
+          <View style={[styles.footer, separatorStyle, showAddButton && styles.footerAfterAddButton]}>
+            {/* 候補が無いときは「＋」だけを右端に置く（候補があれば候補の見出し行の右端に入れる） */}
+            {showPlusButton && !hasSuggestions && <View style={styles.plusRow}>{plusButton}</View>}
             {hasSuggestions && (
               <HabitSuggestions
                 label={suggestionLabel}
                 items={suggestions}
                 onPressItem={handleAddSuggestion}
                 onAddAll={handleAddAllSuggestions}
+                accessory={showPlusButton ? plusButton : undefined}
               />
             )}
             {footer}
@@ -529,9 +553,15 @@ const styles = StyleSheet.create({
   // 候補チップの段。行との間に細線、複数の候補セクションは lg 空ける
   footer: {
     borderTopWidth: spacing.borderWidth,
-    paddingTop: spacing.md,
+    // 線の上は直前の項目行の paddingVertical（md）に任せ、項目どうしの細線と同じ上下の余白にする。
+    // 線の下は広めにとり、候補は本文の続きではなく「おまけ」として見せる
+    paddingTop: spacing.xl,
     paddingBottom: spacing.sm,
     gap: spacing.lg,
+  },
+  // 0件の追加ボタンの下に来るときは、ボタンの上の余白（sm ＋ lg）と揃える
+  footerAfterAddButton: {
+    marginTop: spacing.lg,
   },
   completionGlow: {
     position: 'absolute',
@@ -566,7 +596,7 @@ const styles = StyleSheet.create({
     fontSize: fonts.size.body,
     fontFamily: fonts.family.regular,
     lineHeight: 22,
-    marginLeft: spacing.md,
+    marginLeft: 6,
     ...textBase,
   },
   itemTitleCompleted: {
@@ -578,27 +608,41 @@ const styles = StyleSheet.create({
     fontFamily: fonts.family.regular,
     lineHeight: 22,
     paddingVertical: 0,
-    marginLeft: spacing.md,
+    marginLeft: 6,
     ...textBase,
   },
   iconButton: {
     padding: spacing.xs,
     marginLeft: spacing.xs,
   },
-  addRow: {
+  // 追加ボタン: 項目の行（細線区切り・左揃え）と形を変え、点線の枠・中央寄せで「ここに書ける空き」と見せる
+  addButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: spacing.md,
-    minHeight: 52,
+    justifyContent: 'center',
+    minHeight: 44,
+    // 0件のときだけ見出しの細線の直下に出る。下の候補との間（marginBottom sm ＋ footer の marginTop lg）と上を揃える
+    marginTop: spacing.sm + spacing.lg,
+    marginBottom: spacing.sm,
+    borderWidth: spacing.borderWidth,
+    borderStyle: 'dashed',
+    borderRadius: spacing.borderRadius.medium,
   },
-  addIconBox: {
-    width: 26,
+  // 項目があるときの追加ボタン（細線の下の段に置く丸い「＋」）
+  plusButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  addRowLabel: {
+  plusRow: {
+    alignItems: 'flex-end',
+  },
+  addButtonLabel: {
     fontSize: fonts.size.body,
     fontFamily: fonts.family.regular,
-    marginLeft: spacing.md,
+    marginLeft: spacing.xs,
     ...textBase,
   },
 });

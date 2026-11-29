@@ -43,7 +43,7 @@ const HabitCheckIcon: React.FC<HabitCheckIconProps> = ({ completed, color, shoul
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
-      <Ionicons name={completed ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={color} />
+      <Ionicons name={completed ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={color} />
     </Animated.View>
   );
 };
