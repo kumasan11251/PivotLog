@@ -44,6 +44,14 @@
         "releaseStatus": "completed",
         "changesNotSentForReview": false
       }
+    },
+    "googleplay-internal": {
+      "android": {
+        "serviceAccountKeyPath": "./google-service-account.json",
+        "track": "internal",
+        "releaseStatus": "completed",
+        "changesNotSentForReview": false
+      }
     }
   }
 }
