@@ -22,8 +22,6 @@ export interface WelcomeOfferState {
   firstShownAt: string;
   /** 期限（ISO 8601）。firstShownAt + 48時間 */
   expiresAt: string;
-  /** ホームのカードを閉じた時刻（閉じてもペイウォールでは期限まで半額を出す） */
-  dismissedAt?: string | null;
 }
 
 export type WelcomeOfferPhase = 'not_started' | 'active' | 'expired';
@@ -42,14 +40,10 @@ const parseTime = (iso: string | null | undefined): number | null => {
 export const parseWelcomeOfferState = (value: unknown): WelcomeOfferState | 'invalid' | null => {
   if (value == null) return null;
   if (typeof value !== 'object') return 'invalid';
-  const { firstShownAt, expiresAt, dismissedAt } = value as Record<string, unknown>;
+  const { firstShownAt, expiresAt } = value as Record<string, unknown>;
   if (typeof firstShownAt !== 'string' || typeof expiresAt !== 'string') return 'invalid';
   if (parseTime(firstShownAt) === null || parseTime(expiresAt) === null) return 'invalid';
-  return {
-    firstShownAt,
-    expiresAt,
-    dismissedAt: typeof dismissedAt === 'string' ? dismissedAt : null,
-  };
+  return { firstShownAt, expiresAt };
 };
 
 export const getWelcomeOfferPhase = (state: WelcomeOfferState | null, now: number): WelcomeOfferPhase => {
@@ -71,7 +65,6 @@ export const canStartWelcomeOffer = (args: {
 export const createWelcomeOfferState = (now: number): WelcomeOfferState => ({
   firstShownAt: new Date(now).toISOString(),
   expiresAt: new Date(now + WELCOME_OFFER_DURATION_MS).toISOString(),
-  dismissedAt: null,
 });
 
 /** ホームのカードを出すか（期限内・閉じていない・無料ユーザー） */
@@ -79,7 +72,7 @@ export const shouldShowWelcomeOfferCard = (
   state: WelcomeOfferState | null,
   isPremium: boolean,
   now: number,
-): boolean => !isPremium && getWelcomeOfferPhase(state, now) === 'active' && !state?.dismissedAt;
+): boolean => !isPremium && getWelcomeOfferPhase(state, now) === 'active';
 
 /** 残り時間の表示（「あと47時間」「あと30分」）。期限切れは null */
 export const formatWelcomeOfferRemaining = (state: WelcomeOfferState | null, now: number): string | null => {

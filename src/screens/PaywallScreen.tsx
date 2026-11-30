@@ -31,6 +31,7 @@ import { LEGAL_URLS } from '../constants/legal';
 import { getPaywallHeroCopy } from '../constants/paywall';
 import { PremiumComparisonTable } from '../components/paywall/PremiumComparisonTable';
 import { PlanCard } from '../components/paywall/PlanCard';
+import { WelcomeOfferPlan, WelcomeOfferTimerBand } from '../components/paywall/WelcomeOfferPlan';
 import {
   resolveTrialLabel,
   getDiscountPercent,
@@ -65,7 +66,6 @@ export default function PaywallScreen() {
   const navigation = useNavigation<PaywallScreenNavigationProp>();
   const route = useRoute<RouteProp<RootStackParamList, 'Paywall'>>();
   const { isDark } = useTheme();
-  const hero = getPaywallHeroCopy(route.params?.source);
   // paywall_plans_shown の elapsed_ms 用（画面を開いた時刻）
   const openedAtRef = useRef(Date.now());
 
@@ -93,6 +93,10 @@ export default function PaywallScreen() {
   const [welcomeState, setWelcomeState] = useState<WelcomeOfferState | null>(null);
   const [welcomeIntro, setWelcomeIntro] = useState<PaidIntroOffer | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // 半額案内中は年額だけを見せ、月額はリンクを押したときだけ並べる
+  const [showAllPlans, setShowAllPlans] = useState(false);
+  // 端末に期限内の半額が保存されている（プランの読み込み前から半額の見出しにして、形が変わらないように）
+  const [welcomeExpected, setWelcomeExpected] = useState(route.params?.source === 'welcome_offer');
 
   const loadOffers = useCallback(async (force = false) => {
     setIsLoadingOffers(true);
@@ -101,6 +105,7 @@ export default function PaywallScreen() {
       // 期限内のウェルカムオファーがあれば、キャンペーン用の Offering を先に試す（取れなければ通常のプラン）
       const welcome = await loadLocalWelcomeOfferState();
       const welcomeActive = getWelcomeOfferPhase(welcome, Date.now()) === 'active';
+      setWelcomeExpected(welcomeActive);
       // 先読みキャッシュがあれば即表示になる（from_cache=1）
       let fromCache = !force && getCachedPaywallOffers(welcomeActive ? WELCOME_OFFER_OFFERING_ID : null) !== null;
       const availability = welcomeActive ? await loadWelcomeOfferAvailability(OFFERS_TIMEOUT_MS) : null;
@@ -215,6 +220,16 @@ export default function PaywallScreen() {
           ? [`${discountPercent}%お得${annualPerDayLabel ? `・${annualPerDayLabel}` : ''}`]
           : []),
       ];
+  // 半額案内中は年額に絞った見せ方にする（月額を選びたい人はリンクから全プランへ）
+  const isWelcomeLayout = welcomeIntro !== null && annualPackage !== null && !showAllPlans;
+  // 半額の期間中は、どの入口から開いても半額の画面にする（見出しも半額用）
+  const isWelcomeScreen = welcomeIntro !== null || (welcomeExpected && isLoadingOffers);
+  const hero = getPaywallHeroCopy(isWelcomeScreen ? 'welcome_offer' : route.params?.source);
+  // 半額の画面では比較表を価格の下に置く（読み込み中も上に出さない。読み込み後に位置が変わらないように）
+  const hideComparison = isWelcomeScreen && !showAllPlans;
+  const footerNote =
+    selectedPaidIntro && welcomeRemainingLabel ? `半額は${welcomeRemainingLabel}。${renewalNote}` : renewalNote;
+
   // 計測用：ウェルカムオファーの価格で買おうとしているか
   const offerParam = selectedPaidIntro ? ({ offer: 'welcome_half' } as const) : {};
 
@@ -327,6 +342,9 @@ export default function PaywallScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* 半額の残り時間（案内中だけ） */}
+        {welcomeIntro && welcomeRemainingLabel && <WelcomeOfferTimerBand remainingLabel={welcomeRemainingLabel} />}
+
         {/* 見出し（入口ごとに変える） */}
         <Text style={[styles.eyebrow, { color: themeColors.primary }, textBase]}>
           PivotLog Premium
@@ -337,14 +355,20 @@ export default function PaywallScreen() {
         >
           {hero.title}
         </Text>
-        <Text style={[styles.subtitle, { color: themeColors.text.secondary }, textBase]}>
-          {hero.subtitle}
-        </Text>
+        {hero.subtitle.length > 0 ? (
+          <Text style={[styles.subtitle, { color: themeColors.text.secondary }, textBase]}>
+            {hero.subtitle}
+          </Text>
+        ) : (
+          <View style={styles.subtitleSpacer} />
+        )}
 
-        {/* 無料／プレミアムの比較表 */}
-        <View style={styles.comparisonContainer}>
-          <PremiumComparisonTable />
-        </View>
+        {/* 無料／プレミアムの比較表（半額案内中は価格の下に置く） */}
+        {!hideComparison && (
+          <View style={styles.comparisonContainer}>
+            <PremiumComparisonTable />
+          </View>
+        )}
 
         {/* プラン選択 */}
         {isLoadingOffers ? (
@@ -379,6 +403,20 @@ export default function PaywallScreen() {
               </Text>
             </TouchableOpacity>
           </View>
+        ) : isWelcomeLayout && welcomeIntro && annualPackage ? (
+          <WelcomeOfferPlan
+            introPriceString={welcomeIntro.priceString}
+            regularPriceLabel={formatPlanPrice(annualPackage.product.priceString, 'annual')}
+            perDayLabel={annualPerDayLabel}
+            monthlyPriceLabel={monthlyPackage ? formatPlanPrice(monthlyPackage.product.priceString, 'monthly') : null}
+            onShowMonthly={() => {
+              logAnalyticsEvent('welcome_offer_monthly_link_tapped');
+              setShowAllPlans(true);
+            }}
+            disabled={isProcessing}
+          >
+            <PremiumComparisonTable />
+          </WelcomeOfferPlan>
         ) : (
           <View style={styles.planContainer} accessibilityRole="radiogroup">
             {monthlyPackage && (
@@ -476,7 +514,7 @@ export default function PaywallScreen() {
           )}
         </TouchableOpacity>
         <Text style={[styles.renewalNote, { color: themeColors.text.secondary }, textBase]}>
-          {renewalNote}
+          {footerNote}
         </Text>
       </View>
     </SafeAreaView>
@@ -524,6 +562,9 @@ const styles = StyleSheet.create({
     lineHeight: fonts.lineHeight.insightSub + 2,
     marginTop: spacing.md,
     marginBottom: spacing.xl,
+  },
+  subtitleSpacer: {
+    height: spacing.xl,
   },
   comparisonContainer: {
     marginBottom: spacing.xl,

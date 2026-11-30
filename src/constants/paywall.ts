@@ -52,9 +52,8 @@ const HERO_BY_SOURCE: Record<NonNullable<PaywallSource>, PaywallHeroCopy> = {
   monthly_insight_teaser: MONTHLY_HERO,
   settings: DEFAULT_HERO,
   welcome_offer: {
-    title: '続けてくれたお礼に、\nはじめの1年を半額で',
-    subtitle:
-      '書きつづけてきた記録に、AIの気づきを添えて。年額プランを、はじめの1年だけ半額でご案内しています。',
+    title: '続けてくれたお礼に、\nはじめの1年が半額',
+    subtitle: '',
   },
 };
 

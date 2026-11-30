@@ -2,7 +2,8 @@
  * ホームの「年額・はじめの1年半額」カード（ウェルカムオファー）の表示判定
  *
  * - 今日より前に累計3日記録した無料ユーザーに、1人1回だけ出す（アップデート前から続けている人も対象）
- * - 初めて見た時刻から48時間。閉じてもペイウォールでは期限まで半額を出す
+ * - 初めて見た時刻から48時間。期限内はホームのいちばん上にずっと出す（閉じるボタンは置かない）
+ * - 始まった瞬間に1回だけ、半額のペイウォールを画面いっぱいに自動で開く（shouldAutoOpen）
  * - ストア側のキャンペーンが買える状態（RevenueCat の `welcome_half` Offering ＋年額の導入オファー）のときだけ
  * 判定は `src/utils/welcomeOffer.ts`（テスト `npm run test:welcome-offer`）
  */
@@ -10,7 +11,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 import {
-  dismissWelcomeOfferCard,
   fetchWelcomeOfferState,
   loadLocalWelcomeOfferState,
   loadWelcomeOfferAvailability,
@@ -41,9 +41,10 @@ export const useWelcomeOffer = ({ enabled, totalDays, hasTodayEntry }: UseWelcom
   const { isPremium, isLoading: isSubscriptionLoading } = useSubscription();
   const [state, setState] = useState<WelcomeOfferState | null>(null);
   const [paidIntro, setPaidIntro] = useState<PaidIntroOffer | null>(null);
-  const [regularPriceString, setRegularPriceString] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const viewedLoggedRef = useRef(false);
+  // このホームの表示中にオファーが始まった（＝半額の画面を1回だけ自動で開く）
+  const [justStarted, setJustStarted] = useState(false);
 
   const daysBeforeToday = countRecordedDaysBeforeToday(totalDays, hasTodayEntry);
 
@@ -73,9 +74,9 @@ export const useWelcomeOffer = ({ enabled, totalDays, hasTodayEntry }: UseWelcom
           current = await startWelcomeOffer(Date.now());
           if (cancelled || !current) return;
           logAnalyticsEvent('welcome_offer_started', { days_before_today: daysBeforeToday });
+          setJustStarted(true);
         }
         setPaidIntro(availability.paidIntro);
-        setRegularPriceString(availability.offers.annual?.product.priceString ?? null);
         setState(current);
         setNow(Date.now());
       } catch (error) {
@@ -102,21 +103,14 @@ export const useWelcomeOffer = ({ enabled, totalDays, hasTodayEntry }: UseWelcom
     logAnalyticsEvent('welcome_offer_card_viewed', { days_before_today: daysBeforeToday });
   }, [visible, daysBeforeToday]);
 
-  const dismiss = useCallback(async () => {
-    if (!state) return;
-    logAnalyticsEvent('welcome_offer_dismissed', { from: 'card' });
-    const current = Date.now();
-    // 先に画面から消し、保存はあとから
-    setState({ ...state, dismissedAt: new Date(current).toISOString() });
-    await dismissWelcomeOfferCard(state, current);
-  }, [state]);
+  const markAutoOpened = useCallback(() => setJustStarted(false), []);
 
   return {
     visible,
+    shouldAutoOpen: visible && justStarted,
+    markAutoOpened,
     daysBeforeToday,
     paidIntro,
-    regularPriceString,
     remainingLabel: formatWelcomeOfferRemaining(state, now),
-    dismiss,
   };
 };

@@ -13,7 +13,7 @@ import PerspectiveSection from './home/PerspectiveSection';
 import LifeMilestoneCard from './home/LifeMilestoneCard';
 import WeekendReviewCard from './home/WeekendReviewCard';
 import ReminderSuggestionCard from './home/ReminderSuggestionCard';
-import WelcomeOfferCard from './home/WelcomeOfferCard';
+import WelcomeOfferBanner from './home/WelcomeOfferBanner';
 import SeasonalBackdrop from './home/SeasonalBackdrop';
 import NightMoon from './home/NightMoon';
 import { useTimeCalculation } from '../hooks/useTimeCalculation';
@@ -213,6 +213,15 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
     navigation.navigate('Paywall', { source: 'welcome_offer' });
   }, [navigation]);
 
+  // 半額が始まった瞬間に1回だけ、半額の画面を画面いっぱいに開く（以後はホームのバナーだけ）
+  const { shouldAutoOpen: shouldAutoOpenWelcomeOffer, markAutoOpened: markWelcomeOfferAutoOpened } = welcomeOffer;
+  useEffect(() => {
+    if (!shouldAutoOpenWelcomeOffer) return;
+    markWelcomeOfferAutoOpened();
+    logAnalyticsEvent('welcome_offer_auto_opened');
+    navigation.navigate('Paywall', { source: 'welcome_offer' });
+  }, [shouldAutoOpenWelcomeOffer, markWelcomeOfferAutoOpened, navigation]);
+
   // ナビゲーションハンドラ
   const handleNavigateToSettings = useCallback(() => {
     navigation.navigate('Settings');
@@ -303,6 +312,17 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
           showsVerticalScrollIndicator={false}
           bounces={true}
         >
+          {/* 年額・はじめの1年半額の案内（累計3日の人に1回だけ・48時間）。いちばん目に入る日付の上に置く */}
+          {welcomeOffer.visible && welcomeOffer.paidIntro && !reminderSuggestion.visible && (
+            <View style={styles.sectionWrapper}>
+              <WelcomeOfferBanner
+                paidIntro={welcomeOffer.paidIntro}
+                remainingLabel={welcomeOffer.remainingLabel}
+                onOpen={handleOpenWelcomeOffer}
+              />
+            </View>
+          )}
+
           {/* 日付 */}
           <View style={styles.dateContainer}>
             <Text style={[styles.dateText, { color: themeColors.text.secondary }]}>{todayDate}</Text>
@@ -360,20 +380,6 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
                 busy={reminderSuggestion.busy}
                 onAccept={reminderSuggestion.accept}
                 onDismiss={reminderSuggestion.dismiss}
-              />
-            </View>
-          )}
-
-          {/* 年額・はじめの1年半額の案内（累計3日の人に1回だけ・48時間） */}
-          {welcomeOffer.visible && welcomeOffer.paidIntro && !reminderSuggestion.visible && (
-            <View style={styles.sectionWrapper}>
-              <WelcomeOfferCard
-                recordedDays={welcomeOffer.daysBeforeToday}
-                paidIntro={welcomeOffer.paidIntro}
-                regularPriceString={welcomeOffer.regularPriceString}
-                remainingLabel={welcomeOffer.remainingLabel}
-                onOpen={handleOpenWelcomeOffer}
-                onDismiss={welcomeOffer.dismiss}
               />
             </View>
           )}

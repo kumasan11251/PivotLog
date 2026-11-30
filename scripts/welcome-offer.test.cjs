@@ -58,7 +58,6 @@ test('カード：閉じたら出さない・有料会員には出さない', ()
   const state = wo.createWelcomeOfferState(T0);
   assert.equal(wo.shouldShowWelcomeOfferCard(state, false, T0 + HOUR), true);
   assert.equal(wo.shouldShowWelcomeOfferCard(state, true, T0 + HOUR), false);
-  assert.equal(wo.shouldShowWelcomeOfferCard({ ...state, dismissedAt: new Date(T0).toISOString() }, false, T0 + HOUR), false);
   assert.equal(wo.shouldShowWelcomeOfferCard(state, false, T0 + 49 * HOUR), false);
 });
 

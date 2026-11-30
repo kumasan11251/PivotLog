@@ -88,8 +88,10 @@ export type AnalyticsEventParams = {
   welcome_offer_card_viewed: { days_before_today: number };
   /** ウェルカムオファーのカードの「くわしく見る」（このあと paywall_viewed source=welcome_offer） */
   welcome_offer_card_tapped: undefined;
-  /** ウェルカムオファーのカードを閉じた（期限まではペイウォールで半額が出る） */
-  welcome_offer_dismissed: { from: 'card' };
+  /** 半額が始まった瞬間に、半額のペイウォールを自動で開いた（1人1回。このあと paywall_viewed source=welcome_offer） */
+  welcome_offer_auto_opened: undefined;
+  /** 半額案内中のペイウォールで「月額プランも見る」を押した */
+  welcome_offer_monthly_link_tapped: undefined;
   /** 提案カードへの回答。granted: 通知が許可されリマインダーを設定できたか */
   reminder_suggestion_answered: { action: 'accept' | 'dismiss'; granted: 0 | 1 };
   /** オンボーディング完了。skipped: スキップボタン経由かどうか */

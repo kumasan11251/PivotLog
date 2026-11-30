@@ -27,7 +27,6 @@ const SETTINGS_DOC_ID = 'welcomeOffer';
 const FINISHED_STATE: WelcomeOfferState = {
   firstShownAt: new Date(0).toISOString(),
   expiresAt: new Date(0).toISOString(),
-  dismissedAt: null,
 };
 
 const normalize = (value: unknown): WelcomeOfferState | null => {
@@ -92,24 +91,6 @@ export async function startWelcomeOffer(now: number): Promise<WelcomeOfferState 
   }
   await saveLocal(uid, state);
   return state;
-}
-
-/** ホームのカードを閉じる（期限まではペイウォールで半額を出し続ける） */
-export async function dismissWelcomeOfferCard(
-  state: WelcomeOfferState,
-  now: number,
-): Promise<WelcomeOfferState> {
-  const next: WelcomeOfferState = { ...state, dismissedAt: new Date(now).toISOString() };
-  const uid = getUid();
-  if (!uid) return next;
-  await saveLocal(uid, next);
-  try {
-    await setDoc(getDocRef(uid), { dismissedAt: next.dismissedAt, updatedAt: new Date(now).toISOString() }, { merge: true });
-  } catch (error) {
-    // 閉じた印は端末にあれば十分（別端末でまたカードが出るだけ）
-    console.warn('[welcomeOffer] カードを閉じた印の保存に失敗:', error);
-  }
-  return next;
 }
 
 export interface WelcomeOfferAvailability {
