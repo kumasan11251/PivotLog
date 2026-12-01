@@ -17,6 +17,7 @@
  *     "appInfo": {                 // text: 提出準備中の appInfo の appInfoLocalizations（名前・サブタイトル）
  *       "name": "...", "subtitle": "...", "privacyPolicyUrl": "..."
  *     },
+ *     "reviewNotes": "...",        // text: App Review に関する情報の「メモ」（未提出の版だけ）
  *     "create": true,              // text: その locale のローカライズが無ければ新しく作る（en-US を足すときなど）
  *     "screenshots": {             // screenshots: 指定したファイルで表示タイプのセットを並び順ごと置き換える
  *       "displayType": "APP_IPHONE_67",
@@ -120,6 +121,7 @@ async function runText(config, ctx) {
   }
   const editable = EDITABLE_STATES.has(ctx.state);
   if (config.appInfo) await runAppInfo(config);
+  if (config.reviewNotes !== undefined) await runReviewNotes(config, ctx, editable);
   // appInfo のローカライズを作ると、Apple が版のローカライズも空で作ることがあるので読み直す
   if (!ctx.loc && config.appInfo && !dryRun) {
     ctx.loc = (await findLocalization(config.version, config.locale, true)).loc;
@@ -163,6 +165,22 @@ async function runText(config, ctx) {
     if (res.data.attributes[k] !== v) throw new Error(`${k} が反映されていません`);
   }
   console.log('反映して読み直しで一致を確認しました');
+}
+
+// App Review に関する情報の「メモ」は版ごとの appStoreReviewDetail にある
+async function runReviewNotes(config, ctx, editable) {
+  if (!editable) throw new Error(`${config.version} は ${ctx.state} のため審査メモは変更できません`);
+  const detail = await api('GET', `/v1/appStoreVersions/${ctx.versionId}/appStoreReviewDetail`);
+  if (!detail.data) throw new Error('審査用の連絡先情報がまだありません（App Store Connect で一度保存してください）');
+  const before = detail.data.attributes.notes ?? '';
+  if (before === config.reviewNotes) return console.log('- reviewNotes: 変更なし');
+  console.log(`- reviewNotes: ${before.length}字 → ${config.reviewNotes.length}字`);
+  if (dryRun) return;
+  const res = await api('PATCH', `/v1/appStoreReviewDetails/${detail.data.id}`, {
+    data: { type: 'appStoreReviewDetails', id: detail.data.id, attributes: { notes: config.reviewNotes } },
+  });
+  if (res.data.attributes.notes !== config.reviewNotes) throw new Error('reviewNotes が反映されていません');
+  console.log('- reviewNotes: 反映して読み直しで一致を確認しました');
 }
 
 // 名前・サブタイトルは版ではなく appInfo 側にある。書き込めるのは提出準備中の appInfo だけ
