@@ -1,13 +1,15 @@
 /**
  * Firebase Cloud Functions - AIリフレクションサービス
  *
- * Gemini APIをサーバーサイドで安全に呼び出すためのエンドポイント
+ * AI（Gemini / Claude）をサーバーサイドで安全に呼び出すためのエンドポイント
+ * プロバイダーの切り替えは ./llm.ts（環境変数 AI_PROVIDER）
  */
 
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { initializeApp, getApps } from 'firebase-admin/app';
+import { activeApiKeyName, generateJson, hasLlmApiKey } from './llm';
 
 // Firebase Admin SDKを初期化（まだ初期化されていない場合のみ）
 if (getApps().length === 0) {
@@ -17,8 +19,9 @@ if (getApps().length === 0) {
 // Firestoreインスタンス
 const db = getFirestore();
 
-// Gemini APIキーをシークレットとして定義
+// AIのAPIキーをシークレットとして定義（どちらを使うかは ./llm.ts の AI_PROVIDER で決まる）
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
+const anthropicApiKey = defineSecret('ANTHROPIC_API_KEY');
 
 /** ローカルエミュレーターで動いているか（開発用の指定を本番で受け付けないために使う） */
 const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
@@ -639,18 +642,7 @@ export const REFLECTION_SYSTEM_PROMPT_V2 = `あなたは「PivotLog」のデイ�
 const DEFAULT_GEMINI_MODEL: GeminiModel = 'gemini-3.7-flash';
 
 /**
- * Gemini API共通の安全性設定
- * 全関数（リフレクション・インサイト）で共有
- */
-const DEFAULT_SAFETY_SETTINGS = [
-  { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
-  { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
-  { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_ONLY_HIGH' },
-  { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' },
-];
-
-/**
- * サポートするAIモデルの型
+ * サポートするAIモデルの型（エミュレーターでの比較用に Claude も指定できる）
  */
 type GeminiModel =
   | 'gemini-2.5-flash'
@@ -660,39 +652,38 @@ type GeminiModel =
   | 'gemini-3.6-flash'
   | 'gemini-3.7-flash'
   | 'gemini-3.8-flash';
+type AiModel = GeminiModel | 'claude-sonnet-5-5' | 'claude-haiku-5-5' | 'claude-opus-5-5';
 
-/**
- * Gemini 3.x 系の思考（thinking）設定
- * 3.x Flash は既定で thinking が "medium" で有効になり、思考トークンは出力トークンとして課金され、
- * maxOutputTokens の枠も消費する。共感文の生成には "low" で十分なため明示的に下げる。
- * 2.5 系は thinkingLevel 非対応（thinkingBudget 方式）のため付与しない。
- */
-const getThinkingConfig = (model: string): { thinkingConfig?: { thinkingLevel: 'low' } } =>
-  model.startsWith('gemini-3') ? { thinkingConfig: { thinkingLevel: 'low' } } : {};
-
-/**
- * 候補（candidate）から思考パート（thought: true）を除いた最初のテキストを取り出す
- * includeThoughts を有効にした場合や将来のレスポンス形式変更に備えた防御的実装
- */
-const extractAnswerText = (
-  candidate: { content?: { parts?: Array<{ text?: string; thought?: boolean }> } } | undefined,
-): string | undefined => {
-  const parts = candidate?.content?.parts;
-  return parts?.find((p) => !p.thought && typeof p.text === 'string')?.text ?? parts?.[0]?.text;
-};
-
-/**
- * Gemini 側の課金停止（402: 前払いクレジット枯渇）はリトライしても回復しないため即座に打ち切る
- * 利用回数は記録しない（生成成功時のみ記録）
- */
-const throwIfGeminiBillingUnavailable = (status: number): void => {
-  if (status === 402) {
-    console.error('[Gemini] 402 Payment Required: 前払いクレジットが枯渇しています（AI Studio の「お支払い」で購入）');
-    throw new HttpsError('unavailable', 'ただいまAI機能をご利用いただけません。時間をおいてもう一度お試しください。', {
-      code: 'AI_SERVICE_UNAVAILABLE',
-      retryable: true,
-    });
-  }
+/** リフレクションV2の構造化出力スキーマ（Gemini 形式。Claude 用には ./llm.ts で変換） */
+const REFLECTION_V2_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    understanding: {
+      type: 'string',
+      description: '今日のあなたへ：日記の言葉を引用した短い共感（必須、40-80文字程度）',
+    },
+    perspective: {
+      type: 'string',
+      description: '人生という視点で：人生の節目や深い日記の場合のみ（任意、80-120文字程度）',
+    },
+    insight: {
+      type: 'string',
+      description: '今日の気づき：直近日記の記述を日付つきで示した根拠と、断定しない仮説（任意、根拠がある場合のみ、50-90文字程度）',
+    },
+    experiments: {
+      type: 'array',
+      description: '明日、試してみるなら：きっかけ＋最初の動作の形の候補（任意、0〜3件、各20-40文字、番号なし）',
+      maxItems: 3,
+      items: { type: 'string' },
+    },
+    schemaVersion: {
+      type: 'integer',
+      description: 'スキーマバージョン（常に2）',
+    },
+  },
+  // experiments は必須（候補が無い日は空配列）。任意にすると perspective/insight だけで済ませがちなため
+  required: ['understanding', 'experiments'],
+  propertyOrdering: ['understanding', 'perspective', 'insight', 'experiments', 'schemaVersion'],
 };
 
 /**
@@ -828,8 +819,8 @@ interface GenerateReflectionRequest {
   currentAge: number;
   remainingYears: number;
   remainingDays: number;
-  /** 使用するAIモデル（エミュレーターでのみ有効。本番は常に DEFAULT_GEMINI_MODEL） */
-  model?: GeminiModel;
+  /** 使用するAIモデル（エミュレーターでのみ有効。本番は AI_PROVIDER に応じた既定モデル） */
+  model?: AiModel;
   /** 日記の日付（YYYY-MM-DD形式）- 利用制限チェック用 */
   diaryDate?: string;
   /** 利用制限チェックをスキップするか（エミュレーターでのみ有効） */
@@ -1402,7 +1393,7 @@ export function generateFallbackReflectionV1(params: GenerateReflectionRequest):
  */
 export const generateReflection = onCall(
   {
-    secrets: [geminiApiKey],
+    secrets: [geminiApiKey, anthropicApiKey],
     region: 'asia-northeast1', // 東京リージョン
     memory: '512MiB',
     minInstances: process.env.FUNCTIONS_MIN_INSTANCES ? parseInt(process.env.FUNCTIONS_MIN_INSTANCES) : 0,
@@ -1506,10 +1497,12 @@ export const generateReflection = onCall(
       console.log('[generateReflection] Skipping usage check (development mode)');
     }
 
-    const apiKey = geminiApiKey.value();
+    const apiKeys = { gemini: geminiApiKey.value(), claude: anthropicApiKey.value() };
+    // 使用するモデルの上書きはエミュレーターでのみ受け付ける（本番で高額モデルを指定されないように）
+    const modelOverride = isEmulator ? data.model : undefined;
 
-    if (!apiKey) {
-      console.error('GEMINI_API_KEY is not configured');
+    if (!hasLlmApiKey(apiKeys, modelOverride)) {
+      console.error(`${activeApiKeyName(modelOverride)} is not configured`);
       throw new HttpsError(
         'internal',
         'AIリフレクションの生成に失敗しました。もう一度お試しください。'
@@ -1520,163 +1513,51 @@ export const generateReflection = onCall(
       const recentContext = await recentContextPromise;
       console.log(`[generateReflection] Recent diary context: ${recentContext.length} entries`);
       const userPrompt = generateUserPrompt(data, recentContext, isValidDiaryDate ? diaryDate : undefined);
-      // 使用するモデルを決定。本番ではクライアントの指定を受け付けない（高額モデルを指定されないように）
-      const selectedModel: GeminiModel = (isEmulator && data.model) || DEFAULT_GEMINI_MODEL;
-      console.log('[generateReflection] Selected model:', selectedModel);
       console.log('[generateReflection] Using V2 schema');
-      console.log('[generateReflection] Calling Gemini API...');
 
-      // 共通設定を事前定義
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKey}`;
-      const generationConfig = {
-        ...getThinkingConfig(selectedModel),
-        temperature: 0.7,
-        maxOutputTokens: 4096, // 思考トークンも枠を消費するため 2048 → 4096 に拡大
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'object',
-          properties: {
-            understanding: {
-              type: 'string',
-              description: '今日のあなたへ：日記の言葉を引用した短い共感（必須、40-80文字程度）',
-            },
-            perspective: {
-              type: 'string',
-              description: '人生という視点で：人生の節目や深い日記の場合のみ（任意、80-120文字程度）',
-            },
-            insight: {
-              type: 'string',
-              description: '今日の気づき：直近日記の記述を日付つきで示した根拠と、断定しない仮説（任意、根拠がある場合のみ、50-90文字程度）',
-            },
-            experiments: {
-              type: 'array',
-              description: '明日、試してみるなら：きっかけ＋最初の動作の形の候補（任意、0〜3件、各20-40文字、番号なし）',
-              maxItems: 3,
-              items: { type: 'string' },
-            },
-            schemaVersion: {
-              type: 'integer',
-              description: 'スキーマバージョン（常に2）',
-            },
-          },
-          // experiments は必須（候補が無い日は空配列）。任意にすると perspective/insight だけで済ませがちなため
-          required: ['understanding', 'experiments'],
-          propertyOrdering: ['understanding', 'perspective', 'insight', 'experiments', 'schemaVersion'],
-        },
-      };
-      const safetySettings = DEFAULT_SAFETY_SETTINGS;
-      const fetchHeaders = { 'Content-Type': 'application/json' };
-
-      // systemInstruction方式の有効/無効（環境変数で恒久切替可能）
-      const useSystemInstruction = process.env.DISABLE_SYSTEM_INSTRUCTION !== 'true';
-
-      // Gemini APIにリクエストを送信（リトライ機能付き）
+      // リクエストを送信（リトライ機能付き）
       const maxRetries = 3;
       let lastError: Error | null = null;
       const observedFinishReasons = new Set<string>();
 
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          let response: Response;
+          const generated = await generateJson({
+            label: 'generateReflection',
+            systemPrompt: REFLECTION_SYSTEM_PROMPT_V2,
+            userPrompt,
+            schema: REFLECTION_V2_RESPONSE_SCHEMA,
+            temperature: 0.7,
+            maxOutputTokens: 4096, // 思考トークンも枠を消費するため 2048 → 4096 に拡大
+            timeoutMs: 40_000, // 関数のタイムアウト（60秒）内に収める
+            apiKeys,
+            modelOverride,
+            geminiModel: DEFAULT_GEMINI_MODEL,
+            geminiPromptMode: 'system-with-fallback',
+          });
 
-          if (useSystemInstruction) {
-            // systemInstruction方式を試行（Geminiサーバー側キャッシュが効く可能性あり）
-            try {
-              response = await fetch(apiUrl, {
-                method: 'POST',
-                headers: fetchHeaders,
-                body: JSON.stringify({
-                  systemInstruction: { parts: [{ text: REFLECTION_SYSTEM_PROMPT_V2 }] },
-                  contents: [{ parts: [{ text: userPrompt }] }],
-                  generationConfig,
-                  safetySettings,
-                }),
-              });
-
-              if (!response.ok) {
-                const errorText = await response.text();
-                throwIfGeminiBillingUnavailable(response.status);
-                throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
-              }
-            } catch (sysInstructionError) {
-              if (sysInstructionError instanceof HttpsError) {
-                throw sysInstructionError;
-              }
-              // systemInstruction方式が失敗した場合、旧方式（contents連結）にフォールバック
-              console.warn('[generateReflection] systemInstruction failed, falling back to combined prompt:', sysInstructionError);
-              const combinedPrompt = `${REFLECTION_SYSTEM_PROMPT_V2}\n\n---\n\n${userPrompt}`;
-              response = await fetch(apiUrl, {
-                method: 'POST',
-                headers: fetchHeaders,
-                body: JSON.stringify({
-                  contents: [{ parts: [{ text: combinedPrompt }] }],
-                  generationConfig,
-                  safetySettings,
-                }),
-              });
-
-              if (!response.ok) {
-                const errorText = await response.text();
-                console.error(`[generateReflection] Fallback also failed (attempt ${attempt}):`, response.status, errorText);
-                throwIfGeminiBillingUnavailable(response.status);
-                throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
-              }
-            }
-          } else {
-            // DISABLE_SYSTEM_INSTRUCTION=true の場合は旧方式のみ
-            const combinedPrompt = `${REFLECTION_SYSTEM_PROMPT_V2}\n\n---\n\n${userPrompt}`;
-            response = await fetch(apiUrl, {
-              method: 'POST',
-              headers: fetchHeaders,
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: combinedPrompt }] }],
-                generationConfig,
-                safetySettings,
-              }),
-            });
-
-            if (!response.ok) {
-              const errorText = await response.text();
-              console.error(`[generateReflection] Gemini API error (attempt ${attempt}):`, response.status, errorText);
-              throwIfGeminiBillingUnavailable(response.status);
-              throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
-            }
-          }
-
-          const responseData = await response.json();
-
-          // デバッグ: レスポンス全体をログ出力
-          console.log('[generateReflection] Full response:', JSON.stringify(responseData, null, 2));
-
-          // promptFeedback.blockReasonをチェック（プロンプト自体がブロックされた場合）
-          // candidates が空になるケースで、リトライしても無駄なので即座にHttpsErrorを投げる
-          const blockReason = responseData.promptFeedback?.blockReason;
-          if (blockReason && blockReason !== 'BLOCK_REASON_UNSPECIFIED') {
-            console.warn(`[generateReflection] Prompt blocked by safety filter: ${blockReason}`);
+          // プロンプト自体がブロックされた場合はリトライしても無駄なので即座にHttpsErrorを投げる
+          if (generated.finishReason === 'BLOCKED') {
             throw new HttpsError('internal', '安全性フィルタにより生成できませんでした。日記の内容を変更してお試しください。', {
               code: 'MODEL_SAFETY_BLOCKED',
               retryable: false,
             });
           }
 
-          // finishReasonをチェック
-          const candidate = responseData.candidates?.[0];
-          const finishReason = candidate?.finishReason;
-
-          if (finishReason && finishReason !== 'STOP') {
-            console.warn(`[generateReflection] Unexpected finishReason: ${finishReason}`);
-            observedFinishReasons.add(finishReason);
-            // SAFETY, MAX_TOKENS, RECITATIONなどの場合はリトライ
-            if (finishReason === 'SAFETY' || finishReason === 'MAX_TOKENS') {
-              throw new Error(`Generation stopped: ${finishReason}`);
+          if (generated.finishReason !== 'STOP') {
+            console.warn(`[generateReflection] Unexpected finishReason: ${generated.rawFinishReason}`);
+            observedFinishReasons.add(generated.finishReason);
+            // SAFETY, MAX_TOKENSの場合はリトライ
+            if (generated.finishReason === 'SAFETY' || generated.finishReason === 'MAX_TOKENS') {
+              throw new Error(`Generation stopped: ${generated.finishReason}`);
             }
           }
 
-          const content = extractAnswerText(candidate);
+          const content = generated.content;
 
           if (!content) {
-            console.error(`[generateReflection] Empty response from Gemini (attempt ${attempt})`);
-            throw new Error('Empty response from Gemini');
+            console.error(`[generateReflection] Empty response (attempt ${attempt})`);
+            throw new Error('Empty response');
           }
 
           console.log('[generateReflection] Raw content:', content);
@@ -1703,7 +1584,7 @@ export const generateReflection = onCall(
             ...(parsed.perspective && { perspective: parsed.perspective }),
             ...(parsed.tomorrow && { tomorrow: parsed.tomorrow }),
             generatedAt: new Date().toISOString(),
-            modelVersion: selectedModel,
+            modelVersion: generated.modelVersion,
             schemaVersion: 2,
           };
 
@@ -2315,7 +2196,7 @@ function generateFallbackWeeklyInsight(request: GenerateWeeklyInsightRequest): W
  */
 export const generateWeeklyInsight = onCall(
   {
-    secrets: [geminiApiKey],
+    secrets: [geminiApiKey, anthropicApiKey],
     region: 'asia-northeast1',
     memory: '256MiB',
     timeoutSeconds: 120, // 週次分析は時間がかかる可能性があるため長めに
@@ -2357,119 +2238,89 @@ export const generateWeeklyInsight = onCall(
       );
     }
 
-    const apiKey = geminiApiKey.value();
+    const apiKeys = { gemini: geminiApiKey.value(), claude: anthropicApiKey.value() };
 
-    if (!apiKey) {
-      console.error('GEMINI_API_KEY is not configured');
+    if (!hasLlmApiKey(apiKeys)) {
+      console.error(`${activeApiKeyName()} is not configured`);
       return generateFallbackWeeklyInsight(data);
     }
 
     try {
       const userPrompt = generateWeeklyInsightUserPrompt(data);
-      const combinedPrompt = `${WEEKLY_INSIGHT_SYSTEM_PROMPT}\n\n---\n\n${userPrompt}`;
 
-      console.log('[generateWeeklyInsight] Calling Gemini API...');
-
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [{ text: combinedPrompt }],
-              },
-            ],
-            safetySettings: DEFAULT_SAFETY_SETTINGS,
-            generationConfig: {
-              ...getThinkingConfig(DEFAULT_GEMINI_MODEL),
-              temperature: 0.8, // 創造性と安定性のバランス
-              maxOutputTokens: 8192, // 十分な出力枠を確保
-              responseMimeType: 'application/json',
-              responseSchema: {
+      const generated = await generateJson({
+        label: 'generateWeeklyInsight',
+        systemPrompt: WEEKLY_INSIGHT_SYSTEM_PROMPT,
+        userPrompt,
+        schema: {
+          type: 'object',
+          properties: {
+            summary: {
+              type: 'string',
+              description: 'この週のハイライトと温かい締め（150-220文字）。対象期間を明記し、日記の言葉を「」で2つ以上引用する'
+            },
+            patterns: {
+              type: 'array',
+              description: '発見したパターン（2-3個）。深い洞察とexamples必須',
+              items: {
                 type: 'object',
                 properties: {
-                  summary: {
+                  type: {
                     type: 'string',
-                    description: 'この週のハイライトと温かい締め（150-220文字）。対象期間を明記し、日記の言葉を「」で2つ以上引用する'
+                    enum: ['positive_theme', 'growth_area', 'time_awareness', 'relationship', 'self_care', 'intention_action']
                   },
-                  patterns: {
+                  title: {
+                    type: 'string',
+                    description: 'パターンのタイトル（8-15文字）'
+                  },
+                  description: {
+                    type: 'string',
+                    description: 'パターンの説明（80-120文字）。日記の言葉を「」で引用し、深い洞察を提供'
+                  },
+                  examples: {
                     type: 'array',
-                    description: '発見したパターン（2-3個）。深い洞察とexamples必須',
+                    description: '引用例（1-2個、必須）',
                     items: {
                       type: 'object',
                       properties: {
-                        type: {
-                          type: 'string',
-                          enum: ['positive_theme', 'growth_area', 'time_awareness', 'relationship', 'self_care', 'intention_action']
-                        },
-                        title: {
-                          type: 'string',
-                          description: 'パターンのタイトル（8-15文字）'
-                        },
-                        description: {
-                          type: 'string',
-                          description: 'パターンの説明（80-120文字）。日記の言葉を「」で引用し、深い洞察を提供'
-                        },
-                        examples: {
-                          type: 'array',
-                          description: '引用例（1-2個、必須）',
-                          items: {
-                            type: 'object',
-                            properties: {
-                              date: { type: 'string' },
-                              quote: { type: 'string' },
-                            },
-                            required: ['date', 'quote'],
-                          },
-                        },
-                        frequency: {
-                          type: 'integer',
-                          description: '出現回数'
-                        },
+                        date: { type: 'string' },
+                        quote: { type: 'string' },
                       },
-                      required: ['type', 'title', 'description', 'examples'],
+                      required: ['date', 'quote'],
                     },
                   },
-                  question: {
-                    type: 'string',
-                    description: '次の週への具体的なアクション提案（60-100文字）。背景説明 + 「〜してみませんか？」の形式で'
+                  frequency: {
+                    type: 'integer',
+                    description: '出現回数'
                   },
                 },
-                required: ['summary', 'patterns', 'question'],
+                required: ['type', 'title', 'description', 'examples'],
               },
             },
-          }),
-        }
-      );
+            question: {
+              type: 'string',
+              description: '次の週への具体的なアクション提案（60-100文字）。背景説明 + 「〜してみませんか？」の形式で'
+            },
+          },
+          required: ['summary', 'patterns', 'question'],
+        },
+        temperature: 0.8,
+        maxOutputTokens: 8192,
+        timeoutMs: 100_000, // 関数のタイムアウト（120秒）内に収める
+        apiKeys,
+        geminiModel: DEFAULT_GEMINI_MODEL,
+        geminiPromptMode: 'combined',
+      });
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('[generateWeeklyInsight] Gemini API error:', response.status, errorText);
-        throw new Error(`Gemini API error: ${response.status}`);
-      }
-
-      const responseData = await response.json();
-
-      // promptFeedback.blockReasonをチェック（プロンプト自体がブロックされた場合）
-      const blockReason = responseData.promptFeedback?.blockReason;
-      if (blockReason && blockReason !== 'BLOCK_REASON_UNSPECIFIED') {
-        console.warn(`[generateWeeklyInsight] Prompt blocked by safety filter: ${blockReason}`);
+      // プロンプト自体がブロックされた場合
+      if (generated.finishReason === 'BLOCKED') {
         return generateFallbackWeeklyInsight(data);
       }
 
-      // レスポンスの詳細をログ出力（デバッグ用）
-      const finishReason = responseData.candidates?.[0]?.finishReason;
-      console.log('[generateWeeklyInsight] Finish reason:', finishReason);
-      console.log('[generateWeeklyInsight] usageMetadata:', JSON.stringify(responseData.usageMetadata));
-
-      const content = extractAnswerText(responseData.candidates?.[0]);
+      const content = generated.content;
 
       if (!content) {
-        console.error('[generateWeeklyInsight] Empty response from Gemini. Full response:', JSON.stringify(responseData));
+        console.error('[generateWeeklyInsight] Empty response');
         return generateFallbackWeeklyInsight(data);
       }
 
@@ -2487,7 +2338,7 @@ export const generateWeeklyInsight = onCall(
         patterns: parsed.patterns,
         question: parsed.question,
         generatedAt: new Date().toISOString(),
-        modelVersion: DEFAULT_GEMINI_MODEL,
+        modelVersion: generated.modelVersion,
       };
 
       console.log('[generateWeeklyInsight] Success');
@@ -2786,7 +2637,7 @@ ${analysisHints}
  */
 export const generateWeeklyInsightV2 = onCall(
   {
-    secrets: [geminiApiKey],
+    secrets: [geminiApiKey, anthropicApiKey],
     region: 'asia-northeast1',
     memory: '256MiB',
     timeoutSeconds: 120,
@@ -2854,139 +2705,109 @@ export const generateWeeklyInsightV2 = onCall(
 
     const isRegenerate = hasExistingGeneration;
 
-    const apiKey = geminiApiKey.value();
+    const apiKeys = { gemini: geminiApiKey.value(), claude: anthropicApiKey.value() };
 
-    if (!apiKey) {
-      console.error('GEMINI_API_KEY is not configured');
+    if (!hasLlmApiKey(apiKeys)) {
+      console.error(`${activeApiKeyName()} is not configured`);
       await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
       return generateFallbackWeeklyInsightV2(data);
     }
 
     try {
       const userPrompt = generateWeeklyInsightV2UserPrompt(data);
-      const combinedPrompt = `${WEEKLY_INSIGHT_SYSTEM_PROMPT_V2}\n\n---\n\n${userPrompt}`;
 
-      console.log('[generateWeeklyInsightV2] Calling Gemini API...');
-
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [{ text: combinedPrompt }],
-              },
-            ],
-            safetySettings: DEFAULT_SAFETY_SETTINGS,
-            generationConfig: {
-              ...getThinkingConfig(DEFAULT_GEMINI_MODEL),
-              temperature: 0.8,
-              maxOutputTokens: 8192,
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'object',
-                properties: {
-                  intentionToAction: {
+      const generated = await generateJson({
+        label: 'generateWeeklyInsightV2',
+        systemPrompt: WEEKLY_INSIGHT_SYSTEM_PROMPT_V2,
+        userPrompt,
+        schema: {
+          type: 'object',
+          properties: {
+            intentionToAction: {
+              type: 'object',
+              properties: {
+                achieved: {
+                  type: 'array',
+                  items: {
                     type: 'object',
                     properties: {
-                      achieved: {
-                        type: 'array',
-                        items: {
-                          type: 'object',
-                          properties: {
-                            intentionDate: { type: 'string' },
-                            intention: { type: 'string' },
-                            achievedDate: { type: 'string' },
-                            achievement: { type: 'string' },
-                          },
-                          required: ['intentionDate', 'intention', 'achievedDate', 'achievement'],
-                        },
-                      },
-                      successAnalysis: { type: 'string' },
-                      celebration: { type: 'string' },
+                      intentionDate: { type: 'string' },
+                      intention: { type: 'string' },
+                      achievedDate: { type: 'string' },
+                      achievement: { type: 'string' },
                     },
-                    required: ['achieved', 'successAnalysis', 'celebration'],
+                    required: ['intentionDate', 'intention', 'achievedDate', 'achievement'],
                   },
-                  patterns: {
+                },
+                successAnalysis: { type: 'string' },
+                celebration: { type: 'string' },
+              },
+              required: ['achieved', 'successAnalysis', 'celebration'],
+            },
+            patterns: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  type: {
+                    type: 'string',
+                    enum: ['positive_theme', 'growth_area', 'time_awareness', 'relationship', 'self_care', 'work_life', 'intention_action'],
+                  },
+                  title: { type: 'string' },
+                  description: { type: 'string' },
+                  examples: {
                     type: 'array',
                     items: {
                       type: 'object',
                       properties: {
-                        type: {
-                          type: 'string',
-                          enum: ['positive_theme', 'growth_area', 'time_awareness', 'relationship', 'self_care', 'work_life', 'intention_action'],
-                        },
-                        title: { type: 'string' },
-                        description: { type: 'string' },
-                        examples: {
-                          type: 'array',
-                          items: {
-                            type: 'object',
-                            properties: {
-                              date: { type: 'string' },
-                              quote: { type: 'string' },
-                            },
-                            required: ['date', 'quote'],
-                          },
-                        },
-                        insight: { type: 'string' },
+                        date: { type: 'string' },
+                        quote: { type: 'string' },
                       },
-                      required: ['type', 'title', 'description', 'examples', 'insight'],
+                      required: ['date', 'quote'],
                     },
                   },
-                  actionSuggestion: {
-                    type: 'object',
-                    properties: {
-                      mainSuggestion: {
-                        type: 'object',
-                        properties: {
-                          action: { type: 'string' },
-                          reason: { type: 'string' },
-                          suggestedTiming: { type: 'string' },
-                        },
-                        required: ['action', 'reason', 'suggestedTiming'],
-                      },
-                      keepDoing: { type: 'string' },
-                    },
-                    required: ['mainSuggestion'],
-                  },
+                  insight: { type: 'string' },
                 },
-                required: ['intentionToAction', 'patterns', 'actionSuggestion'],
+                required: ['type', 'title', 'description', 'examples', 'insight'],
               },
             },
-          }),
-        }
-      );
+            actionSuggestion: {
+              type: 'object',
+              properties: {
+                mainSuggestion: {
+                  type: 'object',
+                  properties: {
+                    action: { type: 'string' },
+                    reason: { type: 'string' },
+                    suggestedTiming: { type: 'string' },
+                  },
+                  required: ['action', 'reason', 'suggestedTiming'],
+                },
+                keepDoing: { type: 'string' },
+              },
+              required: ['mainSuggestion'],
+            },
+          },
+          required: ['intentionToAction', 'patterns', 'actionSuggestion'],
+        },
+        temperature: 0.8,
+        maxOutputTokens: 8192,
+        timeoutMs: 100_000, // 関数のタイムアウト（120秒）内に収める
+        apiKeys,
+        geminiModel: DEFAULT_GEMINI_MODEL,
+        geminiPromptMode: 'combined',
+      });
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('[generateWeeklyInsightV2] Gemini API error:', response.status, errorText);
-        throwIfGeminiBillingUnavailable(response.status);
-        throw new Error(`Gemini API error: ${response.status}`);
-      }
-
-      const responseData = await response.json();
-
-      // promptFeedback.blockReasonをチェック（プロンプト自体がブロックされた場合）
-      const blockReasonV2 = responseData.promptFeedback?.blockReason;
-      if (blockReasonV2 && blockReasonV2 !== 'BLOCK_REASON_UNSPECIFIED') {
-        console.warn(`[generateWeeklyInsightV2] Prompt blocked by safety filter: ${blockReasonV2}`);
+      // プロンプト自体がブロックされた場合
+      if (generated.finishReason === 'BLOCKED') {
         await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
         return generateFallbackWeeklyInsightV2(data);
       }
 
-      const finishReason = responseData.candidates?.[0]?.finishReason;
-      console.log('[generateWeeklyInsightV2] Finish reason:', finishReason);
-      console.log('[generateWeeklyInsightV2] usageMetadata:', JSON.stringify(responseData.usageMetadata));
-
-      const content = extractAnswerText(responseData.candidates?.[0]);
+      const content = generated.content;
 
       if (!content) {
-        console.error('[generateWeeklyInsightV2] Empty response from Gemini');
+        console.error('[generateWeeklyInsightV2] Empty response');
         await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
         return generateFallbackWeeklyInsightV2(data);
       }
@@ -3006,7 +2827,7 @@ export const generateWeeklyInsightV2 = onCall(
         patterns: parsed.patterns,
         actionSuggestion: parsed.actionSuggestion,
         generatedAt: new Date().toISOString(),
-        modelVersion: DEFAULT_GEMINI_MODEL,
+        modelVersion: generated.modelVersion,
         schemaVersion: 2,
       };
 
@@ -3541,7 +3362,7 @@ function generateFallbackWeeklyInsightV3(
  */
 export const generateWeeklyInsightV3 = onCall(
   {
-    secrets: [geminiApiKey],
+    secrets: [geminiApiKey, anthropicApiKey],
     region: 'asia-northeast1',
     memory: '256MiB',
     timeoutSeconds: 120,
@@ -3599,63 +3420,45 @@ export const generateWeeklyInsightV3 = onCall(
     const isRegenerate = hasExistingGeneration;
     const habitContext = await loadWeeklyHabitContext(uid, weekStartDate, weekEndDate, data.habits, data.weeklyGoals);
 
-    const apiKey = geminiApiKey.value();
-    if (!apiKey) {
-      console.error('GEMINI_API_KEY is not configured');
+    const apiKeys = { gemini: geminiApiKey.value(), claude: anthropicApiKey.value() };
+
+    if (!hasLlmApiKey(apiKeys)) {
+      console.error(`${activeApiKeyName()} is not configured`);
       await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
       return generateFallbackWeeklyInsightV3(data, habitContext);
     }
 
     try {
       const userPrompt = generateWeeklyInsightV3UserPrompt(data, habitContext);
-      const combinedPrompt = `${WEEKLY_INSIGHT_SYSTEM_PROMPT_V3}\n\n---\n\n${userPrompt}`;
 
-      console.log('[generateWeeklyInsightV3] Calling Gemini API...');
+      const generated = await generateJson({
+        label: 'generateWeeklyInsightV3',
+        systemPrompt: WEEKLY_INSIGHT_SYSTEM_PROMPT_V3,
+        userPrompt,
+        schema: WEEKLY_INSIGHT_V3_RESPONSE_SCHEMA,
+        temperature: 0.8,
+        maxOutputTokens: 4096,
+        timeoutMs: 100_000, // 関数のタイムアウト（120秒）内に収める
+        apiKeys,
+        geminiModel: DEFAULT_GEMINI_MODEL,
+        geminiPromptMode: 'combined',
+      });
 
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: combinedPrompt }] }],
-            safetySettings: DEFAULT_SAFETY_SETTINGS,
-            generationConfig: {
-              ...getThinkingConfig(DEFAULT_GEMINI_MODEL),
-              temperature: 0.8,
-              maxOutputTokens: 4096,
-              responseMimeType: 'application/json',
-              responseSchema: WEEKLY_INSIGHT_V3_RESPONSE_SCHEMA,
-            },
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('[generateWeeklyInsightV3] Gemini API error:', response.status, errorText);
-        throwIfGeminiBillingUnavailable(response.status);
-        throw new Error(`Gemini API error: ${response.status}`);
-      }
-
-      const responseData = await response.json();
-
-      const blockReason = responseData.promptFeedback?.blockReason;
-      if (blockReason && blockReason !== 'BLOCK_REASON_UNSPECIFIED') {
-        console.warn(`[generateWeeklyInsightV3] Prompt blocked by safety filter: ${blockReason}`);
+      // プロンプト自体がブロックされた場合
+      if (generated.finishReason === 'BLOCKED') {
         await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
         return generateFallbackWeeklyInsightV3(data, habitContext);
       }
 
-      console.log('[generateWeeklyInsightV3] Finish reason:', responseData.candidates?.[0]?.finishReason);
-      console.log('[generateWeeklyInsightV3] usageMetadata:', JSON.stringify(responseData.usageMetadata));
+      const content = generated.content;
 
-      const content = extractAnswerText(responseData.candidates?.[0]);
       if (!content) {
-        console.error('[generateWeeklyInsightV3] Empty response from Gemini');
+        console.error('[generateWeeklyInsightV3] Empty response');
         await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
         return generateFallbackWeeklyInsightV3(data, habitContext);
       }
+
+      console.log('[generateWeeklyInsightV3] Response length:', content.length, 'chars');
 
       const parsed = parseWeeklyInsightV3Response(content);
       if (!parsed) {
@@ -3667,7 +3470,7 @@ export const generateWeeklyInsightV3 = onCall(
       const result: WeeklyInsightResponseV3 = {
         ...parsed,
         generatedAt: new Date().toISOString(),
-        modelVersion: DEFAULT_GEMINI_MODEL,
+        modelVersion: generated.modelVersion,
         schemaVersion: 3,
       };
 
@@ -4588,7 +4391,7 @@ ${year}年${month}月の自分より`;
  */
 export const generateMonthlyInsight = onCall(
   {
-    secrets: [geminiApiKey],
+    secrets: [geminiApiKey, anthropicApiKey],
     region: 'asia-northeast1',
     memory: '512MiB',
     timeoutSeconds: 180, // 月次分析は時間がかかる可能性があるため長めに
@@ -4631,200 +4434,171 @@ export const generateMonthlyInsight = onCall(
       );
     }
 
-    const apiKey = geminiApiKey.value();
+    const apiKeys = { gemini: geminiApiKey.value(), claude: anthropicApiKey.value() };
 
-    if (!apiKey) {
-      console.error('GEMINI_API_KEY is not configured');
+    if (!hasLlmApiKey(apiKeys)) {
+      console.error(`${activeApiKeyName()} is not configured`);
       return generateFallbackMonthlyInsight(data);
     }
 
     try {
       const userPrompt = generateMonthlyInsightUserPrompt(data);
-      const combinedPrompt = `${MONTHLY_INSIGHT_SYSTEM_PROMPT}\n\n---\n\n${userPrompt}`;
 
-      console.log('[generateMonthlyInsight] Calling Gemini API...');
-
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [{ text: combinedPrompt }],
+      const generated = await generateJson({
+        label: 'generateMonthlyInsight',
+        systemPrompt: MONTHLY_INSIGHT_SYSTEM_PROMPT,
+        userPrompt,
+        schema: {
+          type: 'object',
+          properties: {
+            // セクション1: 人生の中のこの月
+            lifeContextSummary: {
+              type: 'string',
+              description: '人生の中のこの月（150-200文字）。残り寿命における希少性、日記の引用、温かい締め'
+            },
+            // セクション2: 月のストーリーライン
+            storyline: {
+              type: 'object',
+              description: '1ヶ月を月初・月中・月末の3時期で振り返る',
+              properties: {
+                beginning: {
+                  type: 'object',
+                  properties: {
+                    period: { type: 'string', description: '期間（例：月初 1〜10日）' },
+                    summary: { type: 'string', description: 'この時期の傾向や空気感（30-50文字）' },
+                    keyQuote: { type: 'string', description: 'この時期を象徴する日記の引用' },
+                    mood: { type: 'string', enum: ['busy', 'peaceful', 'challenging', 'growing', 'joyful', 'reflective'] }
+                  },
+                  required: ['period', 'summary', 'mood']
+                },
+                middle: {
+                  type: 'object',
+                  properties: {
+                    period: { type: 'string', description: '期間（例：月中 11〜20日）' },
+                    summary: { type: 'string' },
+                    keyQuote: { type: 'string' },
+                    mood: { type: 'string', enum: ['busy', 'peaceful', 'challenging', 'growing', 'joyful', 'reflective'] }
+                  },
+                  required: ['period', 'summary', 'mood']
+                },
+                end: {
+                  type: 'object',
+                  properties: {
+                    period: { type: 'string', description: '期間（例：月末 21〜31日）' },
+                    summary: { type: 'string' },
+                    keyQuote: { type: 'string' },
+                    mood: { type: 'string', enum: ['busy', 'peaceful', 'challenging', 'growing', 'joyful', 'reflective'] }
+                  },
+                  required: ['period', 'summary', 'mood']
+                }
               },
-            ],
-            safetySettings: DEFAULT_SAFETY_SETTINGS,
-            generationConfig: {
-              ...getThinkingConfig(DEFAULT_GEMINI_MODEL),
-              temperature: 0.8, // 創造性を高めて手紙の質を向上
-              maxOutputTokens: 16384, // 出力量増加に対応
-              responseMimeType: 'application/json',
-              responseSchema: {
+              required: ['beginning', 'middle', 'end']
+            },
+            // セクション3: 価値観の発見（パーセンテージ廃止）
+            valueDiscovery: {
+              type: 'object',
+              description: '日記から発見した価値観（順位で表現、パーセンテージなし）',
+              properties: {
+                primaryValue: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string', description: '価値観の名前（例：家族との繋がり）' },
+                    evidence: {
+                      type: 'array',
+                      description: 'この価値観を示す日記の引用（2-3個）',
+                      items: { type: 'string' }
+                    },
+                    insight: { type: 'string', description: 'この価値観についての洞察（50-80文字）' }
+                  },
+                  required: ['name', 'evidence', 'insight']
+                },
+                secondaryValues: {
+                  type: 'array',
+                  description: '2番目以降の価値観（2-3個）',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      name: { type: 'string' },
+                      briefEvidence: { type: 'string', description: '簡潔な根拠（具体的な引用や傾向）' }
+                    },
+                    required: ['name', 'briefEvidence']
+                  }
+                },
+                hiddenInsight: { type: 'string', description: 'ユーザーが気づいていなさそうな発見（80-120文字）' }
+              },
+              required: ['primaryValue', 'secondaryValues', 'hiddenInsight']
+            },
+            // セクション4: ハイライト
+            highlights: {
+              type: 'array',
+              description: '特に印象的だった日（2-4個）',
+              items: {
                 type: 'object',
                 properties: {
-                  // セクション1: 人生の中のこの月
-                  lifeContextSummary: {
+                  date: { type: 'string', description: '日付（YYYY-MM-DD）' },
+                  type: {
                     type: 'string',
-                    description: '人生の中のこの月（150-200文字）。残り寿命における希少性、日記の引用、温かい締め'
+                    enum: ['achievement', 'connection', 'discovery', 'turning_point']
                   },
-                  // セクション2: 月のストーリーライン
-                  storyline: {
-                    type: 'object',
-                    description: '1ヶ月を月初・月中・月末の3時期で振り返る',
-                    properties: {
-                      beginning: {
-                        type: 'object',
-                        properties: {
-                          period: { type: 'string', description: '期間（例：月初 1〜10日）' },
-                          summary: { type: 'string', description: 'この時期の傾向や空気感（30-50文字）' },
-                          keyQuote: { type: 'string', description: 'この時期を象徴する日記の引用' },
-                          mood: { type: 'string', enum: ['busy', 'peaceful', 'challenging', 'growing', 'joyful', 'reflective'] }
-                        },
-                        required: ['period', 'summary', 'mood']
-                      },
-                      middle: {
-                        type: 'object',
-                        properties: {
-                          period: { type: 'string', description: '期間（例：月中 11〜20日）' },
-                          summary: { type: 'string' },
-                          keyQuote: { type: 'string' },
-                          mood: { type: 'string', enum: ['busy', 'peaceful', 'challenging', 'growing', 'joyful', 'reflective'] }
-                        },
-                        required: ['period', 'summary', 'mood']
-                      },
-                      end: {
-                        type: 'object',
-                        properties: {
-                          period: { type: 'string', description: '期間（例：月末 21〜31日）' },
-                          summary: { type: 'string' },
-                          keyQuote: { type: 'string' },
-                          mood: { type: 'string', enum: ['busy', 'peaceful', 'challenging', 'growing', 'joyful', 'reflective'] }
-                        },
-                        required: ['period', 'summary', 'mood']
-                      }
-                    },
-                    required: ['beginning', 'middle', 'end']
-                  },
-                  // セクション3: 価値観の発見（パーセンテージ廃止）
-                  valueDiscovery: {
-                    type: 'object',
-                    description: '日記から発見した価値観（順位で表現、パーセンテージなし）',
-                    properties: {
-                      primaryValue: {
-                        type: 'object',
-                        properties: {
-                          name: { type: 'string', description: '価値観の名前（例：家族との繋がり）' },
-                          evidence: {
-                            type: 'array',
-                            description: 'この価値観を示す日記の引用（2-3個）',
-                            items: { type: 'string' }
-                          },
-                          insight: { type: 'string', description: 'この価値観についての洞察（50-80文字）' }
-                        },
-                        required: ['name', 'evidence', 'insight']
-                      },
-                      secondaryValues: {
-                        type: 'array',
-                        description: '2番目以降の価値観（2-3個）',
-                        items: {
-                          type: 'object',
-                          properties: {
-                            name: { type: 'string' },
-                            briefEvidence: { type: 'string', description: '簡潔な根拠（具体的な引用や傾向）' }
-                          },
-                          required: ['name', 'briefEvidence']
-                        }
-                      },
-                      hiddenInsight: { type: 'string', description: 'ユーザーが気づいていなさそうな発見（80-120文字）' }
-                    },
-                    required: ['primaryValue', 'secondaryValues', 'hiddenInsight']
-                  },
-                  // セクション4: ハイライト
-                  highlights: {
-                    type: 'array',
-                    description: '特に印象的だった日（2-4個）',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        date: { type: 'string', description: '日付（YYYY-MM-DD）' },
-                        type: {
-                          type: 'string',
-                          enum: ['achievement', 'connection', 'discovery', 'turning_point']
-                        },
-                        title: { type: 'string', description: 'タイトル（15-25文字、詩的に）' },
-                        description: { type: 'string', description: '説明（50-80文字）' },
-                        quote: { type: 'string', description: '日記からの引用' },
-                      },
-                      required: ['date', 'type', 'title', 'description', 'quote'],
-                    },
-                  },
-                  // セクション5: 未来の自分への手紙
-                  letterToFutureSelf: {
-                    type: 'string',
-                    description: '1年後の自分への手紙（200-300文字）。「1年後の自分へ。」で始め、日記の言葉を引用し、「○年○月の自分より」で終える'
-                  },
-                  // セクション6: 成長と課題
-                  growth: {
-                    type: 'object',
-                    description: '成長と課題',
-                    properties: {
-                      improvements: {
-                        type: 'array',
-                        description: '成長した点（2-3個、各30-50文字）',
-                        items: { type: 'string' },
-                      },
-                      challenges: {
-                        type: 'array',
-                        description: '次の月の課題（2-3個、各30-50文字）',
-                        items: { type: 'string' },
-                      },
-                      transformation: {
-                        type: 'string',
-                        description: '月初→月末の変化（50-80文字）',
-                      },
-                    },
-                    required: ['improvements', 'challenges', 'transformation'],
-                  },
-                  // セクション7: 問いかけ
-                  question: {
-                    type: 'string',
-                    description: '次の月への具体的なアクション提案（60-100文字）'
-                  },
+                  title: { type: 'string', description: 'タイトル（15-25文字、詩的に）' },
+                  description: { type: 'string', description: '説明（50-80文字）' },
+                  quote: { type: 'string', description: '日記からの引用' },
                 },
-                required: ['lifeContextSummary', 'storyline', 'valueDiscovery', 'highlights', 'letterToFutureSelf', 'growth', 'question'],
+                required: ['date', 'type', 'title', 'description', 'quote'],
               },
             },
-          }),
-        }
-      );
+            // セクション5: 未来の自分への手紙
+            letterToFutureSelf: {
+              type: 'string',
+              description: '1年後の自分への手紙（200-300文字）。「1年後の自分へ。」で始め、日記の言葉を引用し、「○年○月の自分より」で終える'
+            },
+            // セクション6: 成長と課題
+            growth: {
+              type: 'object',
+              description: '成長と課題',
+              properties: {
+                improvements: {
+                  type: 'array',
+                  description: '成長した点（2-3個、各30-50文字）',
+                  items: { type: 'string' },
+                },
+                challenges: {
+                  type: 'array',
+                  description: '次の月の課題（2-3個、各30-50文字）',
+                  items: { type: 'string' },
+                },
+                transformation: {
+                  type: 'string',
+                  description: '月初→月末の変化（50-80文字）',
+                },
+              },
+              required: ['improvements', 'challenges', 'transformation'],
+            },
+            // セクション7: 問いかけ
+            question: {
+              type: 'string',
+              description: '次の月への具体的なアクション提案（60-100文字）'
+            },
+          },
+          required: ['lifeContextSummary', 'storyline', 'valueDiscovery', 'highlights', 'letterToFutureSelf', 'growth', 'question'],
+        },
+        temperature: 0.8,
+        maxOutputTokens: 16384,
+        timeoutMs: 160_000, // 関数のタイムアウト（180秒）内に収める
+        apiKeys,
+        geminiModel: DEFAULT_GEMINI_MODEL,
+        geminiPromptMode: 'combined',
+      });
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('[generateMonthlyInsight] Gemini API error:', response.status, errorText);
-        throw new Error(`Gemini API error: ${response.status}`);
-      }
-
-      const responseData = await response.json();
-
-      // promptFeedback.blockReasonをチェック（プロンプト自体がブロックされた場合）
-      const monthlyBlockReason = responseData.promptFeedback?.blockReason;
-      if (monthlyBlockReason && monthlyBlockReason !== 'BLOCK_REASON_UNSPECIFIED') {
-        console.warn(`[generateMonthlyInsight] Prompt blocked by safety filter: ${monthlyBlockReason}`);
+      // プロンプト自体がブロックされた場合
+      if (generated.finishReason === 'BLOCKED') {
         return generateFallbackMonthlyInsight(data);
       }
 
-      const finishReason = responseData.candidates?.[0]?.finishReason;
-      console.log('[generateMonthlyInsight] Finish reason:', finishReason);
-      console.log('[generateMonthlyInsight] usageMetadata:', JSON.stringify(responseData.usageMetadata));
-
-      const content = extractAnswerText(responseData.candidates?.[0]);
+      const content = generated.content;
 
       if (!content) {
-        console.error('[generateMonthlyInsight] Empty response from Gemini');
+        console.error('[generateMonthlyInsight] Empty response');
         return generateFallbackMonthlyInsight(data);
       }
 
