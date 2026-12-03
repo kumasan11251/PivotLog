@@ -89,7 +89,7 @@ export const faqItems = [
   },
   {
     question: 'AI機能ではどんなデータが送信されますか？',
-    answer: 'AI機能の利用時のみ、日記の内容と年齢・目標寿命がGoogle Gemini APIに送信され、気づきやレポート生成に使われます。',
+    answer: 'AI機能の利用時のみ、日記の内容と年齢・目標寿命がAnthropicのClaude APIに送信され、気づきやレポート生成に使われます。',
   },
   {
     question: '対応している端末は何ですか？',

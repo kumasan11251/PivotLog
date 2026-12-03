@@ -56,7 +56,7 @@ const AIConsentModal: React.FC<AIConsentModalProps> = ({
             {/* 説明文 */}
             <View style={styles.content}>
               <Text style={[styles.description, { color: themeColors.text.primary }]}>
-                この機能では、あなたの日記の内容をAI（Google Gemini）で分析し、気づきを生成します。
+                この機能では、あなたの日記の内容をAI（Anthropic の Claude）で分析し、気づきを生成します。
               </Text>
 
               <View style={[styles.infoBox, { backgroundColor: `${themeColors.primary}10` }]}>

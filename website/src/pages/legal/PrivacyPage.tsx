@@ -12,7 +12,7 @@ import {
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title="プライバシーポリシー" updated="最終更新日: 2026年7月18日">
+    <LegalLayout title="プライバシーポリシー" updated="最終更新日: 2026年12月3日">
       <LegalParagraph>
         PivotLog（以下「本アプリ」）は、ユーザーのプライバシーを尊重し、個人情報の保護に努めています。本プライバシーポリシーは、本アプリがどのような情報を収集し、どのように使用するかを説明します。
       </LegalParagraph>
@@ -68,10 +68,10 @@ export function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="3. AI機能について">
-        <LegalParagraph>本アプリでは、Google Gemini APIを使用したAI機能を提供しています。</LegalParagraph>
+        <LegalParagraph>本アプリでは、Anthropic, PBC が提供する Claude API を使用したAI機能を提供しています。</LegalParagraph>
 
         <LegalSubheading>3.1 送信されるデータ</LegalSubheading>
-        <LegalParagraph>AI機能を使用する際、以下のデータがGoogle Gemini APIに送信されます：</LegalParagraph>
+        <LegalParagraph>AI機能を使用する際、以下のデータがClaude APIに送信されます：</LegalParagraph>
         <LegalList>
           <li>日記に入力された内容（良かったこと、後悔、明日やりたいこと）</li>
           <li>ユーザーの年齢と目標寿命（パーソナライズのため）</li>
@@ -81,29 +81,32 @@ export function PrivacyPage() {
         <LegalList>
           <li>日記の内容を分析し、今日の気づきや週間・月間ふりかえりを生成するためにのみ使用されます</li>
           <li>
-            本アプリは有料（Paid Services）として Gemini API を利用しており、
-            <LegalLink href="https://ai.google.dev/gemini-api/terms">Gemini API 追加利用規約</LegalLink>
-            の Paid Services 条項に基づき、送信されたプロンプトおよびその応答が Google の製品改善（AIモデルの学習等）に使用されることはありません
+            本アプリは Anthropic の商用API（Claude API）を利用しており、
+            <LegalLink href="https://www.anthropic.com/legal/commercial-terms">Anthropic 商用利用規約（Commercial Terms of Service）</LegalLink>
+            に基づき、送信されたプロンプトおよびその応答が AIモデルの学習に使用されることはありません
           </li>
           <li>
-            ただし、安全性の確保・不正利用の防止等の目的で、Googleの規約に基づき限定的な期間ログが保持される場合があります
+            送信されたプロンプトおよびその応答は、Anthropic の規定により、受信・生成から30日以内に Anthropic のサーバーから自動的に削除されます
+          </li>
+          <li>
+            ただし、Anthropic の利用ポリシーに違反するおそれがあると自動的に判定された場合は、安全性の確保・不正利用の防止のため、最長2年間保持される場合があります
           </li>
         </LegalList>
 
         <LegalSubheading>3.3 データの保存</LegalSubheading>
         <LegalList>
           <li>生成された内容はお客様のアカウントに紐づけて保存されます</li>
-          <li>元の日記内容がGoogleに永続的に保存されることはありません</li>
+          <li>元の日記内容がAnthropicに永続的に保存されることはありません</li>
         </LegalList>
 
         <LegalSubheading>3.4 第三者への提供</LegalSubheading>
         <LegalList>
-          <li>日記の内容はGoogle Gemini APIに送信されます</li>
-          <li>Gemini API 追加利用規約（Paid Services条項を含む）に基づいて処理されます</li>
+          <li>日記の内容は Anthropic, PBC（米国）の Claude API に送信されます</li>
+          <li>Anthropic 商用利用規約およびデータ処理補遺（Data Processing Addendum）に基づいて処理されます</li>
           <li>
             詳細:{' '}
-            <LegalLink href="https://ai.google.dev/gemini-api/terms">
-              https://ai.google.dev/gemini-api/terms
+            <LegalLink href="https://www.anthropic.com/legal/commercial-terms">
+              https://www.anthropic.com/legal/commercial-terms
             </LegalLink>
           </li>
         </LegalList>
@@ -145,7 +148,7 @@ export function PrivacyPage() {
           </li>
           <li>自動バックアップに含まれるデータについても、バックアップの保持期間（最大180日）の経過後に消去されます</li>
           <li>
-            Cloud Functions経由でGoogle Gemini APIに送信された日記データは、Gemini API 追加利用規約の Paid Services 条項に基づき、Google の製品改善（AIモデルの学習等）には使用されません。ただし、安全性の確保・不正利用の防止等の目的で、Googleの規約に基づき限定的な期間ログが保持される場合があります
+            Cloud Functions経由でClaude APIに送信された日記データは、AIモデルの学習には使用されず、受信・生成から30日以内に Anthropic のサーバーから自動的に削除されます。ただし、利用ポリシーに違反するおそれがあると自動的に判定された場合は、最長2年間保持される場合があります
           </li>
         </LegalList>
       </LegalSection>
@@ -180,15 +183,15 @@ export function PrivacyPage() {
               </LegalTd>
             </tr>
             <tr>
-              <LegalTd>Gemini API</LegalTd>
-              <LegalTd>Google LLC</LegalTd>
+              <LegalTd>Claude API</LegalTd>
+              <LegalTd>Anthropic, PBC</LegalTd>
               <LegalTd>米国</LegalTd>
               <LegalTd>同上</LegalTd>
               <LegalTd>
-                <LegalLink href="https://ai.google.dev/gemini-api/terms">
-                  Gemini API 追加利用規約
-                </LegalLink>
-                （Paid Services条項）に基づく保護措置。送信されたプロンプトおよび応答はGoogleの製品改善（モデルの学習等）に使用されない
+                <LegalLink href="https://www.anthropic.com/legal/commercial-terms">商用利用規約</LegalLink>
+                および
+                <LegalLink href="https://www.anthropic.com/legal/data-processing-addendum">データ処理補遺</LegalLink>
+                に基づく契約上の保護措置。送信されたプロンプトおよび応答はモデルの学習に使用されず、原則30日以内に削除される
               </LegalTd>
             </tr>
             <tr>

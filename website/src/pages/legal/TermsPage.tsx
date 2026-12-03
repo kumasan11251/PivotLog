@@ -10,7 +10,7 @@ import { SITE_PATHS } from '../../lib/site';
 
 export function TermsPage() {
   return (
-    <LegalLayout title="利用規約" updated="最終更新日: 2026年3月22日">
+    <LegalLayout title="利用規約" updated="最終更新日: 2026年12月3日">
       <LegalParagraph>
         本利用規約（以下「本規約」）は、村田健伍（以下「運営者」）が提供するモバイルアプリケーション「PivotLog」（以下「本アプリ」）の利用条件を定めるものです。本アプリをご利用いただく前に、本規約をよくお読みください。
       </LegalParagraph>
@@ -67,7 +67,7 @@ export function TermsPage() {
       <LegalSection title="4. AI機能について">
         <LegalSubheading>4.1 免責事項</LegalSubheading>
         <LegalParagraph>
-          本アプリのAI機能（AIリフレクション、週次インサイト、月次インサイト）は、Google Gemini APIを利用して提供されています。AIが生成するコンテンツは参考情報であり、以下の点にご注意ください：
+          本アプリのAI機能（AIリフレクション、週次インサイト、月次インサイト）は、Anthropic, PBC が提供する Claude API を利用して提供されています。AIが生成するコンテンツは参考情報であり、以下の点にご注意ください：
         </LegalParagraph>
         <LegalList>
           <li>AIの生成内容は、医療、法律、金融等の専門的なアドバイスではありません</li>
@@ -77,7 +77,7 @@ export function TermsPage() {
 
         <LegalSubheading>4.2 データの送信</LegalSubheading>
         <LegalParagraph>
-          AI機能の利用にあたり、日記の内容がGoogle Gemini APIに送信されます。詳細は
+          AI機能の利用にあたり、日記の内容が Claude API（Anthropic, PBC）に送信されます。詳細は
           <LegalLink href={SITE_PATHS.privacy}>プライバシーポリシー</LegalLink>
           をご確認ください。
         </LegalParagraph>
