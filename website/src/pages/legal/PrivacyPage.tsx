@@ -74,12 +74,13 @@ export function PrivacyPage() {
         <LegalParagraph>AI機能を使用する際、以下のデータがClaude APIに送信されます：</LegalParagraph>
         <LegalList>
           <li>日記に入力された内容（良かったこと、後悔、明日やりたいこと）</li>
+          <li>習慣と週の目標の内容、およびその達成状況（週間ふりかえりを生成する場合）</li>
           <li>ユーザーの年齢と目標寿命（パーソナライズのため）</li>
         </LegalList>
 
         <LegalSubheading>3.2 データの使用目的</LegalSubheading>
         <LegalList>
-          <li>日記の内容を分析し、今日の気づきや週間・月間ふりかえりを生成するためにのみ使用されます</li>
+          <li>送信されたデータを分析し、今日の気づきや週間・月間ふりかえりを生成するためにのみ使用されます</li>
           <li>
             本アプリは Anthropic の商用API（Claude API）を利用しており、
             <LegalLink href="https://www.anthropic.com/legal/commercial-terms">Anthropic 商用利用規約（Commercial Terms of Service）</LegalLink>
@@ -96,12 +97,12 @@ export function PrivacyPage() {
         <LegalSubheading>3.3 データの保存</LegalSubheading>
         <LegalList>
           <li>生成された内容はお客様のアカウントに紐づけて保存されます</li>
-          <li>元の日記内容がAnthropicに永続的に保存されることはありません</li>
+          <li>元の日記や習慣・週の目標の内容がAnthropicに永続的に保存されることはありません</li>
         </LegalList>
 
         <LegalSubheading>3.4 第三者への提供</LegalSubheading>
         <LegalList>
-          <li>日記の内容は Anthropic, PBC（米国）の Claude API に送信されます</li>
+          <li>日記や習慣・週の目標の内容など、3.1 に記載したデータは Anthropic, PBC（米国）の Claude API に送信されます</li>
           <li>Anthropic 商用利用規約およびデータ処理補遺（Data Processing Addendum）に基づいて処理されます</li>
           <li>
             詳細:{' '}
@@ -148,7 +149,7 @@ export function PrivacyPage() {
           </li>
           <li>自動バックアップに含まれるデータについても、バックアップの保持期間（最大180日）の経過後に消去されます</li>
           <li>
-            Cloud Functions経由でClaude APIに送信された日記データは、AIモデルの学習には使用されず、受信・生成から30日以内に Anthropic のサーバーから自動的に削除されます。ただし、利用ポリシーに違反するおそれがあると自動的に判定された場合は、最長2年間保持される場合があります
+            Cloud Functions経由でClaude APIに送信された日記、習慣・週の目標などのデータは、AIモデルの学習には使用されず、受信・生成から30日以内に Anthropic のサーバーから自動的に削除されます。ただし、利用ポリシーに違反するおそれがあると自動的に判定された場合は、最長2年間保持される場合があります
           </li>
         </LegalList>
       </LegalSection>

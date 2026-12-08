@@ -77,7 +77,7 @@ export function TermsPage() {
 
         <LegalSubheading>4.2 データの送信</LegalSubheading>
         <LegalParagraph>
-          AI機能の利用にあたり、日記の内容が Claude API（Anthropic, PBC）に送信されます。詳細は
+          AI機能の利用にあたり、日記や習慣・週の目標の内容などが Claude API（Anthropic, PBC）に送信されます。詳細は
           <LegalLink href={SITE_PATHS.privacy}>プライバシーポリシー</LegalLink>
           をご確認ください。
         </LegalParagraph>

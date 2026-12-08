@@ -14,6 +14,6 @@ export interface AIConsentStatus {
 
 /**
  * 現在の同意バージョン（プライバシーポリシー更新時にインクリメント）
- * - 2: AIの送信先を Google Gemini から Anthropic Claude に変更（2026-12）。同意済みの人にも同意し直してもらう
+ * - 2: AIの送信先を Google Gemini から Anthropic Claude に変更し、習慣・週の目標も送ることを明記（2026-12）。同意済みの人にも同意し直してもらう
  */
 export const CURRENT_CONSENT_VERSION = 2;

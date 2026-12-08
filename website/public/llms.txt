@@ -65,7 +65,7 @@ When the user signs in with an email, Google, or Apple account, diary entries an
 
 ## AI and Data Handling
 
-AI features are optional. When the user chooses to use them, diary content plus age and target lifespan are sent to Anthropic's Claude API to generate reflections and reports. See the Privacy Policy for details.
+AI features are optional. When the user chooses to use them, diary content, habits and weekly goals, plus age and target lifespan, are sent to Anthropic's Claude API to generate reflections and reports. See the Privacy Policy for details.
 
 ## Supported Devices
 
