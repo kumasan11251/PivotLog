@@ -147,6 +147,8 @@ module.exports = {
       // Gemini の API キーはアプリに入れない（配布物から抜き取られるため）。AI は常に Cloud Functions 経由
       revenueCatApiKeyIos: env.REVENUECAT_API_KEY_IOS || process.env.REVENUECAT_API_KEY_IOS || '',
       revenueCatApiKeyAndroid: env.REVENUECAT_API_KEY_ANDROID || process.env.REVENUECAT_API_KEY_ANDROID || '',
+      // 開発時だけ: FUNCTIONS_EMULATOR_HOST=localhost を付けて Metro を起動すると、ローカルの Functions エミュレーターにつなぐ（src/services/firebase/functions.ts）
+      functionsEmulatorHost: process.env.FUNCTIONS_EMULATOR_HOST || '',
       eas: {
         projectId: '41c32323-fec2-4cb3-bed7-afd879da5ea4',
       },

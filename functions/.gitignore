@@ -14,3 +14,9 @@ node_modules/
 
 # Secret files (if any accidentally created)
 .secret.*
+
+# リフレクション実験の出力
+reflection-lab/out/
+
+# Firebase CLI のデバッグログ
+firebase-debug.log

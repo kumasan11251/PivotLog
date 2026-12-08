@@ -5,9 +5,29 @@
  */
 
 import { getApp } from '@react-native-firebase/app';
-import { getFunctions, httpsCallable } from '@react-native-firebase/functions';
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from '@react-native-firebase/functions';
+import Constants from 'expo-constants';
 import type { MonthlyThemeType } from '../../types/monthlyInsight';
 import type { PreviousFocusResult } from '../../utils/previousFocus';
+
+/**
+ * 東京リージョンの Functions インスタンス
+ *
+ * 開発ビルドで FUNCTIONS_EMULATOR_HOST（例: localhost、Androidエミュレーターは 10.0.2.2）を付けて
+ * Metro を起動したときだけ、ローカルの Functions エミュレーター（ポート5001）につなぐ（app.config.js の extra 経由）。
+ * 本番ビルド（__DEV__ が false）では常に本番の Functions を使う。
+ */
+let emulatorConnected = false;
+function getRegionFunctions() {
+  const functions = getFunctions(getApp(), 'asia-northeast1');
+  const emulatorHost = Constants.expoConfig?.extra?.functionsEmulatorHost;
+  if (__DEV__ && typeof emulatorHost === 'string' && emulatorHost && !emulatorConnected) {
+    connectFunctionsEmulator(functions, emulatorHost, 5001);
+    emulatorConnected = true;
+    console.log(`[CloudFunctions] ローカルの Functions エミュレーターを使います: ${emulatorHost}:5001`);
+  }
+  return functions;
+}
 
 /**
  * サポートするAIモデルの型
@@ -135,7 +155,7 @@ export async function generateReflectionViaCloudFunctions(
 ): Promise<ReflectionResponse> {
   try {
     // 東京リージョンのFunctionを呼び出す
-    const generateReflection = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateReflection');
+    const generateReflection = httpsCallable(getRegionFunctions(), 'generateReflection');
 
     const result = await generateReflection(request);
     return result.data as ReflectionResponse;
@@ -158,7 +178,7 @@ export async function generateWeeklyInsightViaCloudFunctions(
 ): Promise<WeeklyInsightResponse> {
   try {
     // 東京リージョンのFunctionを呼び出す
-    const generateWeeklyInsight = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateWeeklyInsight');
+    const generateWeeklyInsight = httpsCallable(getRegionFunctions(), 'generateWeeklyInsight');
 
     const result = await generateWeeklyInsight(request);
     return result.data as WeeklyInsightResponse;
@@ -221,7 +241,7 @@ export async function generateWeeklyInsightV2ViaCloudFunctions(
 ): Promise<WeeklyInsightV2Response> {
   try {
     // 東京リージョンのFunctionを呼び出す
-    const generateWeeklyInsightV2 = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateWeeklyInsightV2');
+    const generateWeeklyInsightV2 = httpsCallable(getRegionFunctions(), 'generateWeeklyInsightV2');
 
     const result = await generateWeeklyInsightV2(request);
     return result.data as WeeklyInsightV2Response;
@@ -266,7 +286,7 @@ export async function generateWeeklyInsightV3ViaCloudFunctions(
   request: GenerateWeeklyInsightV3Request
 ): Promise<WeeklyInsightV3Response> {
   try {
-    const generateWeeklyInsightV3 = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateWeeklyInsightV3');
+    const generateWeeklyInsightV3 = httpsCallable(getRegionFunctions(), 'generateWeeklyInsightV3');
 
     const result = await generateWeeklyInsightV3(request);
     return result.data as WeeklyInsightV3Response;
@@ -381,7 +401,7 @@ export async function generateMonthlyInsightViaCloudFunctions(
 ): Promise<MonthlyInsightResponse> {
   try {
     // 東京リージョンのFunctionを呼び出す
-    const generateMonthlyInsight = httpsCallable(getFunctions(getApp(), 'asia-northeast1'), 'generateMonthlyInsight');
+    const generateMonthlyInsight = httpsCallable(getRegionFunctions(), 'generateMonthlyInsight');
 
     const result = await generateMonthlyInsight(request);
     return result.data as MonthlyInsightResponse;

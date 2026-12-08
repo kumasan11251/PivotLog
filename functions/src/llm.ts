@@ -125,6 +125,8 @@ export interface GenerateJsonOptions {
   apiKeys: { gemini: string; claude: string };
   /** 使うモデルの上書き（エミュレーターでの比較用）。'claude-' で始まれば Claude、'gemini-' なら Gemini */
   modelOverride?: string;
+  /** Claude の effort（既定 'low'。reflection-lab での比較用） */
+  claudeEffort?: 'low' | 'medium' | 'high';
   /** 既定の Gemini モデル */
   geminiModel: string;
   /**
@@ -203,7 +205,7 @@ const generateJsonWithClaude = async (
       max_tokens: options.maxOutputTokens + 8192,
       // 思考は常に有効（Sonnet 5.5 では無効化できない）。共感文の生成には浅い思考で十分なので low にする
       output_config: {
-        effort: 'low',
+        effort: options.claudeEffort ?? 'low',
         format: { type: 'json_schema', schema: toClaudeJsonSchema(options.schema) as Record<string, unknown> },
       },
       // システムプロンプトは毎回同じなのでキャッシュする（2回目以降の入力料金が約1/10になる）
