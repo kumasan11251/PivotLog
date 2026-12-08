@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { View, StyleSheet, Keyboard } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import TabBar from '../components/common/TabBar';
 import HomeContent from '../components/HomeContent';
@@ -71,18 +71,22 @@ const MainTabScreen: React.FC = () => {
     }, [route.params])
   );
 
+  // ホームは季節の背景をステータスバーの裏まで敷くため、上の余白は各タブで取る
+  const insets = useSafeAreaInsets();
+  const topInsetStyle = { paddingTop: insets.top };
+
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['left', 'right']}>
       <View style={styles.contentContainer}>
         {/* 両コンテンツを常にマウントしておき、表示/非表示を切り替える */}
         {/* これによりDiaryListのキャッシュが保持され、タブ切り替えが高速化される */}
         <View style={[styles.tabContent, activeTab !== 'home' && styles.hidden]}>
           <HomeContent isActive={activeTab === 'home'} />
         </View>
-        <View style={[styles.tabContent, activeTab !== 'diaryList' && styles.hidden]}>
-          <DiaryListContent shouldRefresh={shouldRefresh} />
+        <View style={[styles.tabContent, topInsetStyle, activeTab !== 'diaryList' && styles.hidden]}>
+          <DiaryListContent shouldRefresh={shouldRefresh} isActive={activeTab === 'diaryList'} />
         </View>
-        <View style={[styles.tabContent, activeTab !== 'habit' && styles.hidden]}>
+        <View style={[styles.tabContent, topInsetStyle, activeTab !== 'habit' && styles.hidden]}>
           <HabitContent isActive={activeTab === 'habit'} request={habitRequest} />
         </View>
       </View>

@@ -28,6 +28,8 @@ interface ProgressSectionProps {
   onToggleMode: () => void;
   /** コンテンツ部分の透明度（アニメーション用） */
   contentOpacity?: Animated.Value;
+  /** 中身の上に重ねるもの（その日最初のぼかしなど） */
+  overlay?: React.ReactNode;
 }
 
 /**
@@ -42,6 +44,7 @@ const ProgressSection: React.FC<ProgressSectionProps> = ({
   animatedValues,
   onToggleMode,
   contentOpacity,
+  overlay,
 }) => {
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
@@ -89,9 +92,12 @@ const ProgressSection: React.FC<ProgressSectionProps> = ({
         icon="sprout"
       />
 
-      <ContentWrapper style={contentStyle}>
-        {renderProgress()}
-      </ContentWrapper>
+      <View>
+        <ContentWrapper style={contentStyle}>
+          {renderProgress()}
+        </ContentWrapper>
+        {overlay}
+      </View>
     </View>
   );
 };

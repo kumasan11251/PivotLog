@@ -8,6 +8,11 @@ interface SeasonalBackdropProps {
   date: string;
   /** ダークモードかどうか */
   isDark: boolean;
+  /**
+   * 上端からこの高さぶんはグラデーションだけを敷き、絵柄はその下から描く。
+   * ステータスバー・ヘッダーの裏までグラデーションを伸ばすときに使う。
+   */
+  artworkTopInset?: number;
 }
 
 export type Month = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
@@ -726,7 +731,7 @@ const renderMotif = (month: Month, theme: SeasonTheme, isDark: boolean): React.R
  * ホーム画面に季節の気配を添える背景。
  * 端末上の基準日に合わせて自動切り替えする。1〜12月の月別背景。
  */
-const SeasonalBackdrop: React.FC<SeasonalBackdropProps> = ({ date, isDark }) => {
+const SeasonalBackdrop: React.FC<SeasonalBackdropProps> = ({ date, isDark, artworkTopInset = 0 }) => {
   const [size, setSize] = useState({ width: 390, height: 844 });
   const id = useId().replace(/:/g, '');
   const onLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
@@ -760,7 +765,6 @@ const SeasonalBackdrop: React.FC<SeasonalBackdropProps> = ({ date, isDark }) => 
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={styles.container}
-      onLayout={onLayout}
     >
       <LinearGradient
         colors={theme.gradient}
@@ -770,6 +774,7 @@ const SeasonalBackdrop: React.FC<SeasonalBackdropProps> = ({ date, isDark }) => 
         style={StyleSheet.absoluteFill}
       />
 
+      <View style={[styles.artwork, { top: artworkTopInset }]} onLayout={onLayout}>
       <Svg
         width="100%"
         height="100%"
@@ -799,6 +804,7 @@ const SeasonalBackdrop: React.FC<SeasonalBackdropProps> = ({ date, isDark }) => 
           </G>
         </G>
       </Svg>
+      </View>
     </View>
   );
 };
@@ -807,6 +813,12 @@ const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFillObject,
     overflow: 'hidden',
+  },
+  artwork: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
 });
 

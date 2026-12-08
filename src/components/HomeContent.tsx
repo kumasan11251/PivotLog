@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, ScrollView } from 'react-native';
 import { useNavigation, useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import type { HomeScreenNavigationProp } from '../types/navigation';
 import { colors, fonts, spacing, textBase, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
-import ScreenHeader from './common/ScreenHeader';
+import ScreenHeader, { HEADER_HEIGHT } from './common/ScreenHeader';
 import CountdownSection from './home/CountdownSection';
 import ProgressSection from './home/ProgressSection';
 import PerspectiveSection from './home/PerspectiveSection';
 import LifeMilestoneCard from './home/LifeMilestoneCard';
+import RecordStatsCard from './home/RecordStatsCard';
+import LifeCardVeil from './home/LifeCardVeil';
 import WeekendReviewCard from './home/WeekendReviewCard';
 import ReminderSuggestionCard from './home/ReminderSuggestionCard';
 import WelcomeOfferBanner from './home/WelcomeOfferBanner';
@@ -20,36 +23,25 @@ import { useTimeCalculation } from '../hooks/useTimeCalculation';
 import { useProgressAnimation } from '../hooks/useProgressAnimation';
 import { useDisplaySettings } from '../hooks/useDisplaySettings';
 import { useTodayDiary } from '../hooks/useTodayDiary';
+import { useAppResume } from '../hooks/useAppResume';
 import { useHomeAnimations } from '../hooks/useHomeAnimations';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useReviewRequest } from '../hooks/useReviewRequest';
 import { useWeekendReview } from '../hooks/useWeekendReview';
 import { useReminderSuggestion } from '../hooks/useReminderSuggestion';
 import { useWelcomeOffer } from '../hooks/useWelcomeOffer';
-import { useCountdownGap } from '../hooks/useCountdownGap';
+import { useLifeCardsVeil } from '../hooks/useLifeCardsVeil';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 import type { WeekendReviewStepKey } from '../utils/weekendReview';
 import { deriveReviewPromptTrigger, AI_REFLECTION_REVIEW_MIN_TOTAL_DAYS } from '../utils/reviewPrompt';
 import { peekPendingReviewPromptTrigger, takePendingReviewPromptTrigger } from '../utils/reviewPromptQueue';
 import { loadUserSettings } from '../utils/storage';
-import { getTodayDateString, getStreakInfo } from '../utils/homeHelpers';
+import { getTodayDateString } from '../utils/homeHelpers';
 import { getEffectiveToday } from '../utils/dateUtils';
 import { getLifeMilestoneForDate } from '../utils/lifeMilestones';
 
-// アイコンコンポーネント
-const EditIcon: React.FC<{ size?: number; color?: string }> = ({
-  size = 20,
-  color = colors.text.inverse
-}) => (
-  <Feather name="edit-3" size={size} color={color} />
-);
-
-const CheckIcon: React.FC<{ size?: number; color?: string }> = ({
-  size = 20,
-  color = colors.text.inverse
-}) => (
-  <Ionicons name="checkmark" size={size} color={color} />
-);
+// 右下に固定する記録ボタン（丸型）の大きさ
+const RECORD_FAB_SIZE = 60;
 
 interface HomeContentProps {
   isActive?: boolean;
@@ -63,6 +55,7 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
+  const insets = useSafeAreaInsets();
 
   // 1日の開始時刻（設定から読み込み）
   const [dayStartHour, setDayStartHour] = useState(0);
@@ -178,6 +171,13 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
   // ホームが実際に見えている（スタック上で最前面 かつ ホームタブ）ときに取り出して試行する。
   // ai_reflection は記録がまだ少ない人には出さない（初日の人に聞いても書けることがない）
   const isFocused = useIsFocused();
+
+  // アプリ復帰時: 日付が変わっていれば今日の記録・連続日数を計算し直す（別の端末で書いた分も反映する）。
+  // ホームが見えていないときは、戻ってきたときの再読み込みに任せる（完了の演出を見えない所で使い切らないため）
+  useAppResume(() => {
+    if (isFocused && isActive) void refreshTodayDiary({ silentIfSameDay: true });
+  });
+
   useEffect(() => {
     if (!isFocused || !isActive || isStreakLoading) return;
     if (!peekPendingReviewPromptTrigger()) return;
@@ -186,13 +186,6 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
     if (pending === 'ai_reflection' && totalDays < AI_REFLECTION_REVIEW_MIN_TOTAL_DAYS) return;
     requestReviewIfEligible(pending);
   }, [isFocused, isActive, isStreakLoading, totalDays, requestReviewIfEligible]);
-
-  // 前回ホームを見てから6時間以上空いていたら、前回の残り時間から今の値まで数字を減らして見せる
-  const countdownGap = useCountdownGap({
-    isVisible: isFocused && isActive,
-    birthday,
-    targetLifespan,
-  });
 
   // 最初の記録のあと一度だけ「毎晩のお知らせ」を提案する（リマインダーは既定オフで、設定の奥にしか入口がなかった）
   const reminderSuggestion = useReminderSuggestion({
@@ -277,32 +270,42 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
     [navigation, effectiveToday, weekendReview]
   );
 
+  // 残りの時間・人生の進捗は、見慣れて背景にならないよう、その日最初だけぼかしてタップでめくってもらう
+  const lifeCardsVeil = useLifeCardsVeil({
+    today: effectiveToday,
+    isDayStartHourLoaded,
+    isStreakLoading,
+    totalDays,
+  });
+
   // 人生の節目（生後○日・残り○日・進捗○%など）。該当日は視点メッセージ枠を節目カードに差し替える
   const lifeMilestone = useMemo(
     () => (birthday && targetLifespan > 0 ? getLifeMilestoneForDate(birthday, targetLifespan, effectiveToday) : null),
     [birthday, targetLifespan, effectiveToday],
   );
 
-  // ストリーク情報（連続記録があればストリーク、なければ総記録日数を表示）
-  const streakInfo = streakDays > 0
-    ? getStreakInfo(streakDays)
-    : totalDays > 0
-      ? { message: `これまで${totalDays}日記録`, emoji: '📖' }
-      : null;
-
   return (
-    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
+    <View style={[styles.container, { backgroundColor: themeColors.background, paddingTop: insets.top }]}>
+      {/* ステータスバー・ヘッダーの裏まで季節のグラデーションを伸ばし、ヘッダーとコンテンツの背景をひと続きにする。
+          絵柄はこれまでどおりヘッダーの下から描く。MainTabScreen がタブバーの高さを除外済み。 */}
+      {seasonalBackdropEnabled && (
+        <SeasonalBackdrop
+          date={effectiveToday}
+          isDark={isDark}
+          artworkTopInset={insets.top + HEADER_HEIGHT}
+        />
+      )}
       <ScreenHeader
         title="ホーム"
+        transparent
+        showBorder={false}
         rightAction={{
           type: 'settings',
           onPress: handleNavigateToSettings,
         }}
       />
 
-      {/* MainTabScreen がタブバーの高さを除外済み。ヘッダー下の領域だけに背景を置く。 */}
       <View style={styles.body}>
-        {seasonalBackdropEnabled && <SeasonalBackdrop date={effectiveToday} isDark={isDark} />}
         {/* 夜間帯の月は季節の背景より手前、カード（ScrollView）より背面に置く。
             スクロールしてもカードが月の上を通るように、背景と同じ層で描く */}
         {seasonalBackdropEnabled && <NightMoon isDark={isDark} />}
@@ -331,12 +334,18 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
           {/* 上部セクション：残り時間カウントダウン */}
           <View style={styles.sectionWrapper}>
             <CountdownSection
-              timeLeft={countdownGap.animatedTimeLeft ?? timeLeft}
+              timeLeft={timeLeft}
               countdownMode={countdownMode}
-              onToggleMode={handleToggleCountdownMode}
+              onToggleMode={lifeCardsVeil.isVeiled ? lifeCardsVeil.reveal : handleToggleCountdownMode}
               contentOpacity={countdownFadeAnim}
-              gapCaption={countdownGap.caption}
-              gapCaptionProgress={countdownGap.captionProgress}
+              overlay={lifeCardsVeil.isVeilShown && (
+                <LifeCardVeil
+                  progress={lifeCardsVeil.veilProgress}
+                  isVeiled={lifeCardsVeil.isVeiled}
+                  hint="タップして、今日の残りの時間を見る"
+                  onReveal={lifeCardsVeil.reveal}
+                />
+              )}
             />
           </View>
 
@@ -348,8 +357,16 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
               currentAge={currentAge}
               progressMode={progressMode}
               animatedValues={animatedValues}
-              onToggleMode={handleToggleProgressMode}
+              onToggleMode={lifeCardsVeil.isVeiled ? lifeCardsVeil.reveal : handleToggleProgressMode}
               contentOpacity={progressFadeAnim}
+              overlay={lifeCardsVeil.isVeilShown && (
+                <LifeCardVeil
+                  progress={lifeCardsVeil.veilProgress}
+                  isVeiled={lifeCardsVeil.isVeiled}
+                  hint="タップして見る"
+                  onReveal={lifeCardsVeil.reveal}
+                />
+              )}
             />
           </View>
 
@@ -372,6 +389,13 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
               />
             )}
           </View>
+
+          {/* 連続記録日数と記録の総日数（記録が1日もないうちは出さない） */}
+          {!isStreakLoading && totalDays > 0 && (
+            <View style={styles.sectionWrapper}>
+              <RecordStatsCard streakDays={streakDays} totalDays={totalDays} />
+            </View>
+          )}
 
           {/* 毎晩のお知らせの提案（最初の記録のあと一度だけ） */}
           {reminderSuggestion.visible && (
@@ -400,39 +424,28 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
             </View>
           )}
 
-          {/* 下部セクション：記録ボタンとストリーク */}
-          <View style={styles.bottomSection}>
-            {/* 連続記録日数（ストリーク）- 固定高さでガタつき防止 */}
-            <View style={styles.streakContainer}>
-              {!isStreakLoading && streakInfo && (
-                <>
-                  <Text style={styles.streakEmoji}>{streakInfo.emoji}</Text>
-                  <Text style={[styles.streakText, { color: themeColors.text.secondary }]}>{streakInfo.message}</Text>
-                </>
-              )}
-            </View>
-
-            {/* 記録ボタン（パルスアニメーション付き） */}
-            <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-              <TouchableOpacity
-                style={[
-                  styles.recordButton,
-                  { backgroundColor: themeColors.primary },
-                  hasTodayEntry && styles.recordButtonCompleted,
-                ]}
-                onPress={handleNavigateToDiaryEntry}
-                activeOpacity={0.8}
-              >
-                <View style={styles.recordButtonContent}>
-                  {hasTodayEntry ? <CheckIcon color={themeColors.text.inverse} /> : <EditIcon color={themeColors.text.inverse} />}
-                  <Text style={[styles.recordButtonText, { color: themeColors.text.inverse }]}>
-                    {hasTodayEntry ? '今日の記録を見る' : '今日を記録する'}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </Animated.View>
-          </View>
         </ScrollView>
+
+        {/* 記録ボタン：右下に固定の丸型（パルスアニメーション付き）。記録済みの日は鉛筆で「見る・直す」 */}
+        <Animated.View style={[styles.recordFabWrapper, { transform: [{ scale: pulseAnim }] }]}>
+          <TouchableOpacity
+            style={[
+              styles.recordFab,
+              { backgroundColor: themeColors.primary },
+              hasTodayEntry && styles.recordFabCompleted,
+            ]}
+            onPress={handleNavigateToDiaryEntry}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={hasTodayEntry ? '今日の記録を見る' : '今日を記録する'}
+          >
+            {hasTodayEntry ? (
+              <Feather name="edit-3" size={24} color={themeColors.text.inverse} />
+            ) : (
+              <Ionicons name="add" size={34} color={themeColors.text.inverse} />
+            )}
+          </TouchableOpacity>
+        </Animated.View>
       </View>
     </View>
   );
@@ -453,8 +466,9 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     padding: spacing.padding.screen,
-    paddingBottom: spacing.xl,
-    gap: spacing.md,
+    // 右下に固定した記録ボタンに最後のカードやストリークが隠れないよう、ボタンの分だけ余白を取る
+    paddingBottom: RECORD_FAB_SIZE + spacing.lg + spacing.md,
+    gap: spacing.lg,
   },
   sectionWrapper: {
     width: '100%',
@@ -470,53 +484,26 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     ...textBase,
   },
-  bottomSection: {
-    width: '100%',
-    gap: spacing.md,
+  recordFabWrapper: {
+    position: 'absolute',
+    right: spacing.padding.screen,
+    bottom: spacing.lg,
   },
-  streakContainer: {
-    flexDirection: 'row',
+  recordFab: {
+    width: RECORD_FAB_SIZE,
+    height: RECORD_FAB_SIZE,
+    borderRadius: RECORD_FAB_SIZE / 2,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs,
-    height: 36,
-  },
-  streakEmoji: {
-    fontSize: 18,
-  },
-  streakText: {
-    fontSize: fonts.size.label,
-    color: colors.text.secondary,
-    fontFamily: fonts.family.regular,
-    ...textBase,
-  },
-  recordButton: {
-    backgroundColor: colors.primary,
-    borderRadius: spacing.borderRadius.medium,
-    padding: spacing.padding.button,
-    alignItems: 'center',
     shadowColor: colors.shadow,
-    shadowOffset: spacing.shadow.offset,
-    shadowOpacity: spacing.shadow.opacity,
-    shadowRadius: spacing.shadow.radius,
-    elevation: spacing.shadow.elevation,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 6,
   },
-  recordButtonCompleted: {
-    backgroundColor: colors.primary,
+  recordFabCompleted: {
     opacity: 0.9,
-  },
-  recordButtonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  recordButtonText: {
-    fontSize: fonts.size.body,
-    fontWeight: fonts.weight.semibold,
-    color: colors.text.inverse,
-    letterSpacing: 1,
-    fontFamily: fonts.family.regular,
-    ...textBase,
   },
 });
 

@@ -29,6 +29,8 @@ interface ScreenHeaderProps {
   rightActions?: RightAction[];
   /** 下線を表示するか（デフォルト: true） */
   showBorder?: boolean;
+  /** 背景を透明にし、後ろに敷いた背景をそのまま見せるか（デフォルト: false） */
+  transparent?: boolean;
 }
 
 const ScreenHeader: React.FC<ScreenHeaderProps> = ({
@@ -37,6 +39,7 @@ const ScreenHeader: React.FC<ScreenHeaderProps> = ({
   rightAction,
   rightActions,
   showBorder = true,
+  transparent = false,
 }) => {
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
@@ -139,7 +142,7 @@ const ScreenHeader: React.FC<ScreenHeaderProps> = ({
   };
 
   return (
-    <View style={[styles.header, { backgroundColor: themeColors.background }, showBorder && { borderBottomColor: themeColors.border, borderBottomWidth: 1 }]}>
+    <View style={[styles.header, { backgroundColor: transparent ? 'transparent' : themeColors.background }, showBorder && { borderBottomColor: themeColors.border, borderBottomWidth: 1 }]}>
       {renderLeftAction()}
       {title ? (
         <Text style={[styles.title, { color: themeColors.text.primary }]} numberOfLines={1}>
@@ -153,7 +156,7 @@ const ScreenHeader: React.FC<ScreenHeaderProps> = ({
   );
 };
 
-const HEADER_HEIGHT = 50;
+export const HEADER_HEIGHT = 50;
 
 const styles = StyleSheet.create({
   header: {
