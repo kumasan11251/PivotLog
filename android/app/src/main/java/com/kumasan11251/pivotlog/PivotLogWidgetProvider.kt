@@ -327,10 +327,19 @@ internal fun updateAppWidget(
             )
 
             val remainingYearsInt = computedRemainingYears.toInt()
+            val (detailedYears, detailedDays) = WidgetDateHelpers.computeRemainingYearsAndDays(
+                birthday,
+                targetLifespan,
+                nowMillis,
+                Pair(
+                    fallbackRemainingYears.toInt(),
+                    max(0, fallbackRemainingDays - (fallbackRemainingYears.toInt() * 365.25).toInt())
+                )
+            )
             val countdownMode = data.optString("countdownMode", "detailed")
             val numberFormat = NumberFormat.getNumberInstance()
 
-            Log.d(TAG, "Data found: remainingYears=$remainingYearsInt, remainingDays=$computedRemainingDays, lifeProgress=$computedLifeProgress, countdownMode=$countdownMode, dayStartHour=$dayStartHour")
+            Log.d(TAG, "Data found: remainingYears=$remainingYearsInt, remainingDays=$computedRemainingDays, detailed=${detailedYears}y${detailedDays}d, lifeProgress=$computedLifeProgress, countdownMode=$countdownMode, dayStartHour=$dayStartHour")
 
             when (countdownMode) {
                 "yearsOnly" -> {
@@ -358,11 +367,11 @@ internal fun updateAppWidget(
                     views.setViewVisibility(R.id.remaining_days_label, android.view.View.GONE)
                 }
                 else -> { // "detailed"
-                    views.setTextViewText(R.id.remaining_years_number, "$remainingYearsInt")
+                    views.setTextViewText(R.id.remaining_years_number, "$detailedYears")
                     views.setTextColor(R.id.remaining_years_number, primaryColor)
                     views.setTextViewText(R.id.remaining_years_label, "年")
                     views.setTextColor(R.id.remaining_years_label, textPrimaryColor)
-                    views.setTextViewText(R.id.remaining_days_number, "${computedRemainingDays % 365}")
+                    views.setTextViewText(R.id.remaining_days_number, "$detailedDays")
                     views.setTextColor(R.id.remaining_days_number, primaryColor)
                     views.setTextColor(R.id.remaining_days_label, textPrimaryColor)
                     views.setViewVisibility(R.id.remaining_days_number, android.view.View.VISIBLE)
@@ -684,6 +693,36 @@ object WidgetDateHelpers {
         val diffMs = target - referenceMillis
         if (diffMs <= 0) return 0.0
         return diffMs.toDouble() / (1000.0 * 60 * 60 * 24 * 365.25)
+    }
+
+    /**
+     * 「◯年◯日」表示用。TS の `calculateTimeLeftAt(...)` と同じく暦で年を数え、残りを日数にする。
+     * 総日数 % 365 ではうるう年の分（約4年に1日）だけ日数が多く出るため使わない。
+     */
+    fun computeRemainingYearsAndDays(
+        birthday: String,
+        targetLifespan: Int,
+        referenceMillis: Long,
+        fallback: Pair<Int, Int>
+    ): Pair<Int, Int> {
+        if (birthday.isEmpty() || targetLifespan <= 0) return fallback
+        val target = computeTargetMillis(birthday, targetLifespan) ?: return fallback
+        if (target <= referenceMillis) return Pair(0, 0)
+
+        // 毎回 referenceMillis から直接足す（2/29 起点は月末の 2/28 に丸まる）
+        fun anchorMillis(years: Int): Long {
+            val cal = jaCalendar()
+            cal.timeInMillis = referenceMillis
+            cal.add(Calendar.YEAR, years)
+            return cal.timeInMillis
+        }
+
+        val targetYear = jaCalendar().apply { timeInMillis = target }.get(Calendar.YEAR)
+        val referenceYear = jaCalendar().apply { timeInMillis = referenceMillis }.get(Calendar.YEAR)
+        var years = targetYear - referenceYear
+        while (years > 0 && anchorMillis(years) > target) years--
+        val days = ((target - anchorMillis(years)) / (1000L * 60 * 60 * 24)).toInt()
+        return Pair(years, days)
     }
 
     fun computeLifeProgress(

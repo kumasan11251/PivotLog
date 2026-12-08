@@ -330,6 +330,26 @@ enum WidgetDateHelpers {
         return diffMs / (60 * 60 * 24 * 365.25)
     }
 
+    /// 「◯年◯日」表示用。TS の `calculateTimeLeftAt(...)` と同じく暦で年を数え、残りを日数にする。
+    /// 総日数 % 365 ではうるう年の分（約4年に1日）だけ日数が多く出るため使わない。
+    static func computeRemainingYearsAndDays(
+        birthday: String, targetLifespan: Int, referenceDate: Date, fallback: (years: Int, days: Int)
+    ) -> (years: Int, days: Int) {
+        guard !birthday.isEmpty, targetLifespan > 0,
+              let targetDate = computeTargetDate(birthday: birthday, targetLifespan: targetLifespan)
+        else { return fallback }
+        if targetDate <= referenceDate { return (0, 0) }
+        let calendar = jaCalendar
+        // 毎回 referenceDate から直接足す（2/29 起点は月末の 2/28 に丸まる）
+        func anchor(_ years: Int) -> Date {
+            calendar.date(byAdding: .year, value: years, to: referenceDate) ?? referenceDate
+        }
+        var years = calendar.component(.year, from: targetDate) - calendar.component(.year, from: referenceDate)
+        while years > 0 && anchor(years) > targetDate { years -= 1 }
+        let days = Int(floor(targetDate.timeIntervalSince(anchor(years)) / (60 * 60 * 24)))
+        return (years, days)
+    }
+
     /// TS の `calculateLifeProgressAt(...)` を移植 (0〜100 にクランプ)
     static func computeLifeProgress(birthday: String, targetLifespan: Int, referenceDate: Date, fallback: Double) -> Double {
         guard !birthday.isEmpty, targetLifespan > 0,
@@ -564,12 +584,29 @@ struct PivotLogWidgetEntryView: View {
         return entry.widgetData?.streakEmoji ?? "📝"
     }
 
+    /// 残り時間の計算に使う時刻。0:00 ちょうどのエントリは残りが「ぴったりN日」になり、
+    /// 次のエントリまで1日多いまま表示され続けるので、1秒進めて日付が変わったあとの値にする
+    var countdownReferenceDate: Date {
+        entry.date.addingTimeInterval(1)
+    }
+
+    var computedRemainingYearsAndDays: (years: Int, days: Int) {
+        guard let data = entry.widgetData else { return (0, 0) }
+        let fallbackYears = Int(data.remainingYears)
+        return WidgetDateHelpers.computeRemainingYearsAndDays(
+            birthday: data.birthday,
+            targetLifespan: data.targetLifespan,
+            referenceDate: countdownReferenceDate,
+            fallback: (fallbackYears, max(0, data.remainingDays - Int(Double(fallbackYears) * 365.25)))
+        )
+    }
+
     var computedRemainingDays: Int {
         guard let data = entry.widgetData else { return 0 }
         return WidgetDateHelpers.computeRemainingDays(
             birthday: data.birthday,
             targetLifespan: data.targetLifespan,
-            referenceDate: entry.date,
+            referenceDate: countdownReferenceDate,
             fallback: data.remainingDays
         )
     }
@@ -579,7 +616,7 @@ struct PivotLogWidgetEntryView: View {
         return WidgetDateHelpers.computeRemainingYears(
             birthday: data.birthday,
             targetLifespan: data.targetLifespan,
-            referenceDate: entry.date,
+            referenceDate: countdownReferenceDate,
             fallback: data.remainingYears
         )
     }
@@ -599,7 +636,7 @@ struct PivotLogWidgetEntryView: View {
         return WidgetDateHelpers.computeTotalWeeks(
             birthday: data.birthday,
             targetLifespan: data.targetLifespan,
-            referenceDate: entry.date,
+            referenceDate: countdownReferenceDate,
             fallback: data.totalWeeks ?? 0
         )
     }
@@ -680,6 +717,7 @@ struct PivotLogWidgetEntryView: View {
         let remainingDays = computedRemainingDays
         let remainingYears = computedRemainingYears
         let totalWeeks = computedTotalWeeks
+        let yearsAndDays = computedRemainingYearsAndDays
 
         switch mode {
         case "daysOnly":
@@ -717,7 +755,7 @@ struct PivotLogWidgetEntryView: View {
 
         default: // "detailed"
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text("\(Int(remainingYears))")
+                Text("\(yearsAndDays.years)")
                     .font(.system(size: primarySize, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(primaryColor)
@@ -725,7 +763,7 @@ struct PivotLogWidgetEntryView: View {
                 Text("年")
                     .font(.system(size: secondarySize * 0.7, weight: .medium))
                     .foregroundColor(textPrimaryColor)
-                Text("\(remainingDays % 365)")
+                Text("\(yearsAndDays.days)")
                     .font(.system(size: secondarySize, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(primaryColor)
@@ -761,8 +799,9 @@ struct PivotLogWidgetEntryView: View {
         case "yearsOnly":
             return lockScreenCountdownSegment(number: "\(Int(computedRemainingYears))", unit: "年")
         default:
-            return lockScreenCountdownSegment(number: "\(Int(computedRemainingYears))", unit: "年")
-                + lockScreenCountdownSegment(number: "\(computedRemainingDays % 365)", unit: "日")
+            let yearsAndDays = computedRemainingYearsAndDays
+            return lockScreenCountdownSegment(number: "\(yearsAndDays.years)", unit: "年")
+                + lockScreenCountdownSegment(number: "\(yearsAndDays.days)", unit: "日")
         }
     }
 
