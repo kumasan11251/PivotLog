@@ -24,6 +24,7 @@ import {
   collectRecentHabitSuggestions,
   filterHabitSuggestions,
 } from '../utils/habitListOps';
+import { useAppResume } from './useAppResume';
 import { getHabitStreakStats } from '../utils/habitAchievement';
 import type { HabitItem, HabitsByDate, HabitCalendarMode } from '../types/habit';
 import { MAX_HABITS_PER_DAY } from '../types/habit';
@@ -48,13 +49,19 @@ const summarize = (byDate: HabitsByDate): HabitSummaryByDate => {
   return result;
 };
 
+interface UseDailyHabitsOptions {
+  /** 日付またぎで表示日が自動的に変わる直前に呼ぶ（書きかけの項目を元の日に確定するため） */
+  onBeforeDateChange?: () => void;
+}
+
 /**
  * 習慣（やりとげたいこと）を日付単位で管理するフック
  * - 「1日の開始時刻」設定を考慮した今日を基準にする
  * - 上部カレンダー（週ストリップ / 月グリッド）で他の日を選択して閲覧・編集できる
+ * - アプリ復帰時にも読み直し、日付が変わっていれば新しい今日へ移る
  * - 未来の日は追加・編集のみ可能で、完了チェックは当日から
  */
-export const useDailyHabits = () => {
+export const useDailyHabits = ({ onBeforeDateChange }: UseDailyHabitsOptions = {}) => {
   const initialToday = getEffectiveToday(0);
   const [today, setToday] = useState<string>(initialToday);
   const [selectedDate, setSelectedDate] = useState<string>(initialToday);
@@ -72,6 +79,12 @@ export const useDailyHabits = () => {
   const todayRef = useRef<string>(initialToday);
   // 「今日」を表示中なら、日付が変わったときに自動で新しい今日へ追従する
   const followTodayRef = useRef(true);
+  // 最後に読めた「1日の開始時刻」。復帰時に通信を待たず今日を決めるために持つ（null は未取得）
+  const dayStartHourRef = useRef<number | null>(null);
+  const onBeforeDateChangeRef = useRef(onBeforeDateChange);
+  useEffect(() => {
+    onBeforeDateChangeRef.current = onBeforeDateChange;
+  }, [onBeforeDateChange]);
   const loadGeneration = useRef(0);
   const loadingRef = useRef(true);
   // いま表示している項目がどの日のものか。同じ日を読み直すときは一覧を消さずに裏で差し替える
@@ -100,16 +113,29 @@ export const useDailyHabits = () => {
     setIsLoading(false);
   }, []);
 
-  const reload = useCallback(async () => {
-    try {
-      const settings = await loadUserSettings();
-      const effectiveToday = getEffectiveToday(settings?.dayStartHour ?? 0);
+  /** 「今日」を計算し直し、今日を表示中なら新しい今日へ移って、キャッシュから表示する */
+  const showCurrentDate = useCallback(
+    async (dayStartHour: number) => {
+      const effectiveToday = getEffectiveToday(dayStartHour);
+      const target = followTodayRef.current ? effectiveToday : dateRef.current;
+      if (target !== dateRef.current) onBeforeDateChangeRef.current?.();
       todayRef.current = effectiveToday;
       setToday(effectiveToday);
-      const target = followTodayRef.current ? effectiveToday : dateRef.current;
       setSelectedDate(target);
-      // まずキャッシュから即座に表示し、その後 Firestore で最新化できたら表示し直す
       await loadDate(target);
+    },
+    [loadDate]
+  );
+
+  const reload = useCallback(async () => {
+    try {
+      // 設定の取得は通信を待つことがあるので、開始時刻が分かっていれば先に日付を切り替える
+      if (dayStartHourRef.current !== null) await showCurrentDate(dayStartHourRef.current);
+      const settings = await loadUserSettings();
+      const dayStartHour = settings?.dayStartHour ?? 0;
+      dayStartHourRef.current = dayStartHour;
+      // まずキャッシュから即座に表示し、その後 Firestore で最新化できたら表示し直す
+      await showCurrentDate(dayStartHour);
       const synced = await syncHabitsFromFirestore();
       if (synced) {
         // 同期中にユーザーが別の日へ移動していても、現在の選択日を読み直す
@@ -118,11 +144,19 @@ export const useDailyHabits = () => {
     } catch (error) {
       console.error('Failed to reload habits:', error);
     }
-  }, [loadDate]);
+  }, [loadDate, showCurrentDate]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // アプリ復帰時: 日付が変わっていれば、別の日を見ていても開き直したときと同じく今日へ戻す
+  useAppResume(() => {
+    if (getEffectiveToday(dayStartHourRef.current ?? 0) !== todayRef.current) {
+      followTodayRef.current = true;
+    }
+    void reload();
+  });
 
   // 表示モードは端末に記憶したものを復元する
   useEffect(() => {

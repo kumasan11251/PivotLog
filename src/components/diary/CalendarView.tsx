@@ -29,6 +29,8 @@ const DRAG_DAMPING = 0.5;
 const BLOCKED_DRAG_DAMPING = 0.15;
 
 interface CalendarViewProps {
+  /** 今日（YYYY-MM-DD） */
+  today: string;
   selectedYear: number;
   selectedMonth: number;
   filteredDiaries: DiaryEntry[];
@@ -44,6 +46,7 @@ interface CalendarViewProps {
 }
 
 const CalendarView: React.FC<CalendarViewProps> = ({
+  today,
   selectedYear,
   selectedMonth,
   filteredDiaries,
@@ -180,6 +183,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
   const { weeks, selectedDiary, handleDayPress, diaryCount } =
     useCalendar({
+      today,
       selectedYear,
       selectedMonth,
       filteredDiaries,
@@ -189,15 +193,13 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
   // 積み重ねを労う先輩トーンのサマリー文言（件数の事務的な表記はしない）
   const summaryText = useMemo(() => {
-    const now = new Date();
-    const isCurrentMonth =
-      selectedYear === now.getFullYear() && selectedMonth === now.getMonth() + 1;
+    const isCurrentMonth = today.startsWith(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`);
     const monthLabel = isCurrentMonth ? '今月' : 'この月';
     if (diaryCount === 0) {
       return isCurrentMonth ? '今月の記録は、まだこれからです' : 'この月の記録はありません';
     }
     return `${monthLabel}は${diaryCount}日、自分と向き合えました`;
-  }, [selectedYear, selectedMonth, diaryCount]);
+  }, [today, selectedYear, selectedMonth, diaryCount]);
 
   const renderSelectedDateCard = () => {
     if (!selectedDate) return null;

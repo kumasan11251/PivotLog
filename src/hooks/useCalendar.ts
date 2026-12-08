@@ -17,6 +17,8 @@ interface CalendarWeek {
 }
 
 interface UseCalendarOptions {
+  /** 今日（YYYY-MM-DD） */
+  today: string;
   selectedYear: number;
   selectedMonth: number;
   filteredDiaries: DiaryEntry[];
@@ -32,6 +34,7 @@ interface UseCalendarReturn {
 }
 
 export const useCalendar = ({
+  today,
   selectedYear,
   selectedMonth,
   filteredDiaries,
@@ -49,20 +52,6 @@ export const useCalendar = ({
 
     const diaryDates = new Set(
       filteredDiaries.map((d) => parseInt(d.date.split('-')[2], 10))
-    );
-
-    const today = new Date();
-    const isCurrentMonth =
-      selectedYear === today.getFullYear() && selectedMonth === today.getMonth() + 1;
-    const todayDate = today.getDate();
-    const todayEnd = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate(),
-      23,
-      59,
-      59,
-      999,
     );
 
     const result: CalendarWeek[] = [];
@@ -86,14 +75,13 @@ export const useCalendar = ({
       const monthStr = String(selectedMonth).padStart(2, '0');
       const dayStr = String(day).padStart(2, '0');
       const dateString = `${selectedYear}-${monthStr}-${dayStr}`;
-      const target = new Date(selectedYear, selectedMonth - 1, day, 0, 0, 0, 0);
 
       currentWeek.push({
         day,
         hasDiary: diaryDates.has(day),
         dateString,
-        isToday: isCurrentMonth && day === todayDate,
-        isFuture: target > todayEnd,
+        isToday: dateString === today,
+        isFuture: dateString > today,
         dayOfWeek,
       });
 
@@ -119,7 +107,7 @@ export const useCalendar = ({
     }
 
     return result;
-  }, [selectedYear, selectedMonth, filteredDiaries]);
+  }, [today, selectedYear, selectedMonth, filteredDiaries]);
 
   const selectedDiary = useMemo(() => {
     if (!selectedDate) return null;
@@ -132,13 +120,10 @@ export const useCalendar = ({
     const dateStr = `${selectedYear}-${monthStr}-${dayStr}`;
 
     // 未来日は選択不可
-    const target = new Date(selectedYear, selectedMonth - 1, day, 0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
-    if (target > todayEnd) return;
+    if (dateStr > today) return;
 
     onSelectedDateChange(selectedDate === dateStr ? null : dateStr);
-  }, [selectedYear, selectedMonth, selectedDate, onSelectedDateChange]);
+  }, [today, selectedYear, selectedMonth, selectedDate, onSelectedDateChange]);
 
   return {
     weeks,

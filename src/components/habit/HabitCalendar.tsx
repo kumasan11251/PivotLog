@@ -97,6 +97,8 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
           damping: 12,
           stiffness: 180,
           mass: 0.8,
+          // 丸の外へはみ出さない（選択中の輪に重ならないように）
+          overshootClamping: true,
           useNativeDriver: true,
         }),
         Animated.timing(chainOpacity, {
@@ -226,8 +228,7 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
                 style={[
                   styles.dayCircle,
                   compact && styles.dayCircleCompact,
-                  // 枠の太さは常に1のまま色だけ切り替える。Android（New Architecture）では
-                  // overflow: hidden の丸から枠を外す（1→0）と、中の数字が描かれなくなることがあるため
+                  // 枠の太さは常に1のまま色だけ切り替える（枠の有無で塗りや数字の位置を揺らさない）
                   styles.plannedRing,
                   { borderColor: plannedRingColor },
                 ]}
@@ -236,6 +237,7 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
                   <Animated.View
                     style={[
                       styles.dayFill,
+                      compact && styles.dayFillCompact,
                       { backgroundColor: themeColors.primary, opacity: fillOpacity },
                       isCelebrating && { transform: [{ scale: fillScale }] },
                     ]}
@@ -416,7 +418,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
   },
   dayCircleCompact: {
     width: 27,
@@ -426,13 +427,19 @@ const styles = StyleSheet.create({
   plannedRing: {
     borderWidth: 1,
   },
-  // 透明な枠（plannedRing の 1）の下まで塗り、丸の大きさを枠なしのときと揃える
+  // 透明な枠（plannedRing の 1）の下まで塗り、丸の大きさを枠なしのときと揃える。
+  // 親の overflow: hidden で丸く切り抜かず、塗り自身を丸くする。Android（New Architecture）では、
+  // 隣の日との鎖が増減したときに切り抜きが崩れて四角くなったり、数字が消えたりするため
   dayFill: {
     position: 'absolute',
     top: -1,
     left: -1,
     right: -1,
     bottom: -1,
+    borderRadius: 16,
+  },
+  dayFillCompact: {
+    borderRadius: 13.5,
   },
   dayText: {
     fontSize: fonts.size.body,

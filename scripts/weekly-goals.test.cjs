@@ -240,6 +240,7 @@ function dailyHookHarness() {
   let cursor = 0;
   const saved = [];
   let loadAll = async () => ({});
+  let resume = () => {};
   const hook = loader({
     react: {
       useState: (initial) => {
@@ -256,6 +257,7 @@ function dailyHookHarness() {
       useMemo: (fn) => fn(),
       useEffect: () => {},
     },
+    './useAppResume': { useAppResume: (fn) => { resume = fn; } },
     '../utils/storage': { loadUserSettings: async () => ({ dayStartHour: 0 }) },
     '../utils/habitStorage': {
       loadAllHabits: () => loadAll(), findPreviousHabitDay: async () => null,
@@ -266,6 +268,7 @@ function dailyHookHarness() {
   return {
     render: () => { cursor = 0; return hook(); }, saved,
     setLoad: (fn) => { loadAll = fn; },
+    resume: async () => { resume(); await new Promise(setImmediate); },
   };
 }
 
@@ -305,4 +308,25 @@ test('素早い日付切替で古い読み込みが遅れても、選択日と�
   assert.equal(daily.addHabit('新しい一歩', `${WEEK}/goal`), true);
   assert.equal(harness.saved.at(-1).date, '2026-09-15');
   assert.equal(harness.saved.at(-1).items.length, 1);
+});
+
+test('アプリ復帰時、日付が変わっていれば今日へ移り、同じ日なら見ていた日に留まる', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 10, 30, 21) });
+  const harness = dailyHookHarness();
+  await harness.render().reload();
+  harness.render().selectDate('2026-11-20');
+  await new Promise(setImmediate);
+
+  harness.render();
+  await harness.resume();
+  assert.equal(harness.render().selectedDate, '2026-11-20');
+
+  // 別の端末で付けた分も、復帰時にマークへ反映される
+  harness.setLoad(async () => ({ '2026-11-30': [{ id: 'a', title: '散歩', completed: true, createdAt: '' }] }));
+  t.mock.timers.setTime(new Date(2026, 11, 1, 8).getTime());
+  await harness.resume();
+  const daily = harness.render();
+  assert.equal(daily.today, '2026-12-01');
+  assert.equal(daily.selectedDate, '2026-12-01');
+  assert.deepEqual(daily.summary['2026-11-30'], { total: 1, completed: 1 });
 });

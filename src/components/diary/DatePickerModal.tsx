@@ -85,6 +85,7 @@ const DatePickerModal: React.FC<DatePickerModalProps> = ({
   }, [visible, displayYear, displayMonth]);
 
   const { weeks } = useCalendar({
+    today: formatDateToString(new Date()),
     selectedYear: displayYear,
     selectedMonth: displayMonth,
     filteredDiaries: monthDiaries,

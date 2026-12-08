@@ -1,13 +1,19 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { loadDiaryEntriesByMonth, DiaryEntry } from '../utils/storage';
+import { formatDateToString } from '../utils/dateUtils';
+import { useAppResume } from './useAppResume';
 
 interface UseDiaryListOptions {
   shouldRefresh?: boolean;
+  /** タブが表示中かどうか（表示されたときに日付が変わっていれば今月・今日へ追従する） */
+  isActive?: boolean;
 }
 
 interface UseDiaryListReturn {
   diaries: DiaryEntry[];
   isLoading: boolean;
+  /** 今日（YYYY-MM-DD）。復帰時・タブ表示時に更新される */
+  today: string;
   selectedYear: number;
   selectedMonth: number;
   filteredDiaries: DiaryEntry[];
@@ -26,9 +32,11 @@ interface MonthCache {
   [key: string]: DiaryEntry[]; // key: "2025-12" format
 }
 
-export const useDiaryList = ({ shouldRefresh }: UseDiaryListOptions = {}): UseDiaryListReturn => {
+export const useDiaryList = ({ shouldRefresh, isActive = false }: UseDiaryListOptions = {}): UseDiaryListReturn => {
   const [diaries, setDiaries] = useState<DiaryEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [today, setToday] = useState(() => formatDateToString(new Date()));
+  const todayRef = useRef(today);
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth() + 1);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -46,13 +54,13 @@ export const useDiaryList = ({ shouldRefresh }: UseDiaryListOptions = {}): UseDi
 
   // 現在表示中の日記（キャッシュから取得）
   const filteredDiaries = useMemo(() => {
-    return cacheRef.current[currentCacheKey] || diaries;
+    // 未取得の月では、前に見ていた月の記録をマークとして出さない
+    return cacheRef.current[currentCacheKey] || diaries.filter((diary) => diary.date.startsWith(currentCacheKey));
   }, [currentCacheKey, diaries]);
 
   const isNextDisabled = useMemo(() => {
-    const now = new Date();
-    return selectedYear === now.getFullYear() && selectedMonth === now.getMonth() + 1;
-  }, [selectedYear, selectedMonth]);
+    return currentCacheKey >= today.slice(0, 7);
+  }, [currentCacheKey, today]);
 
   // 月別データを読み込む（キャッシュ優先）
   const loadMonthData = useCallback(async (year: number, month: number, forceRefresh = false) => {
@@ -153,9 +161,39 @@ export const useDiaryList = ({ shouldRefresh }: UseDiaryListOptions = {}): UseDi
     }
   }, [shouldRefresh, getCacheKey, loadMonthData, selectedYear, selectedMonth]);
 
+  // 日付が変わっていたら「今日」を更新し、開き直したときと同じく今月の表示に戻す
+  const syncToday = useCallback((): boolean => {
+    const now = new Date();
+    const nextToday = formatDateToString(now);
+    if (nextToday === todayRef.current) return false;
+    todayRef.current = nextToday;
+    setToday(nextToday);
+    setSelectedDate(null);
+    setSelectedYear(now.getFullYear());
+    setSelectedMonth(now.getMonth() + 1);
+    return true;
+  }, []);
+
+  // アプリ復帰時: 今日へ追従し、表示する月の記録を取り直す（別の端末で書いた分も反映する）
+  useAppResume(() => {
+    cacheRef.current = {};
+    if (syncToday()) {
+      const now = new Date();
+      void loadMonthData(now.getFullYear(), now.getMonth() + 1, true);
+    } else {
+      void loadMonthData(selectedYear, selectedMonth, true);
+    }
+  });
+
+  // 開いたまま日付をまたいだ場合も、タブを表示したときに追従する
+  useEffect(() => {
+    if (isActive) syncToday();
+  }, [isActive, syncToday]);
+
   return {
     diaries,
     isLoading,
+    today,
     selectedYear,
     selectedMonth,
     filteredDiaries,

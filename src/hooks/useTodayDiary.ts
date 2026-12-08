@@ -27,7 +27,12 @@ interface TodayDiaryState {
   /** 祝福表示完了を通知 */
   clearJustCompleted: () => void;
   /** データを再読み込み */
-  refresh: () => Promise<void>;
+  refresh: (options?: RefreshOptions) => Promise<void>;
+}
+
+interface RefreshOptions {
+  /** 同じ日のうちの読み直しなら読み込み中にせず、取れた結果で静かに置き換える（アプリ復帰時のチラつき防止） */
+  silentIfSameDay?: boolean;
 }
 
 interface UseTodayDiaryOptions {
@@ -54,6 +59,8 @@ export const useTodayDiary = (options: UseTodayDiaryOptions = {}): TodayDiarySta
   const hadEntryBeforeRef = useRef<boolean | null>(null);
   const previousStreakRef = useRef<number>(0);
   const previousTotalRef = useRef<number>(0);
+  // いま表示している状態がどの日のものか（null は未取得）
+  const loadedDayRef = useRef<string | null>(null);
 
   const getTodayDateString = useCallback(() => {
     return getEffectiveToday(dayStartHour);
@@ -101,10 +108,13 @@ export const useTodayDiary = (options: UseTodayDiaryOptions = {}): TodayDiarySta
     return streak;
   }, [dayStartHour]);
 
-  const refresh = useCallback(async () => {
-    setIsLoading(true);
+  const refresh = useCallback(async ({ silentIfSameDay = false }: RefreshOptions = {}) => {
+    const todayString = getTodayDateString();
+    const isSameDay = loadedDayRef.current === todayString;
+    if (!silentIfSameDay || !isSameDay) setIsLoading(true);
+    // 日付が変わったら、通信を待つ間も前の日の「記録済み」を見せない
+    if (!isSameDay) setHasTodayEntry(false);
     try {
-      const todayString = getTodayDateString();
 
       // 今日の日記を取得
       const todayEntry = await getDiaryByDate(todayString);
@@ -146,6 +156,7 @@ export const useTodayDiary = (options: UseTodayDiaryOptions = {}): TodayDiarySta
       }
 
       // 現在の状態を保存
+      loadedDayRef.current = todayString;
       hadEntryBeforeRef.current = hasEntry;
       previousStreakRef.current = streak;
       previousTotalRef.current = total;

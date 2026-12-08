@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, StyleSheet, FlatList, ScrollView } from 'react-native';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import type { HomeScreenNavigationProp } from '../types/navigation';
 import { spacing, getColors } from '../theme';
@@ -12,8 +12,7 @@ import {
   type DiaryViewMode,
 } from '../utils/storage';
 import { useDiaryList } from '../hooks/useDiaryList';
-import { useWeeklyInsight } from '../hooks/useWeeklyInsight';
-import { useMonthlyInsight } from '../hooks/useMonthlyInsight';
+import { useInsightButtonStatus } from '../hooks/useInsightButtonStatus';
 import ScreenHeader from './common/ScreenHeader';
 import {
   DiaryCard,
@@ -27,13 +26,15 @@ import { CompactInsightButtons } from './insight';
 interface DiaryListContentProps {
   /** 外部からのリフレッシュトリガー */
   shouldRefresh?: boolean;
+  /** タブが表示中かどうか */
+  isActive?: boolean;
 }
 
 /**
  * 記録一覧画面のメインコンテンツ
  * リスト表示とカレンダー表示を切り替えて日記一覧を表示
  */
-const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh }) => {
+const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh, isActive = false }) => {
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
@@ -55,6 +56,7 @@ const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh }) =>
   // 日記データの取得・管理
   const {
     isLoading,
+    today,
     selectedYear,
     selectedMonth,
     filteredDiaries,
@@ -66,35 +68,19 @@ const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh }) =>
     goToNextMonth,
     loadDiaries,
     removeDiaryFromCache,
-  } = useDiaryList({ shouldRefresh });
+  } = useDiaryList({ shouldRefresh, isActive });
 
-  // 週次インサイト
-  // isCurrentWeekCached: Firestoreにキャッシュ済み（生成済み）かどうか
+  // 週間・月間インサイトのボタン表示（直近の対象週・先月だけを見る。フォーカス時・復帰時に再計算）
   const {
-    state: insightState,
-    reviewWeekEntryCount,
-    canGenerateInsight,
-    isCurrentWeekCached,
-    refreshCacheStatus: refreshWeeklyCacheStatus,
-  } = useWeeklyInsight();
-
-  // 月次インサイト
-  // isCurrentMonthCached: Firestoreにキャッシュ済み（生成済み）かどうか
-  const {
-    state: monthlyInsightState,
-    currentMonthEntryCount,
-    canGenerateInsight: canGenerateMonthlyInsight,
-    isCurrentMonthCached,
-    refreshCacheStatus: refreshMonthlyCacheStatus,
-  } = useMonthlyInsight();
-
-  // 画面フォーカス時にキャッシュ状態を更新（インサイト画面から戻ってきた時など）
-  useFocusEffect(
-    useCallback(() => {
-      refreshWeeklyCacheStatus();
-      refreshMonthlyCacheStatus();
-    }, [refreshWeeklyCacheStatus, refreshMonthlyCacheStatus])
-  );
+    weeklyEntryCount,
+    hasWeeklyInsight,
+    canGenerateWeekly,
+    isWeeklyGenerating,
+    monthlyEntryCount,
+    hasMonthlyInsight,
+    canGenerateMonthly,
+    isMonthlyGenerating,
+  } = useInsightButtonStatus();
 
   // ========================================
   // ナビゲーションハンドラー
@@ -226,15 +212,15 @@ const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh }) =>
 
       {/* コンパクトなインサイトボタン */}
       <CompactInsightButtons
-        weeklyEntryCount={reviewWeekEntryCount}
-        weeklyState={insightState}
-        hasWeeklyInsight={isCurrentWeekCached}
-        canGenerateWeekly={canGenerateInsight}
+        weeklyEntryCount={weeklyEntryCount}
+        weeklyState={isWeeklyGenerating ? 'loading' : 'idle'}
+        hasWeeklyInsight={hasWeeklyInsight}
+        canGenerateWeekly={canGenerateWeekly}
         onWeeklyPress={handleNavigateToWeeklyInsight}
-        monthlyEntryCount={currentMonthEntryCount}
-        monthlyState={monthlyInsightState}
-        hasMonthlyInsight={isCurrentMonthCached}
-        canGenerateMonthly={canGenerateMonthlyInsight}
+        monthlyEntryCount={monthlyEntryCount}
+        monthlyState={isMonthlyGenerating ? 'loading' : 'idle'}
+        hasMonthlyInsight={hasMonthlyInsight}
+        canGenerateMonthly={canGenerateMonthly}
         onMonthlyPress={handleNavigateToMonthlyInsight}
         isPremium={isPremium}
       />
@@ -257,6 +243,7 @@ const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh }) =>
           scrollEnabled={!isCalendarSwiping}
         >
           <CalendarView
+            today={today}
             selectedYear={selectedYear}
             selectedMonth={selectedMonth}
             filteredDiaries={filteredDiaries}

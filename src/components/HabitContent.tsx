@@ -141,7 +141,13 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
     updateHabitTitle,
     removeHabit,
     reload,
-  } = useDailyHabits();
+  } = useDailyHabits({
+    onBeforeDateChange: () => {
+      dailyListRef.current?.commitPending();
+      weeklySectionRef.current?.commitPending();
+      Keyboard.dismiss();
+    },
+  });
 
   // タブが表示されたら再読み込み（日付が変わっている可能性があるため）
   useEffect(() => {
