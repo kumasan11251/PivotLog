@@ -20,3 +20,5 @@ reflection-lab/out/
 
 # Firebase CLI のデバッグログ
 firebase-debug.log
+# 試験用の日記サンプル（公開リポジトリに載せない）
+reflection-lab/cases.json

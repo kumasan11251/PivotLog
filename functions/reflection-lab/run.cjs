@@ -12,6 +12,7 @@
  * - キーは functions/.secret.local の ANTHROPIC_API_KEY / GEMINI_API_KEY を読む（環境変数があればそちら優先）
  * - 結果は reflection-lab/out/ に Markdown（読む用）と JSON（比較用）で保存する
  * - Firestore は読まない（直近日記は cases.json の recentEntries だけを使う）
+ * - cases.json は公開リポジトリに載せない（.gitignore）。手元で用意する
  */
 
 const fs = require('fs');
