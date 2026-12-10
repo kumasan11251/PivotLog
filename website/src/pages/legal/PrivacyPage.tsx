@@ -12,7 +12,7 @@ import {
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title="プライバシーポリシー" updated="最終更新日: 2026年12月3日">
+    <LegalLayout title="プライバシーポリシー" updated="最終更新日: 2026年12月10日">
       <LegalParagraph>
         PivotLog（以下「本アプリ」）は、ユーザーのプライバシーを尊重し、個人情報の保護に努めています。本プライバシーポリシーは、本アプリがどのような情報を収集し、どのように使用するかを説明します。
       </LegalParagraph>

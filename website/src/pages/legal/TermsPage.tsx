@@ -10,7 +10,7 @@ import { SITE_PATHS } from '../../lib/site';
 
 export function TermsPage() {
   return (
-    <LegalLayout title="利用規約" updated="最終更新日: 2026年12月3日">
+    <LegalLayout title="利用規約" updated="最終更新日: 2026年12月10日">
       <LegalParagraph>
         本利用規約（以下「本規約」）は、村田健伍（以下「運営者」）が提供するモバイルアプリケーション「PivotLog」（以下「本アプリ」）の利用条件を定めるものです。本アプリをご利用いただく前に、本規約をよくお読みください。
       </LegalParagraph>

@@ -45,7 +45,7 @@ cd functions && npm run deploy         # デプロイ
 - **状態管理**: React Context API（Auth, Theme, Subscription, WeeklyInsight, MonthlyInsight, AIReflection）
 - **ストレージ**: AsyncStorage（ローカル）+ Firestore（クラウド同期）
 - **認証**: Firebase Auth（匿名、Email、Google、Apple Sign In）
-- **AI**: Gemini API / Claude API（Cloud Functions経由でリフレクション・インサイト生成）。呼び出しは `functions/src/llm.ts` の `generateJson()` に集約し、`AI_PROVIDER=claude`（functions の環境変数）で Claude Sonnet 5.5 に切り替わる。既定は Gemini 3.7 Flash。切り替えはAI同意文・プライバシーポリシー・ストア申告の「Google Gemini」表記を直したアプリの公開と同時に行う
+- **AI**: Gemini API / Claude API（Cloud Functions経由でリフレクション・インサイト生成）。呼び出しは `functions/src/llm.ts` の `generateJson()` に集約し、`AI_PROVIDER=claude`（functions の環境変数）で Claude Sonnet 5.5 に切り替わる。コード上の既定は Gemini 3.7 Flash。**本番は 2026-12-10（1.2.0 公開日）から Claude**：`functions/.env`（gitignore 済み・リポジトリに無い）の `AI_PROVIDER=claude` がデプロイ時に読まれるので、このファイルが無い環境からデプロイすると Gemini に戻る
 - **ウィジェット**: iOS（SwiftUI/WidgetKit）、Android（Kotlin AppWidgetProvider）
 - **スタイリング**: StyleSheet API（CSS-in-JSライブラリ不使用）
 - **フォント**: Noto Sans JP / プライマリカラー: `#8B9D83`
