@@ -12,7 +12,7 @@ import {
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title="プライバシーポリシー" updated="最終更新日: 2026年12月10日">
+    <LegalLayout title="プライバシーポリシー" updated="最終更新日: 2026年12月17日">
       <LegalParagraph>
         PivotLog（以下「本アプリ」）は、ユーザーのプライバシーを尊重し、個人情報の保護に努めています。本プライバシーポリシーは、本アプリがどのような情報を収集し、どのように使用するかを説明します。
       </LegalParagraph>
@@ -35,6 +35,12 @@ export function PrivacyPage() {
           </li>
           <li>
             <b>習慣・目標データ</b>: 日ごとの行動、週ごとの目標、完了状態、前週からの引き継ぎ内容。端末に保存し、アカウントに紐づけてFirestoreへ同期します
+          </li>
+          <li>
+            <b>人生ノート</b>: 気づき、叶えたいこと（期限の年齢、次の一歩、やった一歩と日付、達成した日を含む）。端末に保存し、アカウントに紐づけてFirestoreへ同期します
+          </li>
+          <li>
+            <b>写真（今日の1枚・叶えたいことの表紙）</b>: プレミアムプランで日記に添えた写真（1日1枚）と、叶えたいことの表紙に付けた写真（1件につき1枚）。端末で縮小し、位置情報などの撮影データを取り除いてから、端末とGoogle Firebase（Cloud Storage）にアカウントに紐づけて保存します。写真はAI機能には送信しません
           </li>
         </LegalList>
 
@@ -75,8 +81,10 @@ export function PrivacyPage() {
         <LegalList>
           <li>日記に入力された内容（良かったこと、後悔、明日やりたいこと）</li>
           <li>習慣と週の目標の内容、およびその達成状況（週間ふりかえりを生成する場合）</li>
+          <li>人生ノートの叶えたいこと・期限の年齢・これまでの一歩（次の一歩の案を表示する場合。日記は送信しません）</li>
           <li>ユーザーの年齢と目標寿命（パーソナライズのため）</li>
         </LegalList>
+        <LegalParagraph>日記に添えた写真と、叶えたいことの表紙の写真は送信しません。</LegalParagraph>
 
         <LegalSubheading>3.2 データの使用目的</LegalSubheading>
         <LegalList>
@@ -97,12 +105,12 @@ export function PrivacyPage() {
         <LegalSubheading>3.3 データの保存</LegalSubheading>
         <LegalList>
           <li>生成された内容はお客様のアカウントに紐づけて保存されます</li>
-          <li>元の日記や習慣・週の目標の内容がAnthropicに永続的に保存されることはありません</li>
+          <li>元の日記や習慣・週の目標・叶えたいことの内容がAnthropicに永続的に保存されることはありません</li>
         </LegalList>
 
         <LegalSubheading>3.4 第三者への提供</LegalSubheading>
         <LegalList>
-          <li>日記や習慣・週の目標の内容など、3.1 に記載したデータは Anthropic, PBC（米国）の Claude API に送信されます</li>
+          <li>日記や習慣・週の目標・叶えたいことの内容など、3.1 に記載したデータは Anthropic, PBC（米国）の Claude API に送信されます</li>
           <li>Anthropic 商用利用規約およびデータ処理補遺（Data Processing Addendum）に基づいて処理されます</li>
           <li>
             詳細:{' '}
@@ -129,14 +137,14 @@ export function PrivacyPage() {
       <LegalSection title="4. データの保存と保護">
         <LegalSubheading>4.1 保存場所</LegalSubheading>
         <LegalList>
-          <li>ユーザーデータはGoogle Firebase（Firestore）に安全に保存されます</li>
+          <li>ユーザーデータはGoogle Firebase（Firestore）に、日記に添えた写真と叶えたいことの表紙の写真はGoogle Firebase（Cloud Storage）に安全に保存されます</li>
           <li>データは暗号化された通信（HTTPS/TLS）を通じて送受信されます</li>
         </LegalList>
 
         <LegalSubheading>4.2 セキュリティ対策</LegalSubheading>
         <LegalList>
           <li>Firebase Authenticationによる認証</li>
-          <li>Firestoreセキュリティルールによるアクセス制御</li>
+          <li>FirestoreおよびCloud Storageのセキュリティルールによるアクセス制御</li>
           <li>ユーザーは自分のデータのみアクセス可能</li>
           <li>Firebase Admin SDKの認証情報は環境変数として管理し、ソースコードに含めない</li>
           <li>Cloud Functionsへのアクセスは認証済みユーザーのみに制限</li>
@@ -145,11 +153,11 @@ export function PrivacyPage() {
         <LegalSubheading>4.3 データの保持期間</LegalSubheading>
         <LegalList>
           <li>
-            アカウント削除後、Firestore上に保存されたすべてのユーザーデータ（日記、設定、プロフィール情報等）は30日以内に完全に消去されます
+            アカウント削除後、Firestore上に保存されたすべてのユーザーデータ（日記、設定、プロフィール情報等）およびCloud Storage上の写真は30日以内に完全に消去されます
           </li>
           <li>自動バックアップに含まれるデータについても、バックアップの保持期間（最大180日）の経過後に消去されます</li>
           <li>
-            Cloud Functions経由でClaude APIに送信された日記、習慣・週の目標などのデータは、AIモデルの学習には使用されず、受信・生成から30日以内に Anthropic のサーバーから自動的に削除されます。ただし、利用ポリシーに違反するおそれがあると自動的に判定された場合は、最長2年間保持される場合があります
+            Cloud Functions経由でClaude APIに送信された日記、習慣・週の目標、叶えたいことなどのデータは、AIモデルの学習には使用されず、受信・生成から30日以内に Anthropic のサーバーから自動的に削除されます。ただし、利用ポリシーに違反するおそれがあると自動的に判定された場合は、最長2年間保持される場合があります
           </li>
         </LegalList>
       </LegalSection>
@@ -170,7 +178,7 @@ export function PrivacyPage() {
           </thead>
           <tbody>
             <tr>
-              <LegalTd>Firebase（Firestore / Authentication / Analytics）</LegalTd>
+              <LegalTd>Firebase（Firestore / Cloud Storage / Authentication / Analytics）</LegalTd>
               <LegalTd>Google LLC</LegalTd>
               <LegalTd>米国</LegalTd>
               <LegalTd>

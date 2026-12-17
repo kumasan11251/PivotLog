@@ -24,7 +24,7 @@ export const pricingCards = [
   {
     title: 'Premiumでもっと深く',
     price: 'Premium',
-    features: ['AIから日々の気づきを受け取る', 'AIによる週間・月間のレポート', 'AI機能を無制限に利用可能'],
+    features: ['AIから日々の気づきを受け取る', 'AIによる週間・月間のレポート', '今日の気づきは再生成を含めて1日30回まで'],
     icon: Crown,
     featured: true,
   },

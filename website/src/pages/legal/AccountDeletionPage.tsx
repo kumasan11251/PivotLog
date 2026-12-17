@@ -13,7 +13,7 @@ import {
 
 export function AccountDeletionPage() {
   return (
-    <LegalLayout title="アカウント削除について" updated="最終更新日: 2026年4月1日">
+    <LegalLayout title="アカウント削除について" updated="最終更新日: 2026年12月17日">
       <LegalParagraph>
         PivotLog（以下「本アプリ」）では、ユーザーがいつでもアカウントと関連データの削除をリクエストできます。
       </LegalParagraph>
@@ -70,7 +70,7 @@ export function AccountDeletionPage() {
             </tr>
             <tr>
               <LegalTd>日記データ</LegalTd>
-              <LegalTd>すべての日記エントリ</LegalTd>
+              <LegalTd>すべての日記エントリ、日記に添えた写真（今日の1枚）</LegalTd>
             </tr>
             <tr>
               <LegalTd>AIリフレクション</LegalTd>
@@ -85,8 +85,20 @@ export function AccountDeletionPage() {
               <LegalTd>表示設定、テーマ設定</LegalTd>
             </tr>
             <tr>
+              <LegalTd>習慣・週の目標</LegalTd>
+              <LegalTd>習慣の記録、今週やりとげたいこと</LegalTd>
+            </tr>
+            <tr>
+              <LegalTd>人生ノート</LegalTd>
+              <LegalTd>気づき、叶えたいこと（次の一歩・これまでの一歩・表紙の写真を含む）</LegalTd>
+            </tr>
+            <tr>
               <LegalTd>AI利用状況</LegalTd>
               <LegalTd>利用回数の記録</LegalTd>
+            </tr>
+            <tr>
+              <LegalTd>端末内のデータ</LegalTd>
+              <LegalTd>端末に保存した上記のデータ、リマインダー通知の予約、ホーム画面ウィジェットの表示内容</LegalTd>
             </tr>
           </tbody>
         </LegalTable>
