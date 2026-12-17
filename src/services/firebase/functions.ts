@@ -4,11 +4,20 @@
  * Cloud Functions のエンドポイントを呼び出すためのユーティリティ
  */
 
+import { getCurrentUser } from './auth';
+import { hasValidAIConsent } from '../../utils/storage';
 import { getApp } from '@react-native-firebase/app';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from '@react-native-firebase/functions';
 import Constants from 'expo-constants';
 import type { MonthlyThemeType } from '../../types/monthlyInsight';
 import type { PreviousFocusResult } from '../../utils/previousFocus';
+
+const requireAIConsent = async () => {
+  const uid = getCurrentUser()?.uid;
+  if (!uid || !(await hasValidAIConsent()) || getCurrentUser()?.uid !== uid) {
+    throw new Error('AI機能の同意を確認できませんでした。通信環境と設定の「AI機能の利用」を確認してください。');
+  }
+};
 
 /**
  * 東京リージョンの Functions インスタンス
@@ -155,6 +164,7 @@ export async function generateReflectionViaCloudFunctions(
 ): Promise<ReflectionResponse> {
   try {
     // 東京リージョンのFunctionを呼び出す
+    await requireAIConsent();
     const generateReflection = httpsCallable(getRegionFunctions(), 'generateReflection');
 
     const result = await generateReflection(request);
@@ -178,6 +188,7 @@ export async function generateWeeklyInsightViaCloudFunctions(
 ): Promise<WeeklyInsightResponse> {
   try {
     // 東京リージョンのFunctionを呼び出す
+    await requireAIConsent();
     const generateWeeklyInsight = httpsCallable(getRegionFunctions(), 'generateWeeklyInsight');
 
     const result = await generateWeeklyInsight(request);
@@ -241,6 +252,7 @@ export async function generateWeeklyInsightV2ViaCloudFunctions(
 ): Promise<WeeklyInsightV2Response> {
   try {
     // 東京リージョンのFunctionを呼び出す
+    await requireAIConsent();
     const generateWeeklyInsightV2 = httpsCallable(getRegionFunctions(), 'generateWeeklyInsightV2');
 
     const result = await generateWeeklyInsightV2(request);
@@ -286,6 +298,7 @@ export async function generateWeeklyInsightV3ViaCloudFunctions(
   request: GenerateWeeklyInsightV3Request
 ): Promise<WeeklyInsightV3Response> {
   try {
+    await requireAIConsent();
     const generateWeeklyInsightV3 = httpsCallable(getRegionFunctions(), 'generateWeeklyInsightV3');
 
     const result = await generateWeeklyInsightV3(request);
@@ -401,6 +414,7 @@ export async function generateMonthlyInsightViaCloudFunctions(
 ): Promise<MonthlyInsightResponse> {
   try {
     // 東京リージョンのFunctionを呼び出す
+    await requireAIConsent();
     const generateMonthlyInsight = httpsCallable(getRegionFunctions(), 'generateMonthlyInsight');
 
     const result = await generateMonthlyInsight(request);
@@ -416,4 +430,27 @@ export async function generateMonthlyInsightViaCloudFunctions(
 
     throw error;
   }
+}
+
+/** やりたいことの次の一歩の案を1つもらう（人生ノート。日記は送らない） */
+export async function suggestWishStepViaCloudFunctions(request: {
+  title: string;
+  targetAge: number | null;
+  currentAge: number | null;
+  recentSteps: string[];
+  avoid?: string[];
+}): Promise<string> {
+  await requireAIConsent();
+  const suggestWishStep = httpsCallable(getRegionFunctions(), 'suggestWishStep');
+  const result = await suggestWishStep(request);
+  return (result.data as { step: string }).step;
+}
+
+/**
+ * アカウントを削除する（deleteMyAccount）
+ * サーバーで Firestore の users/{uid} を丸ごと消してから Auth のユーザーを消す。再ログインは要らない
+ */
+export async function deleteMyAccountViaCloudFunctions(): Promise<void> {
+  const deleteMyAccount = httpsCallable(getRegionFunctions(), 'deleteMyAccount', { timeout: 120000 });
+  await deleteMyAccount({});
 }

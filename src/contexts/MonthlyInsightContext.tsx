@@ -4,6 +4,7 @@
  * 画面遷移後も生成を継続し、完了したら状態を通知する
  */
 
+import { accountGuard } from '../services/firebase/auth';
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { loadUserSettings } from '../utils/storage';
 import { calculateCurrentAge, calculateTimeLeft } from '../utils/timeCalculations';
@@ -129,6 +130,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
     updateTask(monthKey, { status: 'generating', startedAt: Date.now(), error: undefined });
 
     // 新しい生成タスクを開始
+    const checkAccount = accountGuard();
     const generationPromise = (async (): Promise<MonthlyInsightData | null> => {
 
       try {
@@ -203,6 +205,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
           yearMonth: monthKey,
         };
 
+        checkAccount();
         const response = await generateMonthlyInsightViaCloudFunctions(request);
 
         const insight: MonthlyInsightData = {
@@ -225,6 +228,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
         };
 
         // Firestoreに保存
+        checkAccount();
         await saveMonthlyInsightToFirestore({
           monthKey,
           ...insight,
@@ -261,6 +265,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
     // 再生成開始（キャッシュの状態に関係なく開始）
     updateTask(monthKey, { status: 'generating', startedAt: Date.now(), error: undefined });
 
+    const checkAccount = accountGuard();
     const generationPromise = (async (): Promise<MonthlyInsightData | null> => {
       try {
         // 月情報を取得
@@ -307,6 +312,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
           yearMonth: monthKey,
         };
 
+        checkAccount();
         const response = await generateMonthlyInsightViaCloudFunctions(request);
 
         const insight: MonthlyInsightData = {
@@ -327,6 +333,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
         };
 
         // Firestoreに保存（上書き）
+        checkAccount();
         await saveMonthlyInsightToFirestore({
           monthKey,
           ...insight,

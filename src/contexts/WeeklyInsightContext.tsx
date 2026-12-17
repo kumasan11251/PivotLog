@@ -11,7 +11,7 @@ import {
   getWeeklyInsightFromFirestore,
   saveWeeklyInsightToFirestore,
 } from '../services/firebase/firestore';
-import { getCurrentUser } from '../services/firebase/auth';
+import { accountGuard, getCurrentUser } from '../services/firebase/auth';
 import {
   generateWeeklyInsightV3ViaCloudFunctions,
   GenerateWeeklyInsightV3Request,
@@ -91,6 +91,7 @@ const collectHabitContext = async (
  * 記録不足や設定なしは Error として投げる（呼び出し側でメッセージにする）
  */
 const generateAndSaveInsight = async (weekKey: string): Promise<WeeklyInsightDataV3> => {
+  const checkAccount = accountGuard();
   const weekInfo = getWeekInfoFromKey(weekKey);
 
   const entries = await getDiariesByDateRangeFromFirestore(weekInfo.startDate, weekInfo.endDate);
@@ -124,6 +125,7 @@ const generateAndSaveInsight = async (weekKey: string): Promise<WeeklyInsightDat
     ...habitContext,
   };
 
+  checkAccount();
   const response = await generateWeeklyInsightV3ViaCloudFunctions(request);
 
   const newInsight: WeeklyInsightDataV3 = {
@@ -138,6 +140,7 @@ const generateAndSaveInsight = async (weekKey: string): Promise<WeeklyInsightDat
     schemaVersion: 3,
   };
 
+  checkAccount();
   await saveWeeklyInsightToFirestore(weeklyInsightV3ToDocument(weekKey, newInsight));
   return newInsight;
 };
@@ -196,6 +199,7 @@ export const WeeklyInsightProvider: React.FC<WeeklyInsightProviderProps> = ({ ch
 
     updateTask(weekKey, { status: 'generating', startedAt: Date.now(), error: undefined });
 
+    const checkAccount = accountGuard();
     const generationPromise = (async (): Promise<WeeklyInsightUnion | null> => {
       try {
         if (useCache) {
@@ -208,6 +212,7 @@ export const WeeklyInsightProvider: React.FC<WeeklyInsightProviderProps> = ({ ch
           }
         }
 
+        checkAccount();
         const newInsight = await generateAndSaveInsight(weekKey);
         updateTask(weekKey, { status: 'completed', completedAt: Date.now() });
         notifyCompletion(weekKey, newInsight);

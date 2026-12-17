@@ -13,10 +13,12 @@ import DiaryInputField, { DiaryInputFieldRef } from './DiaryInputField';
 import DateNavigator from './DateNavigator';
 import DiaryAIReflectionSection from './DiaryAIReflectionSection';
 import type { DiaryPaywallSource as PaywallSource } from './DiaryAIReflectionSection';
+import DiaryPhotoSection from './DiaryPhotoSection';
 import EncouragementHeader from './EncouragementHeader';
 import PreviousDayFocusHint from './PreviousDayFocusHint';
 import ProgressIndicator from './ProgressIndicator';
 import { usePreviousDayFocus } from '../../hooks/usePreviousDayFocus';
+import { useSubscription } from '../../contexts/SubscriptionContext';
 import { logAnalyticsEvent } from '../../services/firebase';
 import {
   appendPreviousFocus,
@@ -43,7 +45,7 @@ interface Props {
   onPrevious: () => void;
   onNext: () => void;
   onOpenDatePicker: () => void;
-  onNavigateToPaywall: (source: PaywallSource) => void;
+  onNavigateToPaywall: (source: PaywallSource | 'diary_photo') => void;
 }
 
 const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
@@ -72,6 +74,7 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
     formState,
     setFieldValue,
     setPreviousFocusResult,
+    setPhoto,
     focusedField,
     setFocusedField,
     isLoading,
@@ -80,6 +83,7 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
     placeholders,
     flushPendingSave,
   } = useDiaryEntry(dateString, initialFormState, cacheFormState);
+  const { isPremium } = useSubscription();
   const previousFocus = usePreviousDayFocus(
     dateString,
     initialPreviousFocus,
@@ -216,8 +220,19 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
               />
             </View>
           ))}
+          {!isLoading && (
+            <DiaryPhotoSection
+              dateString={dateString}
+              photo={formState.photo}
+              isPremium={isPremium}
+              disabled={isPaging}
+              onChange={setPhoto}
+              onLockedPress={() => onNavigateToPaywall('diary_photo')}
+            />
+          )}
           {isActive && !isLoading && (
             <DiaryAIReflectionSection
+              flushPendingSave={flushPendingSave}
               dateString={dateString}
               formState={formState}
               onNavigateToPaywall={onNavigateToPaywall}

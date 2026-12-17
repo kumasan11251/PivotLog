@@ -12,6 +12,7 @@ import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { logAnalyticsEvent } from '../../services/firebase/analytics';
 import { MAX_WEEKLY_GOALS, type WeeklyGoal } from '../../types/weeklyGoal';
 import { addWeeklyGoal, resolveWeeklyGoal, weeklyGoalKey } from '../../utils/weeklyGoalOps';
+import { syncWishStepFromGoal } from '../../services/wishGoals';
 import { isInsightCandidateId, unresolvedInsightCandidates } from '../../utils/weeklyInsightGoals';
 import { addDaysToDateString, formatJapaneseMonthDay } from '../../utils/dateUtils';
 import { loadWeeklyGoalsExpanded, saveWeeklyGoalsExpanded } from '../../utils/storage';
@@ -143,10 +144,21 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
 
     const handleToggle = (id: string) => {
       if (saving) return;
-      run((value) => ({
-        ...value,
-        goals: value.goals.map((goal) => (goal.id === id ? { ...goal, completed: !goal.completed } : goal)),
-      }));
+      const target = current.goals.find((goal) => goal.id === id);
+      run(
+        (value) => ({
+          ...value,
+          goals: value.goals.map((goal) => (goal.id === id ? { ...goal, completed: !goal.completed } : goal)),
+        }),
+        (changed) => {
+          // 人生ノートのやりたいことから入れた一歩なら、チェックの付け外しを「これまでの一歩」に映す。
+          // やった日は今日（この週を過ぎていれば週の最終日）
+          if (!changed || !target) return;
+          const weekEnd = addDaysToDateString(week, 6);
+          const doneDate = today < weekEnd ? today : weekEnd;
+          void syncWishStepFromGoal(target, !target.completed, doneDate).catch(() => {});
+        }
+      );
     };
 
     const handleUpdateTitle = (id: string, title: string): boolean => {
@@ -171,7 +183,7 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
       setSelectedCandidateId(null);
       const fromInsight = isInsightCandidateId(goal.id);
       run(
-        (value) => resolveWeeklyGoal(value, goal.id, choice, goal.title, newId()),
+        (value) => resolveWeeklyGoal(value, goal.id, choice, goal.title, newId(), goal.sourceId),
         (changed) => {
           if (!changed) return;
           if (fromInsight) logAnalyticsEvent('weekly_insight_goal_resolved', { action: choice === 'end' ? 'dismiss' : 'adopt', from: 'habit' });

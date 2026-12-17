@@ -1,27 +1,43 @@
+import { getCurrentUser } from '../services/firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   saveUserSettingsToFirestore,
   saveHomeDisplaySettingsToFirestore,
   saveDiaryEntryToFirestore,
   deleteDiaryEntryFromFirestore,
+  updateDiaryAIReflectionInFirestore,
   saveHabitDayToFirestore,
+  saveNoteToFirestore,
+  deleteNoteFromFirestore,
 } from '../services/firebase/firestore';
 import type { HabitItem } from '../types/habit';
+import type { Note } from '../types/note';
 
 const SYNC_QUEUE_KEY = '@pivot_log_sync_queue';
-const MAX_QUEUE_SIZE = 100;
+
 
 type SyncOperationType =
   | 'saveSettings'
   | 'saveDisplaySettings'
   | 'saveDiary'
   | 'deleteDiary'
-  | 'saveHabits';
+  | 'updateReflection'
+  | 'saveHabits'
+  | 'saveNote'
+  | 'deleteNote'
+  | 'uploadDiaryPhoto'
+  | 'deleteDiaryPhoto';
 
 /** saveHabits 操作のペイロード（items が空なら Firestore 側は削除） */
 export interface SaveHabitsPayload {
   date: string;
   items: HabitItem[];
+}
+
+/** まだ Firestore に届いていない人生ノートの変更（note が null なら削除） */
+export interface PendingNoteChange {
+  id: string;
+  note: Note | null;
 }
 
 interface SyncOperation {
@@ -32,92 +48,113 @@ interface SyncOperation {
   timestamp: string;
 }
 
-let isProcessing = false;
+// 旧共有キーには所有者が記録されていないため、自動移行・再送しない。
+const queueKey = (uid: string) => `${SYNC_QUEUE_KEY}_${uid}`;
+const processing = new Set<string>();
+let storageTail = Promise.resolve();
 
-/**
- * 同期キューに操作を追加
- */
-export const addToSyncQueue = async (
-  op: Omit<SyncOperation, 'id' | 'timestamp'>
-): Promise<void> => {
-  try {
-    const queue = await loadQueue();
-    const newOp: SyncOperation = {
-      ...op,
-      id: `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
-      timestamp: new Date().toISOString(),
-    };
-    queue.push(newOp);
+// 読み取りから書き戻しまでを直列化する。通信中はロックを保持しない。
+const serialized = <T>(task: () => Promise<T>): Promise<T> => {
+  const result = storageTail.then(task);
+  storageTail = result.then(() => undefined, () => undefined);
+  return result;
+};
 
-    // キューサイズ上限を超えた場合、古い操作から破棄
-    if (queue.length > MAX_QUEUE_SIZE) {
-      queue.splice(0, queue.length - MAX_QUEUE_SIZE);
+const loadQueue = async (uid: string): Promise<SyncOperation[]> => {
+  const json = await AsyncStorage.getItem(queueKey(uid));
+  return json ? JSON.parse(json) : [];
+};
+
+const pendingQueue = () => {
+  const uid = getCurrentUser()?.uid;
+  return uid ? serialized(() => loadQueue(uid)) : Promise.resolve<SyncOperation[]>([]);
+};
+
+type Change = Omit<SyncOperation, 'id' | 'timestamp'>;
+
+// 同じ対象だけ置き換える。件数によって別の対象の未送信データを捨てない。
+export const enqueueChanges = (uid: string, changes: Change[]) => serialized(async () => {
+  const queue = await loadQueue(uid);
+  const added = changes.map(change => ({
+    ...change,
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+    timestamp: new Date().toISOString(),
+  }));
+  const latest = deduplicateQueue([...queue, ...added]);
+  await AsyncStorage.setItem(queueKey(uid), JSON.stringify(latest));
+  return added;
+});
+
+export const addToSyncQueue = async (uid: string, change: Change): Promise<void> => {
+  await enqueueChanges(uid, [change]);
+};
+
+// 通常保存と復帰時の再送を対象ごとに順序付ける。通信中の新しい編集は消さない。
+const sending = new Map<string, Promise<void>>();
+export const sendQueued = async (uid: string, op: SyncOperation): Promise<void> => {
+  // 本文とAIは別々に保留し、同じ日付への通信は順番に行う。
+  const key = JSON.stringify([uid, op.type === 'updateReflection' ? `saveDiary_${op.targetId}` : getDedupeKey(op)]);
+  const task = (sending.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const latest = await serialized(async () =>
+      deduplicateQueue(await loadQueue(uid)).find(item => getDedupeKey(item) === getDedupeKey(op))
+    );
+    if (latest?.id !== op.id || getCurrentUser()?.uid !== uid) return;
+    let missingDiary = false;
+    try {
+      await executeOperation(op);
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (op.type !== 'updateReflection' || (code !== 'not-found' && code !== 'firestore/not-found')) {
+        console.warn(`[SyncQueue] 操作 ${op.type} の同期に失敗:`, error);
+        return;
+      }
+      missingDiary = true;
     }
-
-    await AsyncStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(queue));
-  } catch (error) {
-    console.error('[SyncQueue] キューへの追加に失敗:', error);
+    await serialized(async () => {
+      const current = deduplicateQueue(await loadQueue(uid));
+      // 本文の作成が未送信ならAIも保留。別端末で削除済みなら再送しない。
+      if (missingDiary && current.some(item => item.type === 'saveDiary' && item.targetId === op.targetId)) return;
+      if (current.some(item => item.id === op.id)) {
+        await AsyncStorage.setItem(queueKey(uid), JSON.stringify(current.filter(item => item.id !== op.id)));
+      }
+    });
+  });
+  sending.set(key, task);
+  try {
+    await task;
+  } finally {
+    if (sending.get(key) === task) sending.delete(key);
   }
 };
 
 /**
- * キュー内の全操作をFirestoreに同期
+ * 送信を始めるだけで、終わりは待たない。
+ * 圏外では Firestore の書き込みが電波が戻るまで返ってこないので、待つと画面を閉じられなくなる。
+ * 端末とキューへの保存が済んだあとに呼ぶこと（送れなければキューに残り、復帰時に再送する）。
  */
+export const sendInBackground = (uid: string, op: SyncOperation): void => {
+  void sendQueued(uid, op).catch(error => console.warn('[SyncQueue] 送信に失敗:', error));
+};
+
 export const processSyncQueue = async (): Promise<void> => {
-  if (isProcessing) return;
-  isProcessing = true;
-
+  const uid = getCurrentUser()?.uid;
+  if (!uid || processing.has(uid)) return;
+  processing.add(uid);
   try {
-    const queue = await loadQueue();
-    if (queue.length === 0) return;
-
-    // 処理対象のスナップショットを取得（処理中に追加された操作は次回処理）
-    const snapshot = [...queue];
-
-    // 重複排除: type + targetId でグループ化し、最新のみ残す
-    const deduped = deduplicateQueue(snapshot);
-
-    // 相殺ルール適用
-    const operations = applyCancellationRules(deduped);
-
-    const processedIds = new Set<string>();
-
-    for (const op of operations) {
-      try {
-        await executeOperation(op);
-        // 成功: このoperationに対応する元のスナップショット内のIDを全て記録
-        for (const original of snapshot) {
-          if (getDedupeKey(original) === getDedupeKey(op)) {
-            processedIds.add(original.id);
-          }
-        }
-      } catch (error) {
-        console.warn(`[SyncQueue] 操作 ${op.type} の同期に失敗:`, error);
-        // 失敗した操作は残す
-      }
-    }
-
-    // 相殺で破棄された操作のIDも記録
-    for (const original of snapshot) {
-      const key = getDedupeKey(original);
-      const stillExists = operations.some((op) => getDedupeKey(op) === key);
-      if (!stillExists) {
-        processedIds.add(original.id);
-      }
-    }
-
-    // 処理済み操作をキューから除去
-    if (processedIds.size > 0) {
-      const currentQueue = await loadQueue();
-      const remaining = currentQueue.filter((op) => !processedIds.has(op.id));
-      await AsyncStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(remaining));
+    const queue = await serialized(() => loadQueue(uid));
+    for (const op of deduplicateQueue(queue)) {
+      if (getCurrentUser()?.uid !== uid) break;
+      await sendQueued(uid, op);
     }
   } catch (error) {
     console.error('[SyncQueue] 同期処理中にエラー:', error);
   } finally {
-    isProcessing = false;
+    processing.delete(uid);
   }
 };
+
+export const getPendingDiaries = async () =>
+  deduplicateQueue(await pendingQueue()).filter(op => op.type === 'saveDiary' || op.type === 'deleteDiary' || op.type === 'updateReflection');
 
 /**
  * まだ Firestore に届いていない習慣の保存操作を返す（日付ごとに最新のみ）。
@@ -125,7 +162,7 @@ export const processSyncQueue = async (): Promise<void> => {
  */
 export const getPendingHabitOperations = async (): Promise<SaveHabitsPayload[]> => {
   try {
-    const queue = await loadQueue();
+    const queue = await pendingQueue();
     const deduped = deduplicateQueue(queue.filter((op) => op.type === 'saveHabits'));
     return deduped.map((op) => op.data as SaveHabitsPayload);
   } catch (error) {
@@ -135,68 +172,52 @@ export const getPendingHabitOperations = async (): Promise<SaveHabitsPayload[]> 
 };
 
 /**
- * 同期キューを全削除
+ * まだ Firestore に届いていない人生ノートの変更を返す（ノートごとに最後の操作だけ）。
+ * Firestore から全件を取り直すときに、未送信のローカル変更を上書きしないために使う。
  */
-export const clearSyncQueue = async (): Promise<void> => {
-  await AsyncStorage.removeItem(SYNC_QUEUE_KEY);
-};
-
-// --- 内部ヘルパー ---
-
-const loadQueue = async (): Promise<SyncOperation[]> => {
-  const json = await AsyncStorage.getItem(SYNC_QUEUE_KEY);
-  return json ? JSON.parse(json) : [];
-};
-
-const getDedupeKey = (op: SyncOperation): string => {
-  return `${op.type}_${op.targetId ?? ''}`;
+export const getPendingNoteChanges = async (): Promise<PendingNoteChange[]> => {
+  try {
+    const queue = await pendingQueue();
+    const latest = new Map<string, PendingNoteChange>();
+    for (const op of queue) {
+      if (!op.targetId) continue;
+      if (op.type === 'saveNote') latest.set(op.targetId, { id: op.targetId, note: op.data as Note });
+      if (op.type === 'deleteNote') latest.set(op.targetId, { id: op.targetId, note: null });
+    }
+    return [...latest.values()];
+  } catch (error) {
+    console.error('[SyncQueue] 未送信のノート操作の取得に失敗:', error);
+    return [];
+  }
 };
 
 /**
- * type + targetId でグループ化し、最新の操作のみ残す
+ * 同期キューを全削除
  */
+export const clearSyncQueue = async (): Promise<void> => {
+  const uid = getCurrentUser()?.uid;
+  if (uid) await serialized(() => AsyncStorage.removeItem(queueKey(uid)));
+};
+
+const getDedupeKey = (op: SyncOperation): string => {
+  // ノート・日記の保存と削除は同じ対象への変更。最後の操作だけを送る。
+  // 同じ写真への削除はアップロードの終了を待って実行する。
+  if (op.type === 'uploadDiaryPhoto' || op.type === 'deleteDiaryPhoto') {
+    const album = (op.data as { album?: string } | null)?.album ?? 'diary';
+    return `photo_${album}_${op.targetId}`;
+  }
+  const type = op.type === 'deleteNote' ? 'saveNote' : op.type === 'deleteDiary' ? 'saveDiary' : op.type;
+  return `${type}_${op.targetId ?? ''}`;
+};
+
 const deduplicateQueue = (queue: SyncOperation[]): SyncOperation[] => {
   const map = new Map<string, SyncOperation>();
   for (const op of queue) {
     const key = getDedupeKey(op);
+    if (op.type === 'deleteDiary') map.delete(`updateReflection_${op.targetId}`);
     map.set(key, op); // 後勝ち（最新が残る）
   }
   return Array.from(map.values());
-};
-
-/**
- * 相殺ルール: 同じtargetIdに対してsaveDiary→deleteDiaryが両方ある場合、両方破棄
- */
-const applyCancellationRules = (queue: SyncOperation[]): SyncOperation[] => {
-  const saveTargets = new Set<string>();
-  const deleteTargets = new Set<string>();
-
-  for (const op of queue) {
-    if (op.type === 'saveDiary' && op.targetId) {
-      saveTargets.add(op.targetId);
-    }
-    if (op.type === 'deleteDiary' && op.targetId) {
-      deleteTargets.add(op.targetId);
-    }
-  }
-
-  // 両方に存在するtargetIdを特定
-  const cancelledTargets = new Set<string>();
-  for (const targetId of deleteTargets) {
-    if (saveTargets.has(targetId)) {
-      cancelledTargets.add(targetId);
-    }
-  }
-
-  if (cancelledTargets.size === 0) return queue;
-
-  return queue.filter((op) => {
-    if (!op.targetId) return true;
-    if ((op.type === 'saveDiary' || op.type === 'deleteDiary') && cancelledTargets.has(op.targetId)) {
-      return false;
-    }
-    return true;
-  });
 };
 
 const executeOperation = async (op: SyncOperation): Promise<void> => {
@@ -210,12 +231,31 @@ const executeOperation = async (op: SyncOperation): Promise<void> => {
     case 'saveDiary':
       await saveDiaryEntryToFirestore(op.data as Parameters<typeof saveDiaryEntryToFirestore>[0]);
       break;
+    case 'updateReflection':
+      await updateDiaryAIReflectionInFirestore(op.targetId!, op.data as Parameters<typeof updateDiaryAIReflectionInFirestore>[1]);
+      break;
     case 'deleteDiary':
       await deleteDiaryEntryFromFirestore(op.targetId!);
       break;
     case 'saveHabits': {
       const payload = op.data as SaveHabitsPayload;
       await saveHabitDayToFirestore(payload.date, payload.items);
+      break;
+    }
+    case 'saveNote':
+      await saveNoteToFirestore(op.data as Note);
+      break;
+    case 'deleteNote':
+      await deleteNoteFromFirestore(op.targetId!);
+      break;
+    case 'uploadDiaryPhoto':
+    case 'deleteDiaryPhoto': {
+      // diaryPhoto はこのファイルを読み込むので、循環しないよう使うときに読み込む
+      const photos = require('../services/diaryPhoto') as typeof import('../services/diaryPhoto');
+      // album が無いのは表紙を入れる前に積んだ日記の写真
+      const album = (op.data as { album?: import('../services/diaryPhoto').PhotoAlbum } | null)?.album ?? 'diary';
+      if (op.type === 'uploadDiaryPhoto') await photos.uploadDiaryPhotoToStorage(op.targetId!, album);
+      else await photos.deleteDiaryPhotoFromStorage(op.targetId!, album);
       break;
     }
   }

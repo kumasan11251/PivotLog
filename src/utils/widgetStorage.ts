@@ -443,6 +443,23 @@ export const syncWidgetData = async (): Promise<boolean> => {
 };
 
 /**
+ * ウィジェットのデータを消す（アカウント削除時）。生年月日から計算した残り時間などがホーム画面に残らないようにする
+ */
+export const clearWidgetData = async (): Promise<void> => {
+  try {
+    if (Platform.OS === 'ios' && ExtensionStorage) {
+      new ExtensionStorage(APP_GROUP_ID).remove('widgetData');
+      ExtensionStorage.reloadWidget();
+    } else if (Platform.OS === 'android' && WidgetBridge) {
+      // 何も保存していないときと同じ空のデータで上書きして、ウィジェットを描き直す
+      await WidgetBridge.setWidgetData('{}', ANDROID_PACKAGE_NAME);
+    }
+  } catch (error) {
+    console.error('[widgetStorage] ウィジェットデータの削除に失敗:', error);
+  }
+};
+
+/**
  * ウィジェットをリロード（更新通知）
  */
 export const reloadWidgets = async (): Promise<void> => {

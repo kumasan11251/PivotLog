@@ -1,3 +1,4 @@
+import { DEFAULT_AI_USAGE_LIMITS } from '../types/subscription';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
@@ -21,8 +22,13 @@ import { Ionicons } from '@expo/vector-icons';
 import type { SettingsScreenNavigationProp } from '../types/navigation';
 import { colors, fonts, spacing, textBase, getColors, Colors } from '../theme';
 import { loadUserSettings, saveUserSettings, resetOnboarding } from '../utils/storage';
-import { getCurrentUser, deleteAccount } from '../services/firebase';
-import { deleteAllUserData } from '../utils/storage';
+import { getCurrentUser, signOut } from '../services/firebase';
+import { deleteMyAccountViaCloudFunctions } from '../services/firebase/functions';
+import { cancelAllScheduledNotifications } from '../services/notification/notificationService';
+import { clearAllLocalUserData, loadAIConsent, saveAIConsent } from '../utils/storage';
+import { CURRENT_CONSENT_VERSION } from '../types/aiConsent';
+import AIConsentModal from '../components/common/AIConsentModal';
+import { clearWidgetData } from '../utils/widgetStorage';
 import { useAuth } from '../contexts/AuthContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useTheme, ThemeMode } from '../contexts/ThemeContext';
@@ -133,6 +139,59 @@ const SettingsScreen: React.FC = () => {
     }
   }, []);
 
+  const [consentVisible, setConsentVisible] = useState(false);
+  const [consentStatus, setConsentStatus] = useState<'on' | 'off' | 'unknown'>('unknown');
+  const [savingConsent, setSavingConsent] = useState(false);
+  const consentUid = user?.uid;
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setConsentStatus('unknown');
+    void loadAIConsent().then(value => {
+      if (active) setConsentStatus(value?.hasConsented && value.version >= CURRENT_CONSENT_VERSION ? 'on' : 'off');
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [consentUid]));
+
+  const changeConsent = async (enabled: boolean) => {
+    if (savingConsent || !consentUid || getCurrentUser()?.uid !== consentUid) return;
+    setConsentVisible(false);
+    setSavingConsent(true);
+    try {
+      await saveAIConsent({
+        hasConsented: enabled,
+        version: CURRENT_CONSENT_VERSION,
+        ...(enabled ? { consentedAt: new Date().toISOString() } : {}),
+      });
+      if (getCurrentUser()?.uid === consentUid) setConsentStatus(enabled ? 'on' : 'off');
+    } catch {
+      Alert.alert('同意の変更を保存できませんでした', '通信環境を確認して、もう一度お試しください。');
+    } finally {
+      setSavingConsent(false);
+    }
+  };
+
+  const manageConsent = async () => {
+    // 通信できず分からないまま「取り消しますか」と聞かないよう、もう一度確かめる
+    if (consentStatus === 'unknown') {
+      try {
+        const value = await loadAIConsent();
+        setConsentStatus(value?.hasConsented && value.version >= CURRENT_CONSENT_VERSION ? 'on' : 'off');
+      } catch {
+        Alert.alert('AI機能の利用設定を確認できませんでした', '通信環境を確認して、もう一度お試しください。');
+      }
+      return;
+    }
+    if (consentStatus === 'off') {
+      setConsentVisible(true);
+      return;
+    }
+    Alert.alert('AI機能への同意を取り消しますか？',
+      '日記・週・月のAI振り返りと「次の一歩」の自動提案を停止します。保存済みの振り返りは残ります。', [
+        { text: 'キャンセル', style: 'cancel' },
+        { text: '同意を取り消す', style: 'destructive', onPress: () => void changeConsent(false) },
+      ]);
+  };
+
   // 画面がフォーカスされるたびに設定を再読み込み
   useFocusEffect(
     useCallback(() => {
@@ -201,16 +260,28 @@ const SettingsScreen: React.FC = () => {
                   text: '完全に削除',
                   style: 'destructive',
                   onPress: async () => {
-                    try {
-                      // Firestoreのユーザーデータを削除
-                      await deleteAllUserData();
-                      // Firebaseアカウントを削除
-                      await deleteAccount();
-                      // AuthProviderが自動的に状態を更新し、ログイン画面に遷移
-                    } catch (error) {
-                      const errorMessage = error instanceof Error ? error.message : 'アカウントの削除に失敗しました';
-                      Alert.alert('エラー', errorMessage);
+                    const uid = getCurrentUser()?.uid;
+                    if (!uid || uid !== user?.uid) {
+                      Alert.alert('エラー', 'ログイン状態が変わりました。もう一度お試しください。');
+                      return;
                     }
+                    try {
+                      // クラウドのデータとアカウントはサーバーで消す（再ログイン不要。失敗したら端末側は何も消さない）
+                      await deleteMyAccountViaCloudFunctions();
+                    } catch (error) {
+                      console.error('アカウント削除エラー:', error);
+                      Alert.alert(
+                        'エラー',
+                        'アカウントを削除できませんでした。通信環境を確かめて、もう一度お試しください。'
+                      );
+                      return;
+                    }
+                    // 端末の後始末。ここで失敗しても、アカウントはもう消えているので先へ進む
+                    await cancelAllScheduledNotifications().catch((e) => console.error('通知の取り消しに失敗:', e));
+                    await clearWidgetData();
+                    await clearAllLocalUserData(uid).catch((e) => console.error('端末データの削除に失敗:', e));
+                    // サーバーで消したユーザーが端末に残っているので、ログアウトして認証画面へ
+                    await signOut().catch((e) => console.error('ログアウトに失敗:', e));
                   },
                 },
               ]
@@ -249,9 +320,9 @@ const SettingsScreen: React.FC = () => {
   };
 
   const PREMIUM_FEATURES = [
-    { text: '今日の気づき 無制限' },
-    { text: '週間ふりかえり 無制限' },
-    { text: '月間ふりかえり 無制限' },
+    { text: `今日の気づき 再生成を含め1日${DEFAULT_AI_USAGE_LIMITS.premiumDailyLimit}回まで` },
+    { text: '毎週のふりかえり' },
+    { text: '毎月のふりかえり' },
     { text: '今日の気づき再生成' },
   ];
 
@@ -356,6 +427,8 @@ const SettingsScreen: React.FC = () => {
         }}
       />
 
+      <AIConsentModal visible={consentVisible} onConsent={() => void changeConsent(true)}
+        onCancel={() => setConsentVisible(false)} />
       <ScrollView
         style={styles.content}
         contentContainerStyle={styles.contentContainer}
@@ -402,6 +475,16 @@ const SettingsScreen: React.FC = () => {
               isLoading={isDisplaySettingsLoading}
               themeColors={themeColors}
             />
+            {consentUid && (
+              <SettingItem
+                icon="sparkles-outline"
+                label="AI機能の利用"
+                value={consentStatus === 'on' ? '同意済み' : consentStatus === 'off' ? '未同意' : '未確認'}
+                onPress={savingConsent ? undefined : () => void manageConsent()}
+                isLoading={savingConsent}
+                themeColors={themeColors}
+              />
+            )}
             <SettingItem
               icon="time-outline"
               label="1日の開始時刻"

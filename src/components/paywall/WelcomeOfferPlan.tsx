@@ -39,6 +39,8 @@ export const WelcomeOfferTimerBand: React.FC<WelcomeOfferTimerBandProps> = ({ re
 };
 
 interface WelcomeOfferPlanProps {
+  /** 「半額」（価格の枠の上に付けるラベル。計算できなければ null） */
+  discountLabel: string | null;
   /** 「¥2,400」 */
   introPriceString: string;
   /** 「¥4,800/年」 */
@@ -49,19 +51,17 @@ interface WelcomeOfferPlanProps {
   monthlyPriceLabel: string | null;
   onShowMonthly: () => void;
   disabled?: boolean;
-  /** 価格と月額リンクのあいだに置くもの（無料／プレミアムの比較表） */
-  children?: React.ReactNode;
 }
 
-/** 半額の価格（定価→半額）と、比較表（children）、月額へのリンク */
+/** 半額の価格（定価→半額）と、月額へのリンク */
 export const WelcomeOfferPlan: React.FC<WelcomeOfferPlanProps> = ({
+  discountLabel,
   introPriceString,
   regularPriceLabel,
   perDayLabel,
   monthlyPriceLabel,
   onShowMonthly,
   disabled = false,
-  children,
 }) => {
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
@@ -71,8 +71,15 @@ export const WelcomeOfferPlan: React.FC<WelcomeOfferPlanProps> = ({
       <View
         style={[styles.priceCard, { backgroundColor: themeColors.surface, borderColor: themeColors.primary }]}
         accessible
-        accessibilityLabel={`年額プラン。通常${regularPriceLabel}のところ、はじめの1年は${introPriceString}${perDayLabel ? `。${perDayLabel}` : ''}`}
+        accessibilityLabel={`年額プラン。${discountLabel ? `${discountLabel}。` : ''}通常${regularPriceLabel}のところ、はじめの1年は${introPriceString}${perDayLabel ? `。${perDayLabel}` : ''}`}
       >
+        {discountLabel && (
+          <View style={[styles.discountBadge, { backgroundColor: isDark ? themeColors.primary : '#47654F' }]}>
+            <Text style={[styles.discountBadgeText, { color: themeColors.text.inverse }, textBase]}>
+              {discountLabel}
+            </Text>
+          </View>
+        )}
         <Text style={[styles.planName, { color: themeColors.text.secondary }, textBase]}>
           年額プラン・はじめの1年
         </Text>
@@ -91,8 +98,6 @@ export const WelcomeOfferPlan: React.FC<WelcomeOfferPlanProps> = ({
           </Text>
         )}
       </View>
-
-      {children && <View style={styles.details}>{children}</View>}
 
       {monthlyPriceLabel && (
         <TouchableOpacity
@@ -138,6 +143,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     alignItems: 'center',
   },
+  // 枠の上の線に重ねる
+  discountBadge: {
+    position: 'absolute',
+    top: -15,
+    alignSelf: 'center',
+    borderRadius: 999,
+    paddingVertical: 3,
+    paddingHorizontal: spacing.md,
+  },
+  discountBadgeText: {
+    fontSize: fonts.size.label,
+    fontFamily: fonts.family.bold,
+  },
   planName: {
     fontSize: fonts.size.label,
     fontFamily: fonts.family.regular,
@@ -161,9 +179,6 @@ const styles = StyleSheet.create({
     fontSize: fonts.size.label,
     fontFamily: fonts.family.regular,
     marginTop: spacing.xs,
-  },
-  details: {
-    marginTop: spacing.lg,
   },
   monthlyLink: {
     flexDirection: 'row',

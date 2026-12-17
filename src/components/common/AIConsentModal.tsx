@@ -28,6 +28,17 @@ const AIConsentModal: React.FC<AIConsentModalProps> = ({
   onConsent,
   onCancel,
 }) => {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <AIConsentOverlay onConsent={onConsent} onCancel={onCancel} />
+    </Modal>
+  );
+};
+
+// 編集シート内ではネイティブ Modal を重ねずに同じ同意内容を表示する。
+export const AIConsentOverlay = ({
+  onConsent, onCancel, saving = false, wish = false,
+}: Omit<AIConsentModalProps, 'visible'> & { saving?: boolean; wish?: boolean }) => {
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -37,75 +48,75 @@ const AIConsentModal: React.FC<AIConsentModalProps> = ({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onCancel}
-    >
-      <View style={styles.overlay}>
-        <View style={[styles.container, { backgroundColor: themeColors.surface }]}>
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {/* ヘッダー */}
-            <View style={styles.header}>
-              <Text style={[styles.title, { color: themeColors.text.primary }]}>
-                今日の気づき機能について
-              </Text>
-            </View>
+    <View style={[StyleSheet.absoluteFill, styles.overlay]} accessibilityViewIsModal onAccessibilityEscape={onCancel}>
+      <View style={[styles.container, { backgroundColor: themeColors.surface }]}>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {/* ヘッダー */}
+          <View style={styles.header}>
+            <Text style={[styles.title, { color: themeColors.text.primary }]}>
+              AI機能の利用について
+            </Text>
+          </View>
 
-            {/* 説明文 */}
-            <View style={styles.content}>
-              <Text style={[styles.description, { color: themeColors.text.primary }]}>
-                この機能では、あなたの日記や、習慣・週の目標の内容をAI（Anthropic の Claude）で分析し、気づきやふりかえりを生成します。
-              </Text>
+          {/* 説明文 */}
+          <View style={styles.content}>
+            <Text style={[styles.description, { color: themeColors.text.primary }]}>
+              同意は「次の一歩」の提案と、日記・週・月の振り返りに共通です。AI（Anthropic の Claude）に以下の情報を送信します。
+            </Text>
 
-              <View style={[styles.infoBox, { backgroundColor: `${themeColors.primary}10` }]}>
-                <Text style={[styles.infoTitle, { color: themeColors.primary }]}>
-                  データの取り扱いについて
+            <View style={[styles.infoBox, { backgroundColor: `${themeColors.primary}10` }]}>
+              <Text style={[styles.infoTitle, { color: themeColors.primary }]}>
+                データの取り扱いについて
+              </Text>
+              <View style={styles.infoList}>
+                <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
+                  「次の一歩」の自動提案には、叶えたいことのタイトル、現在の年齢、目標年齢、直近の一歩（最大5件）を使います。
                 </Text>
-                <View style={styles.infoList}>
-                  <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
-                    送信した内容は、気づきやふりかえりの生成にのみ使用されます。
-                  </Text>
-                  <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
-                    AIの学習目的には使用されません。
-                  </Text>
-                  <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
-                    生成された内容は参考情報であり、専門家のアドバイスではありません。
-                  </Text>
-                </View>
+                <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
+                  振り返りには、日記や習慣、週の目標と、年齢・目標寿命を使います。
+                </Text>
+                <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
+                  AIの学習目的には使用されません。
+                </Text>
+                <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
+                  生成された内容は参考情報であり、専門家のアドバイスではありません。
+                </Text>
               </View>
-
-              <TouchableOpacity onPress={handlePrivacyPolicy} style={styles.privacyLink}>
-                <Text style={[styles.privacyLinkText, { color: themeColors.primary }]}>
-                  プライバシーポリシーを確認
-                </Text>
-              </TouchableOpacity>
             </View>
 
-            {/* ボタン */}
-            <View style={styles.buttons}>
-              <TouchableOpacity
-                onPress={onCancel}
-                style={[styles.button, styles.cancelButton]}
-              >
-                <Text style={[styles.buttonText, { color: themeColors.text.secondary }]}>
-                  キャンセル
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={onConsent}
-                style={[styles.button, styles.consentButton, { backgroundColor: themeColors.primary }]}
-              >
-                <Text style={[styles.buttonText, { color: '#FFFFFF' }]}>
-                  同意して利用
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-        </View>
+            <TouchableOpacity onPress={handlePrivacyPolicy} style={styles.privacyLink}>
+              <Text style={[styles.privacyLinkText, { color: themeColors.primary }]}>
+                プライバシーポリシーを確認
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* ボタン */}
+          <View style={[styles.buttons, wish && { flexDirection: 'column-reverse' }]}>
+            <TouchableOpacity
+              disabled={saving}
+              accessibilityRole="button"
+              onPress={onCancel}
+              style={[styles.button, styles.cancelButton]}
+            >
+              <Text style={[styles.buttonText, { color: themeColors.text.secondary }]}>
+                キャンセル
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={saving}
+              accessibilityRole="button"
+              onPress={onConsent}
+              style={[styles.button, styles.consentButton, { backgroundColor: themeColors.primary }]}
+            >
+              <Text style={[styles.buttonText, { color: '#FFFFFF' }]}>
+                {saving ? '保存中…' : wish ? '同意して提案を見る' : '同意して利用'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       </View>
-    </Modal>
+    </View>
   );
 };
 

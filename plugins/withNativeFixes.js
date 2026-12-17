@@ -85,6 +85,19 @@ const withNoAdIdCollection = (config) =>
     return cfg;
   });
 
+// Android: 写真はライブラリからも選べるので、カメラの無い端末も配信対象に残す
+// （CAMERA 権限だけだと、カメラ必須のアプリとして扱われる）
+const withOptionalCamera = (config) =>
+  withAndroidManifest(config, (cfg) => {
+    const manifest = cfg.modResults.manifest;
+    const name = "android.hardware.camera";
+    manifest["uses-feature"] = [
+      ...(manifest["uses-feature"] ?? []).filter((f) => f.$["android:name"] !== name),
+      { $: { "android:name": name, "android:required": "false" } },
+    ];
+    return cfg;
+  });
+
 // Android: ローカルビルドで Gradle がメモリ不足にならないように
 const withGradleMemory = (config) =>
   withGradleProperties(config, (cfg) => {
@@ -99,6 +112,7 @@ module.exports = (config) => {
   config = withVersionFromBuildSettings(config);
   config = withPodfileFixes(config);
   config = withNoAdIdCollection(config);
+  config = withOptionalCamera(config);
   config = withGradleMemory(config);
   return config;
 };

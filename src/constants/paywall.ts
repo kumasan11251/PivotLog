@@ -6,11 +6,12 @@
  */
 import type { RootStackParamList } from '../types/navigation';
 import { DEFAULT_AI_USAGE_LIMITS } from '../types/subscription';
+import { FREE_NOTE_LIMITS } from '../types/note';
 
 export type PaywallSource = NonNullable<RootStackParamList['Paywall']>['source'];
 
 /** 比較表の行キー */
-export type PaywallFeatureKey = 'reflection' | 'regenerate' | 'weekly' | 'monthly';
+export type PaywallFeatureKey = 'reflection' | 'regenerate' | 'weekly' | 'monthly' | 'notes' | 'photo' | 'cover' | 'perspective';
 
 export interface PaywallHeroCopy {
   title: string;
@@ -20,31 +21,28 @@ export interface PaywallHeroCopy {
 const { freeMonthlyReflectionLimit, freeWeeklyInsightLimit } = DEFAULT_AI_USAGE_LIMITS;
 
 const DEFAULT_HERO: PaywallHeroCopy = {
-  title: '今日の記録に、\nAIの気づきを添えて',
-  subtitle:
-    '残りの時間を意識しながら書いた記録から、自分では見落としがちな小さな気づきをAIが拾い上げます。',
+  title: '今日を残して、\nこれからを考える。',
+  subtitle: '日記から自分の変化を見つけて、人生ノートで次の一歩を決められます。',
 };
 
 const WEEKLY_HERO: PaywallHeroCopy = {
-  title: '毎週、1週間を\n一緒にふりかえれます',
-  subtitle: `無料では月${freeWeeklyInsightLimit}回まで。プレミアムなら、良かったこと・変えたいこと・来週やりとげたいことを毎週積み重ねていけます。`,
+  title: '今週の気づきを、\n来週の一歩に。',
+  subtitle: `AIが日記をもとに、来週の一歩を提案します。無料では月${freeWeeklyInsightLimit}回、プレミアムなら毎週。`,
 };
 
 const MONTHLY_HERO: PaywallHeroCopy = {
-  title: '1ヶ月の変化を、\nまとめて見渡せます',
-  subtitle:
-    '毎日書いていると、自分の変化には気づきにくいもの。1ヶ月分の記録から、AIがその流れを拾い上げます。',
+  title: 'ひと月前の自分から、\n何が変わっただろう。',
+  subtitle: '月初から月末までの日記をAIが読み返し、小さな変化をひとつの物語にまとめます。',
 };
 
 const HERO_BY_SOURCE: Record<NonNullable<PaywallSource>, PaywallHeroCopy> = {
   limit_reached: {
-    title: '書いたその日のうちに、\n気づきが届くように',
-    subtitle: `今月の${freeMonthlyReflectionLimit}回分は受け取り済みです。プレミアムなら、毎日でも、気になった日だけでも。`,
+    title: '今日の日記にも、\nAIからの気づきを。',
+    subtitle: `今月の無料分（${freeMonthlyReflectionLimit}回）を使い切りました。プレミアムなら、毎日振り返れます。`,
   },
   regenerate: {
-    title: '同じ1日を、\n別の視点で読み直せます',
-    subtitle:
-      '気づきがしっくりこない日もあります。プレミアムなら、違う角度からもう一度AIに読んでもらえます。',
+    title: '同じ一日にも、\nもうひとつの見方を。',
+    subtitle: '最初の気づきがしっくりこないときは、同じ日記をAIに別の角度から読み直してもらえます。',
   },
   weekly_insight: WEEKLY_HERO,
   weekly_insight_teaser: WEEKLY_HERO,
@@ -52,13 +50,64 @@ const HERO_BY_SOURCE: Record<NonNullable<PaywallSource>, PaywallHeroCopy> = {
   monthly_insight_teaser: MONTHLY_HERO,
   settings: DEFAULT_HERO,
   welcome_offer: {
-    title: '続けてくれたお礼に、\nはじめの1年が半額',
-    subtitle: '',
+    title: 'はじめの1年を、\n半額で。',
+    subtitle: '写真付きの日記も、毎日のAI振り返りも、人生ノートへの書き込みも楽しめます。',
+  },
+  diary_photo: {
+    title: 'あの日の空の色まで、\n日記に残そう。',
+    subtitle: '日記に写真を1日1枚。カメラで撮った写真も、アルバムのお気に入りも選べます。',
+  },
+  note_cover: {
+    title: '叶えたいことに、\nとっておきの一枚を。',
+    subtitle:
+      '旅先の景色も、憧れのゴールも。好きな写真を表紙にして、人生ノートを開くたびに思い出せます。',
+  },
+  insight_perspective: {
+    title: 'あの日の自分の言葉を、\n今日のヒントに。',
+    subtitle:
+      '「今日の視点」をオンにすると、書きためた気づきから毎日ひとつ、ホームに届きます。',
+  },
+  wish_limit: {
+    title: 'これからの人生で、\n叶えたいことをもっと。',
+    subtitle: '行きたい場所も、いつか挑戦したいことも。いくつでも書き足して、それぞれに写真を添えられます。',
+  },
+  notes_limit: {
+    title: '心に残った気づきを、\nいくつでも。',
+    subtitle:
+      '気づきの保存が無制限に。ホームの「今日の視点」で、毎日ひとつ読み返せます。',
   },
 };
 
-export const getPaywallHeroCopy = (source: PaywallSource): PaywallHeroCopy =>
-  (source && HERO_BY_SOURCE[source]) || DEFAULT_HERO;
+export const getLifeNotePreviewKind = (source: PaywallSource) => {
+  if (source === 'wish_limit' || source === 'note_cover') return 'wish';
+  if (source === 'notes_limit' || source === 'insight_perspective') return 'insight';
+  return null;
+};
+
+// 割引が取得できなかった場合、通常価格に半額の見出しを出さない。
+export const getPaywallHeroCopy = (source: PaywallSource, hasWelcomeOffer = false): PaywallHeroCopy => {
+  if (!source || source === 'settings' || source === 'welcome_offer') {
+    return hasWelcomeOffer ? HERO_BY_SOURCE.welcome_offer : DEFAULT_HERO;
+  }
+  return HERO_BY_SOURCE[source];
+};
+
+export const getPaywallFeature = (source: PaywallSource): PaywallFeatureKey | undefined => {
+  switch (source) {
+    case 'diary_photo': return 'photo';
+    case 'limit_reached': return 'reflection';
+    case 'regenerate': return 'regenerate';
+    case 'weekly_insight':
+    case 'weekly_insight_teaser': return 'weekly';
+    case 'monthly_insight':
+    case 'monthly_insight_teaser': return 'monthly';
+    case 'note_cover': return 'cover';
+    case 'insight_perspective': return 'perspective';
+    case 'wish_limit':
+    case 'notes_limit': return 'notes';
+    default: return undefined;
+  }
+};
 
 export interface PaywallComparisonRow {
   key: PaywallFeatureKey;
@@ -71,7 +120,11 @@ export interface PaywallComparisonRow {
 /** 無料／プレミアムの比較表。上限の数字は DEFAULT_AI_USAGE_LIMITS に追従する */
 export const PAYWALL_COMPARISON_ROWS: PaywallComparisonRow[] = [
   { key: 'reflection', label: '今日の気づき', free: `月${freeMonthlyReflectionLimit}回`, premium: '毎日' },
-  { key: 'regenerate', label: '別の視点で読み直す', free: '—', premium: '何度でも' },
+  { key: 'regenerate', label: '別の視点で読み直す', free: '—', premium: '再生成可能' },
   { key: 'weekly', label: '週間ふりかえり', free: `月${freeWeeklyInsightLimit}回`, premium: '毎週' },
   { key: 'monthly', label: '月間ふりかえり', free: '—', premium: '毎月' },
+  { key: 'notes', label: '叶えたいこと・気づき', free: `各${FREE_NOTE_LIMITS.insight}件`, premium: '無制限' },
+  { key: 'cover', label: '叶えたいことの表紙写真', free: '—', premium: '追加可能' },
+  { key: 'perspective', label: '気づきを今日の視点に', free: '—', premium: '毎日1件' },
+  { key: 'photo', label: '今日の1枚（写真）', free: '—', premium: '毎日1枚' },
 ];

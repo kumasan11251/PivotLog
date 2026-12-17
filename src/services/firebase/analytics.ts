@@ -19,7 +19,24 @@ import type { LifeMilestoneKind } from '../../utils/lifeMilestones';
 // イベントを追加するときは必ずここに型を足すこと（呼び出し側で型チェックが効く）。
 export type AnalyticsEventParams = {
   /** 日記の保存成功（自動保存含む）。is_new: その日の初回保存かどうか */
-  diary_saved: { is_new: 0 | 1; filled_fields: number };
+  diary_saved: { is_new: 0 | 1; filled_fields: number; has_photo: 0 | 1 };
+  /** 今日の1枚を付けた（変えたときも）。source: library=写真を選ぶ / camera=写真を撮る */
+  diary_photo_added: { source: 'library' | 'camera'; replaced: 0 | 1 };
+  /** 今日の1枚を外した */
+  diary_photo_removed: undefined;
+  /** 今日の1枚を大きく開いた。days_ago: 日記の日付が今日から何日前か */
+  diary_photo_viewed: { days_ago: number };
+  /**
+   * 無料プランで日記画面の「今日の1枚」の欄を押した（ペイウォールへ進む）。
+   * ペイウォール閲覧（paywall_viewed source=diary_photo）の分母になる
+   */
+  diary_photo_locked_tapped: undefined;
+  /** 叶えたいことに表紙の写真を付けた（変えたときも） */
+  note_cover_added: { source: 'library' | 'camera'; replaced: 0 | 1 };
+  /** 叶えたいことの表紙を外した */
+  note_cover_removed: undefined;
+  /** 無料プランで表紙の「写真を追加」を押した（ペイウォール source=note_cover の分母） */
+  note_cover_locked_tapped: undefined;
   /**
    * 日記画面「昨日のあなたの言葉」への答え。result: done=できた / carried=また明日 / cleared=取り消し。
    * carried_in: 「また明日」で今日の「明日、大切にしたいこと」欄に言葉が入った（欄が空だった／既に含んでいた）か
@@ -35,6 +52,23 @@ export type AnalyticsEventParams = {
    * used_this_month: その時点の今月の利用回数。ペイウォール閲覧（paywall_viewed source=limit_reached）の分母になる
    */
   ai_limit_reached: { used_this_month: number };
+  /**
+   * 人生ノートの上限カード表示（無料プランで上限に当たり、＋を押した）。
+   * ペイウォール閲覧（paywall_viewed source=notes_limit / wish_limit）の分母になる
+   */
+  notes_limit_reached: { kind: 'insight' | 'wish'; from: 'notes_tab' };
+  /** 人生ノートTOPのカードを長押しドラッグで並び替えた。kind: 動かしたノート */
+  notes_reordered: { kind: 'insight' | 'wish' };
+  /** 人生ノートを新しく書いた。from: いまは人生ノートタブだけ（入口が増えたときのために残す） */
+  note_created: { kind: 'insight' | 'wish'; from: 'notes_tab'; note_count: number; is_premium: 0 | 1 };
+  /** やりたいことに「できた」を付けた */
+  note_wish_done: undefined;
+  // やりたいことを長押しで並び替えた（age_changed=1 は年齢をまたいだ）
+  wish_reordered: { age_changed: 0 | 1 };
+  // 気づきを長押しで並び替えた
+  insight_reordered: undefined;
+  /** 「気づきを今日の視点に出す」を切り替えた（無料で押したときは locked=1 でペイウォールへ） */
+  insight_perspective_toggled: { enabled: 0 | 1; locked: 0 | 1 };
   /** 生成成功したのに保存済み再読込でaiReflectionが見つからなかった（メモリフォールバック発動）。再発監視用 */
   ai_reflection_reload_miss: undefined;
   /** ペイウォール表示。source: どの導線から来たか */
@@ -42,9 +76,9 @@ export type AnalyticsEventParams = {
   /** インサイトのチラ見せ（ぼかしプレビュー）表示 */
   insight_teaser_viewed: { type: 'weekly' | 'monthly' };
   /** 購入ボタンタップ */
-  purchase_started: { plan: 'monthly' | 'annual'; offer?: 'welcome_half' };
+  purchase_started: { source: string; plan: 'monthly' | 'annual'; offer?: 'welcome_half' };
   /** 購入完了 */
-  purchase_completed: { plan: 'monthly' | 'annual'; offer?: 'welcome_half' };
+  purchase_completed: { source: string; plan: 'monthly' | 'annual'; offer?: 'welcome_half' };
   /** 購入キャンセル */
   purchase_cancelled: { plan: 'monthly' | 'annual'; offer?: 'welcome_half' };
   /**
@@ -81,13 +115,14 @@ export type AnalyticsEventParams = {
   reminder_suggestion_shown: undefined;
   /**
    * 年額・はじめの1年半額の案内（ウェルカムオファー）を始めた＝初めてカードを見た（1人1回）。
-   * days_before_today: 今日より前の記録日数（アップデート前から続けている人は3より大きい）
+   * source: 'home'（累計3日）か、きっかけになったペイウォールの入口（notes_limit / diary_photo など）
+   * days_before_today: ホームで始まったときだけ。今日より前の記録日数（アップデート前から続けている人は3より大きい）
    */
-  welcome_offer_started: { days_before_today: number };
-  /** ウェルカムオファーのカードがホームに見えた（ホームの表示ごとに1回） */
-  welcome_offer_card_viewed: { days_before_today: number };
-  /** ウェルカムオファーのカードの「くわしく見る」（このあと paywall_viewed source=welcome_offer） */
-  welcome_offer_card_tapped: undefined;
+  welcome_offer_started: { source: string; days_before_today?: number };
+  /** ウェルカムオファーの案内が見えた（画面の表示ごとに1回） */
+  welcome_offer_card_viewed: { source: string; days_before_today?: number };
+  /** ウェルカムオファーのカードの「くわしく見る」（このあと paywall_viewed。ホームは source=welcome_offer） */
+  welcome_offer_card_tapped: { source: string };
   /** 半額が始まった瞬間に、半額のペイウォールを自動で開いた（1人1回。このあと paywall_viewed source=welcome_offer） */
   welcome_offer_auto_opened: undefined;
   /** 半額案内中のペイウォールで「月額プランも見る」を押した */

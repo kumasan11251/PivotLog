@@ -31,14 +31,15 @@ export const PlanCard: React.FC<PlanCardProps> = ({
 }) => {
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
-  const accentColor = selected ? themeColors.primary : themeColors.border;
+  const accent = isDark ? themeColors.primary : '#47654F';
+  const accentColor = selected ? accent : themeColors.border;
 
   return (
     <TouchableOpacity
       style={[
         styles.card,
         { borderColor: accentColor, backgroundColor: themeColors.surface },
-        selected && styles.cardSelected,
+        selected && { backgroundColor: isDark ? '#253128' : '#EFF5EE' },
       ]}
       onPress={onPress}
       disabled={disabled}
@@ -55,21 +56,23 @@ export const PlanCard: React.FC<PlanCardProps> = ({
     >
       <View style={styles.radio}>
         <View style={[styles.radioOuter, { borderColor: accentColor }]}>
-          {selected && <View style={[styles.radioInner, { backgroundColor: themeColors.primary }]} />}
+          {selected && <View style={[styles.radioInner, { backgroundColor: accent }]} />}
         </View>
       </View>
       <View style={styles.info}>
-        <Text style={[styles.name, { color: themeColors.text.primary }, textBase]}>{name}</Text>
-        <View style={styles.priceRow}>
-          {originalPriceLabel && (
-            <Text style={[styles.originalPrice, { color: themeColors.text.secondary }, textBase]}>
-              {originalPriceLabel}
-            </Text>
-          )}
-          <Text style={[styles.price, { color: themeColors.text.primary }, textBase]}>{priceLabel}</Text>
+        <View style={styles.summary}>
+          <Text style={[styles.name, { color: themeColors.text.primary }, textBase]}>{name}</Text>
+          <View style={styles.priceRow}>
+            {originalPriceLabel && (
+              <Text style={[styles.originalPrice, { color: themeColors.text.secondary }, textBase]}>
+                {originalPriceLabel}
+              </Text>
+            )}
+            <Text style={[styles.price, { color: themeColors.text.primary }, textBase]}>{priceLabel}</Text>
+          </View>
         </View>
         {notes.map((note) => (
-          <Text key={note} style={[styles.note, { color: themeColors.primary }, textBase]}>
+          <Text key={note} style={[styles.note, { color: accent }, textBase]}>
             {note}
           </Text>
         ))}
@@ -82,12 +85,9 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderRadius: spacing.borderRadius.large,
     padding: spacing.lg,
-  },
-  cardSelected: {
-    borderWidth: 2,
   },
   radio: {
     marginRight: spacing.md,
@@ -107,6 +107,13 @@ const styles = StyleSheet.create({
   },
   info: {
     flex: 1,
+  },
+  summary: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    columnGap: spacing.sm,
   },
   name: {
     fontSize: fonts.size.label,

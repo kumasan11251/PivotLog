@@ -14,6 +14,7 @@ import { fonts, spacing, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useWeeklyInsight, isLastWeek, isCurrentWeek, MIN_ENTRIES_FOR_INSIGHT } from '../hooks/useWeeklyInsight';
+import { useAIConsentGate } from '../hooks/useAIConsentGate';
 import { useHorizontalSwipe, SCREEN_EDGE_BACK_WIDTH } from '../hooks/useHorizontalSwipe';
 import { WeeklyInsightCard, WeekSelector, InsightHistoryList, InsightTeaserCard } from '../components/insight';
 import { WeeklyInsightCardV2 } from '../components/insight/WeeklyInsightCardV2';
@@ -133,19 +134,29 @@ const WeeklyInsightScreen: React.FC = () => {
     startEdgeInset: SCREEN_EDGE_BACK_WIDTH,
   });
 
+  // AIに送る前に同意を確かめる（同意がまだ・内容が新しくなったときは、その場で同意画面を出す）
+  const { requestConsent, isCheckingConsent, consentModal } = useAIConsentGate(currentWeekInfo.weekKey);
+
   // 生成ハンドラ
   const handleGenerate = () => {
-    loadOrGenerateCurrentWeekInsight();
+    // 保存済みのものを読み直すだけなら、AI には何も送らない
+    if (isCurrentWeekCached) void loadOrGenerateCurrentWeekInsight();
+    else void requestConsent(() => void loadOrGenerateCurrentWeekInsight());
   };
 
   // 再生成ハンドラ
-  const handleRegenerate = async () => {
+  const regenerate = async () => {
     setIsRegenerating(true);
     try {
       await regenerateCurrentWeekInsight();
     } finally {
       setIsRegenerating(false);
     }
+  };
+  const handleRegenerate = async () => {
+    // 無料の人はペイウォールへ進むだけで、AI には何も送らない
+    if (!isPremium) await regenerate();
+    else await requestConsent(() => void regenerate());
   };
 
   // 週セレクターのバッジ（日曜は今週もふりかえり対象になる）
@@ -212,8 +223,9 @@ const WeeklyInsightScreen: React.FC = () => {
             {error}
           </Text>
           <TouchableOpacity
-            style={[styles.retryButton, { backgroundColor: themeColors.primary }]}
+            style={[styles.retryButton, { backgroundColor: themeColors.primary }, isCheckingConsent && styles.buttonDisabled]}
             onPress={handleGenerate}
+            disabled={isCheckingConsent}
           >
             <Text style={[styles.retryButtonText, { color: themeColors.text.inverse }]}>
               再試行
@@ -333,8 +345,9 @@ const WeeklyInsightScreen: React.FC = () => {
             </TouchableOpacity>
           )}
           <TouchableOpacity
-            style={[styles.generateButton, { backgroundColor: themeColors.primary }]}
+            style={[styles.generateButton, { backgroundColor: themeColors.primary }, isCheckingConsent && styles.buttonDisabled]}
             onPress={handleGenerate}
+            disabled={isCheckingConsent}
           >
             <Ionicons name="analytics" size={20} color={themeColors.text.inverse} />
             <Text style={[styles.generateButtonText, { color: themeColors.text.inverse }]}>
@@ -412,11 +425,15 @@ const WeeklyInsightScreen: React.FC = () => {
         currentKey={currentWeekInfo.weekKey}
         emptyDescription={'週間ふりかえりを生成すると\nここに表示されます'}
       />
+      {consentModal}
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  buttonDisabled: {
+    opacity: 0.5,
+  },
   container: {
     flex: 1,
   },

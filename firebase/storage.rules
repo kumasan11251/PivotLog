@@ -1,0 +1,30 @@
+rules_version = '2';
+
+// Firebase Storage のルール（日記の「今日の1枚」: users/{uid}/diaryPhotos/{photoId}.jpg、
+// 叶えたいことの表紙: users/{uid}/noteCovers/{photoId}.jpg）。
+// firebase.json からは参照しない。本番はコンソール（Storage → ルール）に貼って更新する。
+// 端末で長辺1600px・JPEG品質0.7に縮めてから上げるので、1枚はおよそ200〜300KB。2MBは安全網。
+// プレミアムかどうかはクライアントだけで判定する（人生ノートと同じ）。
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{uid}/diaryPhotos/{photoId} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && photoId.matches('^[a-z0-9]{8,40}\\.jpg$')
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+    }
+    // 叶えたいことの表紙（日記の写真と同じ大きさ・形式）
+    match /users/{uid}/noteCovers/{photoId} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && photoId.matches('^[a-z0-9]{8,40}\\.jpg$')
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+    }
+    // それ以外はすべて拒否
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

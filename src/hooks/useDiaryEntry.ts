@@ -11,8 +11,10 @@ import { calculateStreakFromEntries } from '../utils/streakCalculator';
 import { PLACEHOLDERS, ENCOURAGEMENT_MESSAGES, getDailyElement } from '../constants/diaryEntry';
 import { getEffectiveToday } from '../utils/dateUtils';
 import { cancelTodayReminderAndReschedule, clearBadge } from '../services/notification';
-import { logAnalyticsEvent } from '../services/firebase';
+import { getCurrentUser, logAnalyticsEvent } from '../services/firebase';
 import { normalizePreviousFocusResult, type PreviousFocusResult } from '../utils/previousFocus';
+import { deleteDiaryPhoto } from '../services/diaryPhoto';
+import type { DiaryPhoto } from '../types/diaryPhoto';
 
 export type DiaryFieldKey = 'goodTime' | 'wastedTime' | 'tomorrow';
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -23,6 +25,8 @@ export interface DiaryFormState {
   tomorrow: string;
   /** 前日の「明日、大切にしたいこと」への答え（null＝未回答） */
   previousFocusResult: PreviousFocusResult | null;
+  /** 今日の1枚（undefined＝一度も付けていない、null＝外した） */
+  photo?: DiaryPhoto | null;
 }
 
 const EMPTY_FORM: DiaryFormState = { goodTime: '', wastedTime: '', tomorrow: '', previousFocusResult: null };
@@ -32,12 +36,19 @@ const normalized = (form: DiaryFormState): DiaryFormState => ({
   wastedTime: form.wastedTime.trim(),
   tomorrow: form.tomorrow.trim(),
   previousFocusResult: form.previousFocusResult,
+  // Firestore に undefined を書けないので、一度も付けていない日は項目ごと持たない
+  ...(form.photo !== undefined ? { photo: form.photo } : {}),
 });
+const photoId = (form: DiaryFormState) => form.photo?.id ?? null;
 const formsEqual = (a: DiaryFormState, b: DiaryFormState) =>
   a.goodTime === b.goodTime && a.wastedTime === b.wastedTime && a.tomorrow === b.tomorrow &&
-  a.previousFocusResult === b.previousFocusResult;
-// 本文が空なら日記は無い扱い（答えだけでは日記を作らない。本文を書いたときに一緒に保存される）
-const isEmpty = (form: DiaryFormState) => !form.goodTime && !form.wastedTime && !form.tomorrow;
+  a.previousFocusResult === b.previousFocusResult && photoId(a) === photoId(b);
+// 本文も写真も無ければ日記は無い扱い（答えだけでは日記を作らない。本文か写真を足したときに一緒に保存される）
+// 写真だけの日も日記として残す（書けない日の入口になるように）
+const isEmpty = (form: DiaryFormState) => !form.goodTime && !form.wastedTime && !form.tomorrow && !form.photo;
+
+// 続けて保存したときに通知の組み直しが重ならないよう、順番に行う（画面を閉じたあとも続ける）
+let notificationTail = Promise.resolve();
 
 export const useDiaryEntry = (
   dateString: string,
@@ -52,6 +63,7 @@ export const useDiaryEntry = (
   const [isLoaded, setIsLoaded] = useState(initialFormState !== undefined);
   // その日の初回保存時にのみ表示する一言（自動保存のたびに点滅しないよう初回に限定）
 
+  const owner = useRef(getCurrentUser()?.uid);
   const formRef = useRef(formState);
   const savedRef = useRef<DiaryFormState>(normalized(formState));
   const mountedRef = useRef(true);
@@ -93,6 +105,20 @@ export const useDiaryEntry = (
     });
   }, []);
 
+  // 写真を付ける・変える・外す。保存前に差し替えた写真（どこにも保存されていない）はすぐ消す
+  const setPhoto = useCallback((photo: DiaryPhoto | null) => {
+    const unsaved = formRef.current.photo;
+    if (unsaved && unsaved.id !== photo?.id && unsaved.id !== savedRef.current.photo?.id) {
+      void deleteDiaryPhoto(unsaved.id);
+    }
+    setFormState(prev => {
+      const next = { ...prev, photo };
+      formRef.current = next;
+      onFormStateChangeRef.current?.(next);
+      return next;
+    });
+  }, []);
+
   const setPreviousFocusResult = useCallback((result: PreviousFocusResult | null) => {
     setFormState(prev => {
       const next = { ...prev, previousFocusResult: result };
@@ -118,6 +144,7 @@ export const useDiaryEntry = (
         wastedTime: existingDiary.wastedTime || '',
         tomorrow: existingDiary.tomorrow || '',
         previousFocusResult: normalizePreviousFocusResult(existingDiary.previousFocusResult),
+        ...(existingDiary.photo !== undefined ? { photo: existingDiary.photo } : {}),
       } : { ...EMPTY_FORM };
       formRef.current = loaded;
       savedRef.current = normalized(loaded);
@@ -131,12 +158,38 @@ export const useDiaryEntry = (
     });
   }, [dateString]);
 
+  // 今日の日記を保存したあと、今日のリマインダーを止めて次の分を組み直す
+  const refreshNotifications = useCallback(async (tomorrowText: string): Promise<void> => {
+    try {
+      const uid = owner.current;
+      const userSettings = await loadUserSettings();
+      const dayStartHour = userSettings?.dayStartHour ?? 0;
+      if (getCurrentUser()?.uid !== uid || dateString !== getEffectiveToday(dayStartHour)) return;
+      await cancelTodayReminderAndReschedule({
+        tomorrowText,
+        // 引用が使えない場合のみ呼ばれる（streak文言用）。
+        // 同一セッション内でstreakは変わらないため、算出結果はキャッシュする
+        getStreakDays: async () => {
+          if (streakDaysRef.current !== null) return streakDaysRef.current;
+          const allDiaries = await loadDiaryEntries();
+          const { streakDays } = calculateStreakFromEntries(allDiaries, dayStartHour);
+          streakDaysRef.current = streakDays;
+          return streakDays;
+        },
+      });
+      await clearBadge();
+    } catch (notificationError) {
+      console.error('日記保存後の通知更新に失敗しました', notificationError);
+    }
+  }, [dateString]);
+
   const saveLatest = useCallback(async (): Promise<boolean> => {
     if (!isLoadedRef.current) return true;
     if (inFlightSaveRef.current) await inFlightSaveRef.current;
 
     const run = async (): Promise<boolean> => {
       while (true) {
+        if (getCurrentUser()?.uid !== owner.current) return false;
         const snapshot = normalized(formRef.current);
         if (formsEqual(snapshot, savedRef.current)) return true;
         if (mountedRef.current) setSaveStatus('saving');
@@ -150,34 +203,23 @@ export const useDiaryEntry = (
             const entry: DiaryEntry = { id: dateString, date: dateString, ...snapshot, createdAt: now, updatedAt: now };
             const isNewEntry = isEmpty(savedRef.current);
             await saveDiaryEntry(entry);
+            if (getCurrentUser()?.uid !== owner.current) return false;
             logAnalyticsEvent('diary_saved', {
               is_new: isNewEntry ? 1 : 0,
               filled_fields: [snapshot.goodTime, snapshot.wastedTime, snapshot.tomorrow].filter(Boolean).length,
+              has_photo: snapshot.photo ? 1 : 0,
             });
 
-            const userSettings = await loadUserSettings();
-            const dayStartHour = userSettings?.dayStartHour ?? 0;
-            if (dateString === getEffectiveToday(dayStartHour)) {
-              try {
-                await cancelTodayReminderAndReschedule({
-                  tomorrowText: snapshot.tomorrow,
-                  // 引用が使えない場合のみ呼ばれる（streak文言用）。
-                  // 同一セッション内でstreakは変わらないため、算出結果はキャッシュする
-                  getStreakDays: async () => {
-                    if (streakDaysRef.current !== null) return streakDaysRef.current;
-                    const allDiaries = await loadDiaryEntries();
-                    const { streakDays } = calculateStreakFromEntries(allDiaries, dayStartHour);
-                    streakDaysRef.current = streakDays;
-                    return streakDays;
-                  },
-                });
-                await clearBadge();
-              } catch (notificationError) {
-                console.error('日記保存後の通知更新に失敗しました', notificationError);
-              }
-            }
+            // 設定の読み込みは圏外だと時間がかかることがあるので、保存の完了（＝画面を閉じられる）を待たせない
+            notificationTail = notificationTail.then(() => refreshNotifications(snapshot.tomorrow));
           }
 
+          // 変えた・外した写真の古いほうは、新しい状態を保存できてから消す（保存に失敗したら古いほうを残す）
+          if (getCurrentUser()?.uid !== owner.current) return false;
+          const previousPhotoId = savedRef.current.photo?.id;
+          if (previousPhotoId && previousPhotoId !== snapshot.photo?.id && !isEmpty(snapshot)) {
+            void deleteDiaryPhoto(previousPhotoId);
+          }
           savedRef.current = snapshot;
           if (mountedRef.current) {
             setSaveStatus('saved');
@@ -202,7 +244,7 @@ export const useDiaryEntry = (
     } finally {
       if (inFlightSaveRef.current === promise) inFlightSaveRef.current = null;
     }
-  }, [dateString]);
+  }, [dateString, refreshNotifications]);
 
   const flushPendingSave = useCallback(async (): Promise<boolean> => {
     if (saveTimerRef.current) {
@@ -237,6 +279,7 @@ export const useDiaryEntry = (
     formState,
     setFieldValue,
     setPreviousFocusResult,
+    setPhoto,
     focusedField,
     setFocusedField,
     saveStatus,

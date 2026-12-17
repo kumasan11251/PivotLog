@@ -17,9 +17,11 @@ import { getColors, fonts, spacing, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import { DiaryEntry, deleteDiaryEntry } from '../../utils/storage';
 import { DIARY_QUESTIONS } from '../../constants/diary';
+import DiaryPhotoThumb from './DiaryPhotoThumb';
 
 const CARD_HEIGHT = 140;
 const DELETE_BUTTON_WIDTH = 80;
+const PHOTO_THUMB_SIZE = 72;
 
 interface DateParts {
   day: string;
@@ -270,7 +272,9 @@ const DiaryCard: React.FC<DiaryCardProps> = ({ entry, onPress, onDelete }) => {
                   </View>
                 ))
               ) : (
-                <Text style={[styles.emptyContent, { color: themeColors.text.secondary }]}>内容がありません</Text>
+                <Text style={[styles.emptyContent, { color: themeColors.text.secondary }]}>
+                  {entry.photo ? '写真だけ残した日' : '内容がありません'}
+                </Text>
               )}
             </View>
             <LinearGradient
@@ -278,6 +282,11 @@ const DiaryCard: React.FC<DiaryCardProps> = ({ entry, onPress, onDelete }) => {
               style={styles.fadeOverlay}
             />
           </View>
+          {entry.photo && (
+            <View style={styles.photoSection}>
+              <DiaryPhotoThumb photo={entry.photo} size={PHOTO_THUMB_SIZE} />
+            </View>
+          )}
         </TouchableOpacity>
       </Animated.View>
     </View>
@@ -348,6 +357,10 @@ const styles = StyleSheet.create({
     position: 'relative',
     height: '100%',
     overflow: 'hidden',
+  },
+  photoSection: {
+    marginLeft: spacing.sm,
+    paddingTop: spacing.xs,
   },
   contentSection: {
     paddingVertical: spacing.xs,

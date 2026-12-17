@@ -309,7 +309,7 @@ export function showLimitAlert(
       Alert.alert(
         '今月の利用上限に達しました',
         monthlyLimit != null
-          ? `無料プランでは月${monthlyLimit}回まで${featureName}機能をご利用いただけます。プレミアムプランにアップグレードすると無制限にご利用いただけます。`
+          ? `無料プランでは月${monthlyLimit}回まで${featureName}機能をご利用いただけます。プレミアムでは月の無料枠を超えてご利用いただけます。`
           : `${featureName}の今月の利用上限に達しました。`,
         buttons,
       );

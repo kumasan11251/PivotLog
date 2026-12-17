@@ -6,6 +6,7 @@ import TabBar from '../components/common/TabBar';
 import HomeContent from '../components/HomeContent';
 import DiaryListContent from '../components/DiaryListContent';
 import HabitContent from '../components/HabitContent';
+import LifeNotesContent from '../components/LifeNotesContent';
 import { colors, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
 import type { RootStackParamList, MainTabType, HomeScreenNavigationProp } from '../types/navigation';
@@ -88,6 +89,9 @@ const MainTabScreen: React.FC = () => {
         </View>
         <View style={[styles.tabContent, topInsetStyle, activeTab !== 'habit' && styles.hidden]}>
           <HabitContent isActive={activeTab === 'habit'} request={habitRequest} />
+        </View>
+        <View style={[styles.tabContent, topInsetStyle, activeTab !== 'notes' && styles.hidden]}>
+          <LifeNotesContent isActive={activeTab === 'notes'} />
         </View>
       </View>
       <TabBar activeTab={activeTab} onTabChange={handleTabChange} />

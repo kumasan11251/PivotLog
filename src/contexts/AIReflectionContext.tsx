@@ -3,10 +3,11 @@
  * AIリフレクションの生成をバックグラウンドで管理するContext
  * 画面遷移しても生成が継続される
  */
+import { accountGuard } from '../services/firebase/auth';
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import type { AIReflectionData } from '../types/aiReflection';
 import type { UsageLimitReason } from '../types/subscription';
-import { updateDiaryAIReflection, loadUserSettings, getRecentDiaryEntries } from '../utils/storage';
+import { diaryGeneration, updateDiaryAIReflection, loadUserSettings, getRecentDiaryEntries } from '../utils/storage';
 import { generateReflection } from '../services/ai';
 import { calculateCurrentAge, calculateTimeLeft } from '../utils/timeCalculations';
 import { addDaysToDateString } from '../utils/dateUtils';
@@ -79,7 +80,7 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
 
   // このセッションで生成に成功した結果をメモリ保持
   // （保存後のストレージ再読込がstaleでも表示をフォールバックできるように）
-  const resultsRef = useRef<Map<string, AIReflectionData>>(new Map());
+  const resultsRef = useRef<Map<string, { generation: number; reflection: AIReflectionData }>>(new Map());
 
   // 特定の日付の生成状態を取得（タイムアウト考慮）
   const getGenerationStatus = useCallback((dateString: string): ReflectionGenerationStatus => {
@@ -155,6 +156,8 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
       limitReason: undefined,
     });
 
+    const generation = diaryGeneration(dateString);
+    const checkAccount = accountGuard();
     const generationPromise = (async (): Promise<AIReflectionData | null> => {
       try {
         // ユーザー設定と直近日記を並列で読み込み
@@ -188,6 +191,7 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
         }));
 
         // AIサービスを使ってリフレクションを生成
+        checkAccount();
         const newReflection = await generateReflection({
           goodTime: formState.goodTime,
           wastedTime: formState.wastedTime,
@@ -201,7 +205,12 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
         });
 
         // 生成結果をメモリ保持（completedを見た消費者が確実に読めるよう、通知より先に行う）
-        resultsRef.current.set(dateString, newReflection);
+        checkAccount();
+        if (diaryGeneration(dateString) !== generation) {
+          updateTask(dateString, { status: 'idle' });
+          return null;
+        }
+        resultsRef.current.set(dateString, { generation, reflection: newReflection });
 
         // 完了通知を保存より先に実行する
         // （Firestoreの書き込みがオフラインで保留されてもカード表示がブロックされないように）
@@ -210,7 +219,7 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
 
         // 日記にリフレクションを保存（aiReflectionのみの部分更新。保留・失敗してもUIは表示済み）
         try {
-          await updateDiaryAIReflection(dateString, newReflection, formState);
+          await updateDiaryAIReflection(dateString, newReflection, generation);
         } catch (saveError) {
           console.error('リフレクションの保存に失敗（生成は成功）:', saveError);
         }
@@ -285,7 +294,8 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
   // このセッションで生成に成功した最新の結果を取得
   // （ref読み取りのみで依存が無く、再生成されない安定な関数）
   const getLatestResult = useCallback((dateString: string): AIReflectionData | null => {
-    return resultsRef.current.get(dateString) ?? null;
+    const result = resultsRef.current.get(dateString);
+    return result?.generation === diaryGeneration(dateString) ? result.reflection : null;
   }, []);
 
   const value: AIReflectionContextType = {

@@ -15,13 +15,16 @@ export const resolveWeeklyGoal = (
   sourceId: string,
   choice: 'continue' | 'smaller' | 'end',
   title: string,
-  id: string
+  id: string,
+  previousSource?: string
 ): WeeklyGoals | null => {
   if (state.resolutions[sourceId]) return null;
-  const next = choice === 'end' ? state : addWeeklyGoal(state, title, id);
+  const link = previousSource?.startsWith('wish:') ? previousSource : sourceId;
+  const alreadyLinked = link.startsWith('wish:') && state.goals.some(goal => goal.sourceId === link);
+  const next = choice === 'end' || alreadyLinked ? state : addWeeklyGoal(state, title, id);
   if (!next) return null;
   return {
-    goals: choice === 'end' ? next.goals : next.goals.map((goal) => goal.id === id ? { ...goal, sourceId } : goal),
+    goals: choice === 'end' ? next.goals : next.goals.map((goal) => goal.id === id ? { ...goal, sourceId: link } : goal),
     resolutions: { ...next.resolutions, [sourceId]: choice },
   };
 };

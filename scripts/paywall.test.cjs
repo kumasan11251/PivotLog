@@ -95,3 +95,35 @@ test('ボタン直下の1行：トライアル後の価格と自動更新を明�
   // 価格未取得（読み込み中・エラー）でも解約の一言は出す
   assert.equal(pw.getRenewalNote({ trialLabel: '7日間', priceString: null, plan: 'annual' }), 'いつでも解約できます');
 });
+
+test('人生ノートは入口別の見出し・作例を表示し、比較表では各3件と明示する', () => {
+  const { getLifeNotePreviewKind, getPaywallHeroCopy, PAYWALL_COMPARISON_ROWS } = load('src/constants/paywall.ts');
+  for (const source of ['wish_limit', 'note_cover']) assert.equal(getLifeNotePreviewKind(source), 'wish');
+  for (const source of ['notes_limit', 'insight_perspective']) assert.equal(getLifeNotePreviewKind(source), 'insight');
+  for (const source of [undefined, 'settings', 'welcome_offer', 'diary_photo']) assert.equal(getLifeNotePreviewKind(source), null);
+  assert.match(getPaywallHeroCopy('wish_limit').title, /叶えたいこと/);
+  assert.match(getPaywallHeroCopy('notes_limit').title, /気づき/);
+  assert.equal(PAYWALL_COMPARISON_ROWS.find(r => r.key === 'notes').free, '各3件');
+});
+
+test('写真とAIの各入口は対応する作例と比較項目を使う。割引時も機能の見出しを維持する', () => {
+  const { getPaywallFeature, getPaywallHeroCopy, PAYWALL_COMPARISON_ROWS } = load('src/constants/paywall.ts');
+  for (const [source, feature] of Object.entries({
+    diary_photo: 'photo', limit_reached: 'reflection', regenerate: 'regenerate',
+    weekly_insight: 'weekly', weekly_insight_teaser: 'weekly',
+    monthly_insight: 'monthly', monthly_insight_teaser: 'monthly',
+    note_cover: 'cover', insight_perspective: 'perspective', notes_limit: 'notes', wish_limit: 'notes',
+  })) {
+    assert.equal(getPaywallFeature(source), feature);
+    assert.ok(PAYWALL_COMPARISON_ROWS.some(row => row.key === feature));
+    assert.equal(getPaywallHeroCopy(source, true), getPaywallHeroCopy(source));
+  }
+});
+
+test('通常料金へのフォールバック時には半額を案内しない', () => {
+  const { getPaywallHeroCopy } = load('src/constants/paywall.ts');
+  for (const source of [undefined, 'welcome_offer', 'settings']) {
+    assert.doesNotMatch(getPaywallHeroCopy(source).title, /半額/);
+    assert.match(getPaywallHeroCopy(source, true).title, /半額/);
+  }
+});

@@ -202,7 +202,7 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
   });
 
   const handleOpenWelcomeOffer = useCallback(() => {
-    logAnalyticsEvent('welcome_offer_card_tapped');
+    logAnalyticsEvent('welcome_offer_card_tapped', { source: 'home' });
     navigation.navigate('Paywall', { source: 'welcome_offer' });
   }, [navigation]);
 
@@ -331,6 +331,22 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
             <Text style={[styles.dateText, { color: themeColors.text.secondary }]}>{todayDate}</Text>
           </View>
 
+          {/* 週末のふりかえり（日曜・月曜だけ）。下のほうだと気づかれにくいので、残りの時間より上に置く */}
+          {weekendReview.variant && isDayStartHourLoaded && (
+            <View style={styles.sectionWrapper}>
+              <WeekendReviewCard
+                variant={weekendReview.variant}
+                loading={weekendReview.loading}
+                steps={weekendReview.steps}
+                generate={weekendReview.generate}
+                complete={weekendReview.complete}
+                reviewWeekStart={weekendReview.reviewWeekStart}
+                entryCount={weekendReview.entryCount}
+                onPressStep={handleWeekendReviewStep}
+              />
+            </View>
+          )}
+
           {/* 上部セクション：残り時間カウントダウン */}
           <View style={styles.sectionWrapper}>
             <CountdownSection
@@ -342,7 +358,7 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
                 <LifeCardVeil
                   progress={lifeCardsVeil.veilProgress}
                   isVeiled={lifeCardsVeil.isVeiled}
-                  hint="タップして、今日の残りの時間を見る"
+                  hint="タップして見る"
                   onReveal={lifeCardsVeil.reveal}
                 />
               )}
@@ -407,23 +423,6 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
               />
             </View>
           )}
-
-          {/* 週末のふりかえり（日曜・月曜だけ） */}
-          {weekendReview.variant && isDayStartHourLoaded && (
-            <View style={styles.sectionWrapper}>
-              <WeekendReviewCard
-                variant={weekendReview.variant}
-                loading={weekendReview.loading}
-                steps={weekendReview.steps}
-                generate={weekendReview.generate}
-                complete={weekendReview.complete}
-                reviewWeekStart={weekendReview.reviewWeekStart}
-                entryCount={weekendReview.entryCount}
-                onPressStep={handleWeekendReviewStep}
-              />
-            </View>
-          )}
-
         </ScrollView>
 
         {/* 記録ボタン：右下に固定の丸型（パルスアニメーション付き）。記録済みの日は鉛筆で「見る・直す」 */}

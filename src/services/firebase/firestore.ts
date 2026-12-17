@@ -7,6 +7,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   getFirestore,
   limit as limitTo,
@@ -17,12 +18,15 @@ import {
   where,
   writeBatch,
 } from '@react-native-firebase/firestore';
-import { COLLECTIONS, USER_SUBCOLLECTIONS } from './config';
+import { COLLECTIONS } from './config';
 import { getCurrentUser } from './auth';
 import { withRetry } from '../../utils/retry';
 import type { AIReflectionData } from '../../types/aiReflection';
+import type { DiaryPhoto } from '../../types/diaryPhoto';
 import type { PreviousFocusResult } from '../../utils/previousFocus';
 import type { HabitItem, HabitsByDate } from '../../types/habit';
+import type { Note } from '../../types/note';
+import type { NotesLayout } from '../../utils/lifeNotes';
 
 // 型定義
 export interface UserSettings {
@@ -43,6 +47,7 @@ export interface DiaryEntry {
   updatedAt: string; // 更新日時 ISO 8601
   aiReflection?: AIReflectionData; // PivotLogからの気づき（オプショナル）
   previousFocusResult?: PreviousFocusResult | null; // 前日の「明日、大切にしたいこと」への答え（null＝未回答）
+  photo?: DiaryPhoto | null; // 今日の1枚（null＝外した。同期で「外した」を伝えるため未設定と区別する）
 }
 
 export interface HomeDisplaySettings {
@@ -260,16 +265,10 @@ export const updateDiaryAIReflectionInFirestore = async (
 
     await withRetry(
       async () => {
-        await setDoc(
-          doc(collection(userDoc, COLLECTIONS.DIARIES), id),
-          {
-            id,
-            date: id,
-            aiReflection,
-            updatedAt: now,
-          },
-          { merge: true }
-        );
+        // 削除済みのドキュメントを再作成しない。
+        await updateDoc(doc(collection(userDoc, COLLECTIONS.DIARIES), id), {
+          aiReflection, updatedAt: now,
+        });
       },
       {
         maxRetries: 3,
@@ -488,58 +487,96 @@ export const loadAllHabitsFromFirestore = async (): Promise<HabitsByDate> => {
   );
 };
 
-/**
- * ユーザーのすべてのデータを削除（アカウント削除時に使用）
- *
- * USER_SUBCOLLECTIONS に列挙したすべてのサブコレクション
- * （settings / diaries / weeklyInsights / monthlyInsights / habits / usage / subscription）を
- * 全削除する。Firestoreはサブコレクションを連鎖削除しないため、ここで明示的に消す必要がある。
- * Firestoreのバッチは1コミット500件が上限のため、MAX_BATCH_WRITESごとに分割コミットする。
- *
- * 注意: subscription サブコレクションは Firestore 上のミラー情報のみを削除する。
- *       Apple / Google / RevenueCat 側に残る購入履歴・サブスクリプション状態はアプリ側で削除できない。
- */
-export const deleteAllUserDataFromFirestore = async (): Promise<void> => {
-  try {
-    const userDoc = getUserDocRef();
+// =============== 人生ノート ===============
 
-    // Firestoreバッチの500件上限を超えないよう、余裕を持って分割する
-    const MAX_BATCH_WRITES = 450;
-    let batch = writeBatch(getFirestore());
-    let writeCount = 0;
+/** Firestore は undefined を「Unsupported field value」として拒否するので、値のないフィールドは落とす */
+const stripUndefined = <T extends object>(value: T): T =>
+  Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 
-    // バッチが上限に達したらコミットして新しいバッチを開始する
-    const commitBatchIfNeeded = async () => {
-      if (writeCount >= MAX_BATCH_WRITES) {
-        await batch.commit();
-        batch = writeBatch(getFirestore());
-        writeCount = 0;
-      }
-    };
+/** 人生ノートを1件保存する（users/{uid}/notes/{noteId}） */
+export const saveNoteToFirestore = async (note: Note): Promise<void> => {
+  const userDoc = getUserDocRef();
+  const docRef = doc(collection(userDoc, COLLECTIONS.NOTES), note.id);
+  await withRetry(
+    async () => {
+      await setDoc(docRef, stripUndefined(note));
+    },
+    {
+      maxRetries: 3,
+      baseDelayMs: 1000,
+      onRetry: (attempt, error) => {
+        console.warn(`[Firestore] ノート保存リトライ (${attempt}/3):`, error.message);
+      },
+    }
+  );
+};
 
-    // すべてのユーザーサブコレクションを横断して削除
-    for (const subcollection of USER_SUBCOLLECTIONS) {
-      const snapshot = await getDocs(collection(userDoc, subcollection));
+/** 人生ノートを1件削除する */
+export const deleteNoteFromFirestore = async (noteId: string): Promise<void> => {
+  const userDoc = getUserDocRef();
+  const docRef = doc(collection(userDoc, COLLECTIONS.NOTES), noteId);
+  await withRetry(
+    async () => {
+      await deleteDoc(docRef);
+    },
+    {
+      maxRetries: 3,
+      baseDelayMs: 1000,
+      onRetry: (attempt, error) => {
+        console.warn(`[Firestore] ノート削除リトライ (${attempt}/3):`, error.message);
+      },
+    }
+  );
+};
+
+/** 人生ノートTOPの並び順を保存する（users/{uid}/settings/notesLayout） */
+export const saveNotesLayoutToFirestore = async (layout: NotesLayout): Promise<void> => {
+  const docRef = doc(collection(getUserDocRef(), COLLECTIONS.SETTINGS), 'notesLayout');
+  await withRetry(
+    async () => {
+      await setDoc(docRef, { order: layout.order, updatedAt: layout.updatedAt });
+    },
+    {
+      maxRetries: 3,
+      baseDelayMs: 1000,
+      onRetry: (attempt, error) => {
+        console.warn(`[Firestore] ノートの並び順の保存リトライ (${attempt}/3):`, error.message);
+      },
+    }
+  );
+};
+
+/** 人生ノートTOPの並び順を読む。無い・形が違えば null */
+export const loadNotesLayoutFromFirestore = async (): Promise<NotesLayout | null> => {
+  const snapshot = await getDoc(doc(collection(getUserDocRef(), COLLECTIONS.SETTINGS), 'notesLayout'));
+  const data = snapshot.data();
+  if (!data || !Array.isArray(data.order) || typeof data.updatedAt !== 'string') return null;
+  return { order: data.order.filter((value: unknown): value is string => typeof value === 'string'), updatedAt: data.updatedAt };
+};
+
+/** 人生ノートをすべて取得する（ID → ノート） */
+export const loadAllNotesFromFirestore = async (): Promise<Record<string, Note>> => {
+  const userDoc = getUserDocRef();
+  return await withRetry(
+    async () => {
+      const snapshot = await getDocs(collection(userDoc, COLLECTIONS.NOTES));
+      const result: Record<string, Note> = {};
       for (const docSnap of snapshot.docs) {
-        batch.delete(docSnap.ref);
-        writeCount += 1;
-        await commitBatchIfNeeded();
+        const data = docSnap.data() as Partial<Note>;
+        if (data && (data.kind === 'insight' || data.kind === 'wish')) {
+          result[docSnap.id] = { ...(data as Note), id: docSnap.id };
+        }
       }
+      return result;
+    },
+    {
+      maxRetries: 1,
+      baseDelayMs: 1000,
+      onRetry: (attempt, error) => {
+        console.warn(`[Firestore] ノート取得リトライ (${attempt}/1):`, error.message);
+      },
     }
-
-    // 最後に残ったバッチをコミット（空でもエラーにはならない）
-    if (writeCount > 0) {
-      await batch.commit();
-    }
-
-    // ユーザードキュメント自体を削除（存在する場合）
-    await deleteDoc(userDoc);
-
-    console.log('Firestoreのユーザーデータを削除しました');
-  } catch (error) {
-    console.error('Firestoreデータの削除に失敗しました:', error);
-    throw error;
-  }
+  );
 };
 
 // =============== 週次インサイト ===============
@@ -903,7 +940,7 @@ export const saveAIConsentToFirestore = async (
  */
 export const loadAIConsentFromFirestore = async (): Promise<AIConsentStatus | null> => {
   const userDoc = getUserDocRef();
-  const docSnapshot = await getDoc(doc(collection(userDoc, COLLECTIONS.SETTINGS), 'aiConsent'));
+  const docSnapshot = await getDocFromServer(doc(collection(userDoc, COLLECTIONS.SETTINGS), 'aiConsent'));
   const docData = docSnapshot.data();
 
   if (docData) {

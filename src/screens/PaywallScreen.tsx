@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  AppState,
   Alert,
   Linking,
 } from 'react-native';
@@ -26,14 +27,18 @@ import {
   PaywallOffersError,
 } from '../services/revenueCat/paywallOffers';
 import type { PaywallOffers, PaywallOffersFailureReason } from '../services/revenueCat/paywallOffers';
-import { loadLocalWelcomeOfferState, loadWelcomeOfferAvailability } from '../services/welcomeOffer';
+import { loadLocalWelcomeOfferState, resolveWelcomeOffer } from '../services/welcomeOffer';
+import { DEFAULT_AI_USAGE_LIMITS } from '../types/subscription';
 import { LEGAL_URLS } from '../constants/legal';
-import { getPaywallHeroCopy } from '../constants/paywall';
+import { LifeNotePreview } from '../components/paywall/LifeNotePreview';
+import { FeaturePreview } from '../components/paywall/FeaturePreview';
+import { getLifeNotePreviewKind, getPaywallFeature, getPaywallHeroCopy } from '../constants/paywall';
 import { PremiumComparisonTable } from '../components/paywall/PremiumComparisonTable';
 import { PlanCard } from '../components/paywall/PlanCard';
 import { WelcomeOfferPlan, WelcomeOfferTimerBand } from '../components/paywall/WelcomeOfferPlan';
 import {
   resolveTrialLabel,
+  samePurchaseTerms,
   getDiscountPercent,
   getAnnualPerDayLabel,
   formatPlanPrice,
@@ -45,11 +50,14 @@ import {
   WELCOME_OFFER_OFFERING_ID,
   formatWelcomeOfferRemaining,
   getWelcomeOfferPhase,
+  isWelcomeOfferTrigger,
 } from '../utils/welcomeOffer';
 import type { WelcomeOfferState } from '../utils/welcomeOffer';
 
 /** プラン読み込みの安全策（超過時はエラー表示＋再試行ボタン） */
 const OFFERS_TIMEOUT_MS = 15000;
+/** 半額をこの画面で始めるときに待つ上限（超えたら始めずに通常のプランを出す） */
+const WELCOME_START_TIMEOUT_MS = 6000;
 /** ウェルカムオファーの残り時間の表示を更新する間隔 */
 const WELCOME_TICK_MS = 60 * 1000;
 
@@ -76,6 +84,7 @@ export default function PaywallScreen() {
   }, []);
   const themeColors = getColors(isDark);
   const {
+    isPremium,
     purchasePackage,
     isPurchasing,
     restorePurchases,
@@ -95,31 +104,75 @@ export default function PaywallScreen() {
   const [now, setNow] = useState(() => Date.now());
   // 半額案内中は年額だけを見せ、月額はリンクを押したときだけ並べる
   const [showAllPlans, setShowAllPlans] = useState(false);
-  // 端末に期限内の半額が保存されている（プランの読み込み前から半額の見出しにして、形が変わらないように）
-  const [welcomeExpected, setWelcomeExpected] = useState(route.params?.source === 'welcome_offer');
-
+  // 購入で isPremium が変わってもプランを読み直さないよう、読み込み時点の値だけを見る
+  const isPremiumRef = useRef(isPremium || isSubscriptionLoading);
+  isPremiumRef.current = isPremium || isSubscriptionLoading;
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+  const entrySource = route.params?.source;
+  const loadId = useRef(0);
+  const purchaseLock = useRef(false);
+  const [checkingPrice, setCheckingPrice] = useState(false);
   const loadOffers = useCallback(async (force = false) => {
+    const id = ++loadId.current;
+    const current = () => isMountedRef.current && id === loadId.current;
     setIsLoadingOffers(true);
+    setOffers(null);
+    setWelcomeState(null);
+    setWelcomeIntro(null);
     setOffersError(null);
     try {
       // 期限内のウェルカムオファーがあれば、キャンペーン用の Offering を先に試す（取れなければ通常のプラン）
-      const welcome = await loadLocalWelcomeOfferState();
-      const welcomeActive = getWelcomeOfferPhase(welcome, Date.now()) === 'active';
-      setWelcomeExpected(welcomeActive);
+      // 無料枠の上限・写真の追加から来た人には、未開始ならここで始める
+      const welcomePhase = getWelcomeOfferPhase(await loadLocalWelcomeOfferState(), Date.now());
+      const welcomeActive = welcomePhase === 'active';
+      const checkWelcome = welcomePhase !== 'expired' && !isPremiumRef.current;
+      const mayStart = welcomePhase === 'not_started' && isWelcomeOfferTrigger(entrySource);
       // 先読みキャッシュがあれば即表示になる（from_cache=1）
-      let fromCache = !force && getCachedPaywallOffers(welcomeActive ? WELCOME_OFFER_OFFERING_ID : null) !== null;
-      const availability = welcomeActive ? await loadWelcomeOfferAvailability(OFFERS_TIMEOUT_MS) : null;
-      if (welcomeActive && !availability) {
+      let fromCache = !force && getCachedPaywallOffers(checkWelcome ? WELCOME_OFFER_OFFERING_ID : null) !== null;
+      let availability: Awaited<ReturnType<typeof resolveWelcomeOffer>> = null;
+      if (checkWelcome) {
+        const timeoutMs = welcomeActive ? OFFERS_TIMEOUT_MS : WELCOME_START_TIMEOUT_MS;
+        let timedOut = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        availability = await Promise.race([
+          resolveWelcomeOffer({
+            mayStart,
+            isPremium: isPremiumRef.current,
+            timeoutMs,
+            isCurrent: () => current() && !timedOut,
+          }),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => {
+              timedOut = true;
+              resolve(null);
+            }, timeoutMs);
+          }),
+        ]).finally(() => clearTimeout(timer));
+      }
+      if (!current()) return;
+      if (availability?.started) {
+        logAnalyticsEvent('welcome_offer_started', { source: entrySource ?? 'unknown' });
+      }
+      if (checkWelcome && !availability) {
         fromCache = !force && getCachedPaywallOffers() !== null;
       }
       const result = availability?.offers ?? (await loadPaywallOffers({ force, timeoutMs: OFFERS_TIMEOUT_MS }));
-      setWelcomeState(availability ? welcome : null);
+      if (!current()) return;
+      setWelcomeState(availability?.state ?? null);
       setWelcomeIntro(availability?.paidIntro ?? null);
       setNow(Date.now());
       setOffers(result);
-      // 年額が無い構成なら月額を初期選択にする
+      // 再取得で選択中のプランがなくなった場合も、購入可能なプランを表示する。
       if (!result.annual && result.monthly) {
         setSelectedPlan('monthly');
+      } else if (result.annual && !result.monthly) {
+        setSelectedPlan('annual');
       }
 
       const initialPackage = result.annual ?? result.monthly;
@@ -149,16 +202,18 @@ export default function PaywallScreen() {
         }
       }
     } catch (error) {
+      if (!current()) return;
       const reason: PaywallOffersFailureReason =
         error instanceof PaywallOffersError ? error.reason : 'error';
       setOffersError(reason);
       logAnalyticsEvent('paywall_offerings_failed', { reason });
     } finally {
-      setIsLoadingOffers(false);
+      if (current()) setIsLoadingOffers(false);
     }
-  }, []);
+  }, [entrySource]);
 
   useEffect(() => {
+    if (isSubscriptionLoading) return;
     if (isRevenueCatReady) {
       loadOffers();
     } else if (!isSubscriptionLoading) {
@@ -169,12 +224,29 @@ export default function PaywallScreen() {
     }
   }, [isRevenueCatReady, isSubscriptionLoading, loadOffers]);
 
-  // 残り時間を1分ごとに更新（画面を開いたまま期限を過ぎても、ストアが受け付ける限りは買える）
+  const refreshPrices = useCallback((expired: boolean) => {
+    void loadOffers(true);
+    Alert.alert(expired ? '初年度半額の期間が終了しました' : 'プランを再確認してください',
+      '購入は行われていません。最新の料金をご確認のうえ、もう一度お選びください。');
+  }, [loadOffers]);
+
+  // 期限ちょうど・バックグラウンド復帰時の両方で再判定する。
   useEffect(() => {
-    if (!welcomeIntro) return;
-    const timer = setInterval(() => setNow(Date.now()), WELCOME_TICK_MS);
-    return () => clearInterval(timer);
-  }, [welcomeIntro]);
+    if (!welcomeState || isPurchasing || checkingPrice || isRestoring) return;
+    let refreshed = false;
+    const check = () => {
+      const time = Date.now();
+      setNow(time);
+      if (!refreshed && !purchaseLock.current && getWelcomeOfferPhase(welcomeState, time) !== 'active') {
+        refreshed = true;
+        refreshPrices(true);
+      }
+    };
+    const tick = setInterval(check, WELCOME_TICK_MS);
+    const deadline = setTimeout(check, Math.max(0, Date.parse(welcomeState.expiresAt) - Date.now()));
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') check(); });
+    return () => { clearTimeout(deadline); clearInterval(tick); sub.remove(); };
+  }, [welcomeState, isPurchasing, checkingPrice, isRestoring, refreshPrices]);
 
   const monthlyPackage = offers?.monthly ?? null;
   const annualPackage = offers?.annual ?? null;
@@ -222,11 +294,11 @@ export default function PaywallScreen() {
       ];
   // 半額案内中は年額に絞った見せ方にする（月額を選びたい人はリンクから全プランへ）
   const isWelcomeLayout = welcomeIntro !== null && annualPackage !== null && !showAllPlans;
-  // 半額の期間中は、どの入口から開いても半額の画面にする（見出しも半額用）
-  const isWelcomeScreen = welcomeIntro !== null || (welcomeExpected && isLoadingOffers);
-  const hero = getPaywallHeroCopy(isWelcomeScreen ? 'welcome_offer' : route.params?.source);
-  // 半額の画面では比較表を価格の下に置く（読み込み中も上に出さない。読み込み後に位置が変わらないように）
-  const hideComparison = isWelcomeScreen && !showAllPlans;
+  const source = route.params?.source;
+  const previewKind = getLifeNotePreviewKind(source);
+  const feature = getPaywallFeature(source);
+  const hero = getPaywallHeroCopy(source, !!welcomeIntro && !!annualPackage);
+  const purchaseColor = isDark ? themeColors.primary : '#47654F';
   const footerNote =
     selectedPaidIntro && welcomeRemainingLabel ? `半額は${welcomeRemainingLabel}。${renewalNote}` : renewalNote;
 
@@ -234,15 +306,33 @@ export default function PaywallScreen() {
   const offerParam = selectedPaidIntro ? ({ offer: 'welcome_half' } as const) : {};
 
   const handlePurchase = async () => {
-    const pkg = selectedPackage;
-    if (!pkg) return;
-
-    logAnalyticsEvent('purchase_started', { plan: selectedPlan, ...offerParam });
+    if (!selectedPackage || purchaseLock.current || isLoadingOffers || isRestoring) return;
+    purchaseLock.current = true;
+    setCheckingPrice(true);
+    const id = loadId.current;
     try {
+      if (welcomeState && getWelcomeOfferPhase(welcomeState, Date.now()) !== 'active') {
+        refreshPrices(true);
+        return;
+      }
+      // 購入前にストアのプラン・資格を再取得。表示した条件と異なる場合は購入を進めない。
+      const fresh = await loadPaywallOffers({
+        force: true, offeringId: welcomeState ? WELCOME_OFFER_OFFERING_ID : null, timeoutMs: OFFERS_TIMEOUT_MS,
+      });
+      if (!isMountedRef.current || id !== loadId.current || !navigation.isFocused()) return;
+      const pkg = fresh[selectedPlan];
+      const expired = !!welcomeState && getWelcomeOfferPhase(welcomeState, Date.now()) !== 'active';
+      if (expired || !pkg || !samePurchaseTerms(selectedPackage.product, pkg.product) ||
+          getEligibilityFor(offers, selectedPackage) !== getEligibilityFor(fresh, pkg)) {
+        refreshPrices(expired);
+        return;
+      }
+      setCheckingPrice(false);
+      logAnalyticsEvent('purchase_started', { source: source ?? 'unknown', plan: selectedPlan, ...offerParam });
       const result = await purchasePackage(pkg);
       switch (result) {
         case 'purchased':
-          logAnalyticsEvent('purchase_completed', { plan: selectedPlan, ...offerParam });
+          logAnalyticsEvent('purchase_completed', { source: source ?? 'unknown', plan: selectedPlan, ...offerParam });
           navigation.goBack();
           break;
         case 'pending':
@@ -268,6 +358,10 @@ export default function PaywallScreen() {
           break;
       }
     } catch (error) {
+      if (error instanceof PaywallOffersError) {
+        if (isMountedRef.current) Alert.alert('料金を確認できませんでした', '購入は行われていません。通信環境を確認して、もう一度お試しください。');
+        return;
+      }
       logAnalyticsEvent('purchase_failed', {
         plan: selectedPlan,
         reason: getPurchasesErrorReason(error),
@@ -277,6 +371,9 @@ export default function PaywallScreen() {
         '購入エラー',
         '購入処理中にエラーが発生しました。しばらくしてから再度お試しください。',
       );
+    } finally {
+      purchaseLock.current = false;
+      setCheckingPrice(false);
     }
   };
 
@@ -319,7 +416,7 @@ export default function PaywallScreen() {
     }
   }, [isRevenueCatReady, retryInitialization, loadOffers]);
 
-  const isProcessing = isPurchasing || isRestoring;
+  const isProcessing = checkingPrice || isPurchasing || isRestoring;
   const canPurchase = !isProcessing && !isLoadingOffers && selectedPackage !== null;
 
   return (
@@ -346,7 +443,7 @@ export default function PaywallScreen() {
         {welcomeIntro && welcomeRemainingLabel && <WelcomeOfferTimerBand remainingLabel={welcomeRemainingLabel} />}
 
         {/* 見出し（入口ごとに変える） */}
-        <Text style={[styles.eyebrow, { color: themeColors.primary }, textBase]}>
+        <Text style={[styles.eyebrow, { color: purchaseColor }, textBase]}>
           PivotLog Premium
         </Text>
         <Text
@@ -363,12 +460,7 @@ export default function PaywallScreen() {
           <View style={styles.subtitleSpacer} />
         )}
 
-        {/* 無料／プレミアムの比較表（半額案内中は価格の下に置く） */}
-        {!hideComparison && (
-          <View style={styles.comparisonContainer}>
-            <PremiumComparisonTable />
-          </View>
-        )}
+        {previewKind ? <LifeNotePreview kind={previewKind} /> : <FeaturePreview feature={feature} />}
 
         {/* プラン選択 */}
         {isLoadingOffers ? (
@@ -405,6 +497,7 @@ export default function PaywallScreen() {
           </View>
         ) : isWelcomeLayout && welcomeIntro && annualPackage ? (
           <WelcomeOfferPlan
+            discountLabel={welcomeIntro.discountLabel}
             introPriceString={welcomeIntro.priceString}
             regularPriceLabel={formatPlanPrice(annualPackage.product.priceString, 'annual')}
             perDayLabel={annualPerDayLabel}
@@ -414,9 +507,7 @@ export default function PaywallScreen() {
               setShowAllPlans(true);
             }}
             disabled={isProcessing}
-          >
-            <PremiumComparisonTable />
-          </WelcomeOfferPlan>
+          />
         ) : (
           <View style={styles.planContainer} accessibilityRole="radiogroup">
             {monthlyPackage && (
@@ -448,6 +539,21 @@ export default function PaywallScreen() {
             )}
           </View>
         )}
+
+        <View style={styles.details}>
+          {previewKind && (
+            <Text style={[styles.notesReassurance, textBase, { color: themeColors.text.secondary }]}>
+              無料プランに戻っても、書いたノートは読み返したり、編集したりできます。
+            </Text>
+          )}
+          <Text accessibilityRole="header" style={[styles.detailTitle, textBase, { color: themeColors.text.primary }]}>
+            無料とプレミアムの違い
+          </Text>
+          <PremiumComparisonTable feature={feature} />
+          <Text style={[styles.notesReassurance, textBase, { color: themeColors.text.secondary }]}>
+            「今日の気づき」は再生成を含めて1日{DEFAULT_AI_USAGE_LIMITS.premiumDailyLimit}回まで利用できます。
+          </Text>
+        </View>
 
         {/* 復元・利用規約 */}
         <TouchableOpacity
@@ -497,15 +603,15 @@ export default function PaywallScreen() {
         <TouchableOpacity
           style={[
             styles.purchaseButton,
-            { backgroundColor: themeColors.primary },
+            { backgroundColor: purchaseColor },
             !canPurchase && styles.purchaseButtonDisabled,
           ]}
           onPress={handlePurchase}
           disabled={!canPurchase}
           accessibilityRole="button"
-          accessibilityState={{ disabled: !canPurchase, busy: isPurchasing }}
+          accessibilityState={{ disabled: !canPurchase, busy: isPurchasing || checkingPrice }}
         >
-          {isPurchasing ? (
+          {isPurchasing || checkingPrice ? (
             <ActivityIndicator size="small" color={themeColors.text.inverse} />
           ) : (
             <Text style={[styles.purchaseButtonText, { color: themeColors.text.inverse }, textBase]}>
@@ -566,9 +672,9 @@ const styles = StyleSheet.create({
   subtitleSpacer: {
     height: spacing.xl,
   },
-  comparisonContainer: {
-    marginBottom: spacing.xl,
-  },
+  details: { marginTop: spacing.lg, gap: spacing.md },
+  detailTitle: { fontFamily: fonts.family.bold, fontSize: fonts.size.body, marginTop: spacing.sm },
+  notesReassurance: { fontFamily: fonts.family.regular, fontSize: fonts.size.labelSmall, lineHeight: 19, textAlign: 'center' },
   loadingContainer: {
     alignItems: 'center',
     paddingVertical: spacing.xxl,

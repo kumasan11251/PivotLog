@@ -1,7 +1,8 @@
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { NoteKind } from './note';
 
 // メインタブ（ホーム画面内のクライアントサイドタブ）の種類
-export type MainTabType = 'home' | 'diaryList' | 'habit';
+export type MainTabType = 'home' | 'diaryList' | 'habit' | 'notes';
 
 // ルートナビゲーションのパラメータ定義
 export type RootStackParamList = {
@@ -26,6 +27,8 @@ export type RootStackParamList = {
   ReminderSettings: undefined;
   WeeklyInsight: { weekKey?: string } | undefined;
   MonthlyInsight: { monthKey?: string } | undefined;
+  /** 人生ノートの1冊の中身（TOPでノートを選んだとき） */
+  LifeNoteList: { kind: NoteKind };
   Paywall: {
     source?:
       | 'limit_reached'
@@ -35,7 +38,12 @@ export type RootStackParamList = {
       | 'weekly_insight_teaser'
       | 'monthly_insight_teaser'
       | 'settings'
-      | 'welcome_offer';
+      | 'welcome_offer'
+      | 'notes_limit'
+      | 'wish_limit'
+      | 'diary_photo'
+      | 'note_cover'
+      | 'insight_perspective';
   } | undefined;
 };
 
@@ -54,3 +62,4 @@ export type ReminderSettingsScreenNavigationProp = NativeStackNavigationProp<Roo
 export type WeeklyInsightScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'WeeklyInsight'>;
 export type MonthlyInsightScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'MonthlyInsight'>;
 export type PaywallScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Paywall'>;
+export type LifeNoteListScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'LifeNoteList'>;

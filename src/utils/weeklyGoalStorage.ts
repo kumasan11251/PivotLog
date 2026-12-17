@@ -119,10 +119,8 @@ export const syncWeeklyGoals = (uid: string | null = getCurrentUser()?.uid ?? nu
 };
 
 /** アカウント削除前に呼び出し、進行中の同期によるキャッシュ復活を防ぐ。 */
-export const clearWeeklyGoals = async (): Promise<void> => {
-  const uid = getCurrentUser()?.uid ?? null;
+export const clearWeeklyGoals = async (uid: string | null = getCurrentUser()?.uid ?? null): Promise<void> => {
   if (uid) epochs.set(uid, (epochs.get(uid) ?? 0) + 1);
   await serial(uid, () => AsyncStorage.removeItem(keyFor(uid)));
-  if (uid) await serial(null, () => AsyncStorage.removeItem(keyFor(null)));
   notify();
 };

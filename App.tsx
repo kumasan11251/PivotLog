@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, ActivityIndicator, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { NavigationContainer, DefaultTheme, DarkTheme, getStateFromPath as defaultGetStateFromPath, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Notifications from 'expo-notifications';
@@ -20,6 +21,7 @@ import ReminderSettingsScreen from './src/screens/ReminderSettingsScreen';
 import WeeklyInsightScreen from './src/screens/WeeklyInsightScreen';
 import MonthlyInsightScreen from './src/screens/MonthlyInsightScreen';
 import PaywallScreen from './src/screens/PaywallScreen';
+import LifeNoteListScreen from './src/screens/LifeNoteListScreen';
 import { initializeReminder, clearBadge } from './src/services/notification';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import { ThemeProvider, useTheme } from './src/contexts/ThemeContext';
@@ -240,6 +242,7 @@ function MainNavigator() {
             シート型モーダルは「下に引いて閉じる」操作が週カレンダーの横スワイプと競合していた */}
         <Stack.Screen name="WeeklyInsight" component={WeeklyInsightScreen} />
         <Stack.Screen name="MonthlyInsight" component={MonthlyInsightScreen} />
+        <Stack.Screen name="LifeNoteList" component={LifeNoteListScreen} />
         <Stack.Screen
           name="Paywall"
           component={PaywallScreen}
@@ -346,6 +349,22 @@ function UpdateModalHost() {
   );
 }
 
+// 生成中の状態と日付別の結果を別のユーザーに引き継がない。
+function AccountNavigation() {
+  const { user } = useAuth();
+  return (
+    <AIReflectionProvider key={user?.uid ?? 'signed-out'}>
+      <WeeklyInsightProvider>
+        <MonthlyInsightProvider>
+          <ThemedNavigationContainer>
+            <RootNavigator />
+          </ThemedNavigationContainer>
+        </MonthlyInsightProvider>
+      </WeeklyInsightProvider>
+    </AIReflectionProvider>
+  );
+}
+
 export default function App() {
   const [fontsLoaded] = useFonts({
     NotoSansJP_400Regular,
@@ -446,29 +465,27 @@ export default function App() {
   }
 
   return (
+    // 人生ノートTOPの長押しドラッグ（react-native-sortables）が gesture-handler を使うため、いちばん外側に置く
+    <GestureHandlerRootView style={styles.gestureRoot}>
     <SafeAreaProvider>
       <ThemeProvider>
         <AuthProvider>
           <SubscriptionProvider>
-          <AIReflectionProvider>
-            <WeeklyInsightProvider>
-              <MonthlyInsightProvider>
-                <ThemedNavigationContainer>
-                  <RootNavigator />
-                </ThemedNavigationContainer>
-              </MonthlyInsightProvider>
-            </WeeklyInsightProvider>
-          </AIReflectionProvider>
-        </SubscriptionProvider>
+            <AccountNavigation />
+          </SubscriptionProvider>
         </AuthProvider>
         <UpdateModalHost />
         <ThemedStatusBar />
       </ThemeProvider>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  gestureRoot: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,

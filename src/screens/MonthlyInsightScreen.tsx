@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { fonts, spacing, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { useMonthlyInsight, MIN_ENTRIES_FOR_MONTHLY_INSIGHT } from '../hooks/useMonthlyInsight';
+import { useAIConsentGate } from '../hooks/useAIConsentGate';
 import { useHorizontalSwipe, SCREEN_EDGE_BACK_WIDTH } from '../hooks/useHorizontalSwipe';
 import { MonthlyInsightCard, MonthSelector, InsightHistoryList, InsightTeaserCard } from '../components/insight';
 import { monthlyToHistoryItem } from '../utils/insightHistoryAdapters';
@@ -90,14 +91,19 @@ const MonthlyInsightScreen: React.FC = () => {
     startEdgeInset: SCREEN_EDGE_BACK_WIDTH,
   });
 
+  // AIに送る前に同意を確かめる（同意がまだ・内容が新しくなったときは、その場で同意画面を出す）
+  const { requestConsent, isCheckingConsent, consentModal } = useAIConsentGate(currentMonthInfo.monthKey);
+
   // 生成ハンドラ
   const handleGenerate = () => {
-    loadOrGenerateCurrentMonthInsight();
+    // 保存済みのものを読み直すだけなら、AI には何も送らない
+    if (isCurrentMonthCached) void loadOrGenerateCurrentMonthInsight();
+    else void requestConsent(() => void loadOrGenerateCurrentMonthInsight());
   };
 
   // 再生成ハンドラ
   const handleRegenerate = async () => {
-    await regenerateCurrentMonthInsight();
+    await requestConsent(() => void regenerateCurrentMonthInsight());
   };
 
   // 履歴アイテムを変換
@@ -116,7 +122,7 @@ const MonthlyInsightScreen: React.FC = () => {
   const handleOpenHistory = useCallback(() => {
     loadRecentInsights();
     setHistoryVisible(true);
-  }, [loadRecentInsights]);
+  }, [loadRecentInsights, setHistoryVisible]);
 
   // コンテンツ表示
   const renderContent = () => {
@@ -155,8 +161,9 @@ const MonthlyInsightScreen: React.FC = () => {
             {error}
           </Text>
           <TouchableOpacity
-            style={[styles.retryButton, { backgroundColor: themeColors.primary }]}
+            style={[styles.retryButton, { backgroundColor: themeColors.primary }, isCheckingConsent && styles.buttonDisabled]}
             onPress={handleGenerate}
+            disabled={isCheckingConsent}
           >
             <Text style={[styles.retryButtonText, { color: themeColors.text.inverse }]}>
               再試行
@@ -229,8 +236,9 @@ const MonthlyInsightScreen: React.FC = () => {
             1ヶ月の傾向と成長をレポートします
           </Text>
           <TouchableOpacity
-            style={[styles.generateButton, { backgroundColor: themeColors.primary }]}
+            style={[styles.generateButton, { backgroundColor: themeColors.primary }, isCheckingConsent && styles.buttonDisabled]}
             onPress={handleGenerate}
+            disabled={isCheckingConsent}
           >
             <Ionicons name="analytics" size={20} color={themeColors.text.inverse} />
             <Text style={[styles.generateButtonText, { color: themeColors.text.inverse }]}>
@@ -321,11 +329,15 @@ const MonthlyInsightScreen: React.FC = () => {
         emptyDescription={'月間ふりかえりを生成すると\nここに表示されます'}
         emptyIconName="calendar-outline"
       />
+      {consentModal}
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  buttonDisabled: {
+    opacity: 0.5,
+  },
   container: {
     flex: 1,
   },

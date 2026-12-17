@@ -7,7 +7,7 @@
  * サーバーに書けなかったら始めない（オフライン中に始めて、あとで二重に出さないため）。
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { collection, doc, getDoc, getFirestore, setDoc } from '@react-native-firebase/firestore';
+import { collection, doc, getDocFromServer, getFirestore, runTransaction } from '@react-native-firebase/firestore';
 import { COLLECTIONS } from './firebase/config';
 import { getCurrentUser } from './firebase/auth';
 import { loadPaywallOffers } from './revenueCat/paywallOffers';
@@ -18,6 +18,8 @@ import {
   WELCOME_OFFER_OFFERING_ID,
   createWelcomeOfferState,
   parseWelcomeOfferState,
+  getWelcomeOfferPhase,
+  isHalfPriceYear,
 } from '../utils/welcomeOffer';
 import type { WelcomeOfferState } from '../utils/welcomeOffer';
 
@@ -64,11 +66,11 @@ async function saveLocal(uid: string, state: WelcomeOfferState): Promise<void> {
  * サーバーの状態を読む。読めなかったら 'unavailable'（このときは始めない）。
  * 読めたら端末のキャッシュも合わせる
  */
-export async function fetchWelcomeOfferState(): Promise<WelcomeOfferState | null | 'unavailable'> {
+async function fetchWelcomeOfferState(): Promise<WelcomeOfferState | null | 'unavailable'> {
   const uid = getUid();
   if (!uid) return 'unavailable';
   try {
-    const snapshot = await getDoc(getDocRef(uid));
+    const snapshot = await getDocFromServer(getDocRef(uid));
     const state = normalize(snapshot.data() ?? null);
     if (state) await saveLocal(uid, state);
     return state;
@@ -76,21 +78,6 @@ export async function fetchWelcomeOfferState(): Promise<WelcomeOfferState | null
     console.warn('[welcomeOffer] サーバーの状態の読み込みに失敗:', error);
     return 'unavailable';
   }
-}
-
-/** オファーを始める（初めてカードを見たとき）。サーバーに書けなかったら null */
-export async function startWelcomeOffer(now: number): Promise<WelcomeOfferState | null> {
-  const uid = getUid();
-  if (!uid) return null;
-  const state = createWelcomeOfferState(now);
-  try {
-    await setDoc(getDocRef(uid), { ...state, updatedAt: new Date(now).toISOString() });
-  } catch (error) {
-    console.warn('[welcomeOffer] オファー開始の保存に失敗（今回は出さない）:', error);
-    return null;
-  }
-  await saveLocal(uid, state);
-  return state;
 }
 
 export interface WelcomeOfferAvailability {
@@ -104,11 +91,11 @@ export interface WelcomeOfferAvailability {
  * Offering が無い（ストア設定前）・年額に有料の導入オファーが無い・iOSで導入オファーの資格が無い
  * （過去にトライアルを使った等）ときは null。null の人にはカードを出さない
  */
-export async function loadWelcomeOfferAvailability(timeoutMs?: number): Promise<WelcomeOfferAvailability | null> {
+async function loadWelcomeOfferAvailability(timeoutMs?: number): Promise<WelcomeOfferAvailability | null> {
   try {
     const offers = await loadPaywallOffers({ offeringId: WELCOME_OFFER_OFFERING_ID, timeoutMs });
     const annual = offers.annual;
-    if (!annual) return null;
+    if (!annual || !isHalfPriceYear(annual.product.introPrice, annual.product.price)) return null;
     const paidIntro = getPaidIntroOffer(annual.product.introPrice, annual.product.price);
     if (!paidIntro) return null;
     // iOS は資格チェック済み（Android はストアが資格のある特典しか返さないので introPrice があれば買える）
@@ -118,4 +105,54 @@ export async function loadWelcomeOfferAvailability(timeoutMs?: number): Promise<
     if (__DEV__) console.warn('[welcomeOffer] キャンペーンのプランを取得できません:', error);
     return null;
   }
+}
+
+/** 全入口で同じ期限を共有する。複数画面・複数端末が同時に開始しても先着の時刻を保持する。 */
+export async function resolveWelcomeOffer({
+  mayStart, isPremium, timeoutMs, isCurrent,
+}: {
+  mayStart: boolean;
+  isPremium: boolean;
+  timeoutMs: number;
+  isCurrent: () => boolean;
+}) {
+  const uid = getUid();
+  if (!uid || isPremium) return null;
+  const valid = () => isCurrent() && getUid() === uid;
+  let state = await loadLocalWelcomeOfferState();
+  if (!valid()) return null;
+  if (!state) {
+    // 初めて使う端末では、開始条件に関係なく他端末で始まった期限を復元する。
+    const remote = await fetchWelcomeOfferState();
+    if (!valid() || remote === 'unavailable') return null;
+    if (!remote && !mayStart) return null;
+    state = remote;
+  }
+  if (state && getWelcomeOfferPhase(state, Date.now()) !== 'active') return null;
+
+  const availability = await loadWelcomeOfferAvailability(timeoutMs);
+  if (!availability || !valid()) return null;
+  let started = false;
+  if (!state) {
+    try {
+      const ref = getDocRef(uid);
+      const result = await runTransaction(getFirestore(), async transaction => {
+        const existing = normalize((await transaction.get(ref)).data() ?? null);
+        if (existing) return { state: existing, started: false };
+        if (!valid()) return null;
+        const created = createWelcomeOfferState(Date.now());
+        transaction.set(ref, { ...created, updatedAt: created.firstShownAt });
+        return { state: created, started: true };
+      });
+      if (!result) return null;
+      state = result.state;
+      started = result.started;
+      await saveLocal(uid, state);
+    } catch (error) {
+      console.warn('[welcomeOffer] 開始の保存に失敗:', error);
+      return null;
+    }
+  }
+  if (!valid() || getWelcomeOfferPhase(state, Date.now()) !== 'active') return null;
+  return { ...availability, state, started };
 }

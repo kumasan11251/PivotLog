@@ -24,6 +24,8 @@ const FUNNEL_EVENTS = [
   'welcome_offer_auto_opened',
   'welcome_offer_monthly_link_tapped',
   'ai_limit_reached',
+  'notes_limit_reached',
+  'note_created',
   'insight_teaser_viewed',
   'paywall_viewed',
   'paywall_plans_shown',

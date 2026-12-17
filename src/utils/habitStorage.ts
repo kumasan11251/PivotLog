@@ -20,7 +20,15 @@ const CALENDAR_MODE_KEY = '@pivot_log_habit_calendar_mode';
  * syncHabitsFromFirestore() が全件を取り直したときに、まだ届いていないローカル変更を
  * 古いクラウド側の内容で上書きしないために保持する。
  */
-const inFlightWrites = new Map<string, HabitItem[]>();
+const writesByUser = new Map<string | undefined, Map<string, HabitItem[]>>();
+const writesFor = (uid: string | undefined) => {
+  let writes = writesByUser.get(uid);
+  if (!writes) {
+    writes = new Map();
+    writesByUser.set(uid, writes);
+  }
+  return writes;
+};
 
 /**
  * 保存キーを取得（ログイン中はUID付きでログイン前データとの衝突を回避）
@@ -44,13 +52,14 @@ const loadMap = async (baseKey: string): Promise<HabitsByDate> => {
 
 const saveToMap = async (baseKey: string, key: string, items: HabitItem[]): Promise<void> => {
   try {
+    const storageKey = getScopedKey(baseKey);
     const all = await loadMap(baseKey);
     if (items.length === 0) {
       delete all[key];
     } else {
       all[key] = items.slice(0, MAX_HABITS_PER_DAY);
     }
-    await AsyncStorage.setItem(getScopedKey(baseKey), JSON.stringify(all));
+    await AsyncStorage.setItem(storageKey, JSON.stringify(all));
   } catch (error) {
     console.error('Failed to save habits:', error);
   }
@@ -83,19 +92,22 @@ export const loadHabitsForDates = async (dates: string[]): Promise<HabitsByDate>
  * 2. ログイン中なら Firestore に書き込み、失敗時は同期キューに積んで復帰時に再送
  */
 export const saveHabitsByDate = async (date: string, items: HabitItem[]): Promise<void> => {
+  const uid = getCurrentUser()?.uid;
+  const inFlightWrites = writesFor(uid);
   const limited = items.slice(0, MAX_HABITS_PER_DAY);
   inFlightWrites.set(date, limited);
   await saveToMap(DAILY_KEY, date, limited);
 
-  if (!getCurrentUser()) {
+  if (!uid) {
     inFlightWrites.delete(date);
     return;
   }
 
   try {
+    if (getCurrentUser()?.uid !== uid) throw new Error('Account changed');
     await saveHabitDayToFirestore(date, limited);
   } catch {
-    await addToSyncQueue({ type: 'saveHabits', targetId: date, data: { date, items: limited } });
+    await addToSyncQueue(uid, { type: 'saveHabits', targetId: date, data: { date, items: limited } });
   } finally {
     // 後から同じ日付に新しい書き込みが始まっていれば、そちらを残す
     if (inFlightWrites.get(date) === limited) {
@@ -121,7 +133,7 @@ export const syncHabitsFromFirestore = async (): Promise<boolean> => {
     const merged: HabitsByDate = { ...remote };
     const localOverrides: Array<[string, HabitItem[]]> = [
       ...pending.map((op): [string, HabitItem[]] => [op.date, op.items]),
-      ...inFlightWrites.entries(),
+      ...writesFor(user.uid).entries(),
     ];
     for (const [date, items] of localOverrides) {
       if (items.length === 0) {
@@ -164,7 +176,7 @@ export const saveHabitCalendarMode = async (mode: HabitCalendarMode): Promise<vo
 
 /**
  * 習慣のローカルデータをすべて削除する（アカウント削除時などに使用）
- * Firestore 側は deleteAllUserDataFromFirestore() が USER_SUBCOLLECTIONS 経由でまとめて削除する
+ * Firestore 側はサーバーの deleteMyAccount（functions/src/accountDeletion.ts）が users/{uid} ごと削除する
  */
 export const clearAllHabits = async (): Promise<void> => {
   try {

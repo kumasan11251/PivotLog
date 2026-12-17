@@ -82,7 +82,7 @@ const AIReflectionButton: React.FC<AIReflectionButtonProps> = ({
     // 残り回数の表示（無料ユーザーのみ）
     if (!isPremium && remainingThisMonth !== null && remainingThisMonth !== undefined) {
       if (remainingThisMonth <= 0) {
-        return 'プレミアムプランで無制限に利用できます ✨';
+        return 'プレミアムなら毎日振り返れます';
       }
       return `今月の残り: ${remainingThisMonth}回`;
     }

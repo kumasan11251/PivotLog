@@ -1,23 +1,20 @@
 /**
- * ホームの「年額・はじめの1年半額」カード（ウェルカムオファー）の表示判定
+ * 「年額・はじめの1年半額」（ウェルカムオファー）の表示判定
  *
- * - 今日より前に累計3日記録した無料ユーザーに、1人1回だけ出す（アップデート前から続けている人も対象）
- * - 初めて見た時刻から48時間。期限内はホームのいちばん上にずっと出す（閉じるボタンは置かない）
- * - 始まった瞬間に1回だけ、半額のペイウォールを画面いっぱいに自動で開く（shouldAutoOpen）
- * - ストア側のキャンペーンが買える状態（RevenueCat の `welcome_half` Offering ＋年額の導入オファー）のときだけ
+ * - ホーム（source なし）: 今日より前に累計3日記録した無料ユーザー。始まった瞬間に1回だけペイウォールを自動で開く
+ * - 無料枠を使い切った画面（source あり）: 記録日数を問わず始める。自動では開かない
+ * - どこで始まっても1人1回・48時間で、期限は共通。ストア側で半額が買える状態のときだけ出す
  * 判定は `src/utils/welcomeOffer.ts`（テスト `npm run test:welcome-offer`）
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
-import {
-  fetchWelcomeOfferState,
-  loadLocalWelcomeOfferState,
-  loadWelcomeOfferAvailability,
-  startWelcomeOffer,
-} from '../services/welcomeOffer';
+import { resolveWelcomeOffer } from '../services/welcomeOffer';
+import { useAuth } from '../contexts/AuthContext';
+import type { PaywallSource } from '../constants/paywall';
 import {
   canStartWelcomeOffer,
+  isWelcomeOfferTrigger,
   countRecordedDaysBeforeToday,
   formatWelcomeOfferRemaining,
   shouldShowWelcomeOfferCard,
@@ -33,12 +30,15 @@ const TICK_MS = 60 * 1000;
 interface UseWelcomeOfferParams {
   /** ホームが見えていて、記録日数の読み込みが済んでいる */
   enabled: boolean;
-  totalDays: number;
-  hasTodayEntry: boolean;
+  /** ホーム以外で案内するときのきっかけ */
+  source?: PaywallSource;
+  totalDays?: number;
+  hasTodayEntry?: boolean;
 }
 
-export const useWelcomeOffer = ({ enabled, totalDays, hasTodayEntry }: UseWelcomeOfferParams) => {
-  const { isPremium, isLoading: isSubscriptionLoading } = useSubscription();
+export const useWelcomeOffer = ({ enabled, source, totalDays = 0, hasTodayEntry = false }: UseWelcomeOfferParams) => {
+  const { user } = useAuth();
+  const { isPremium, isRevenueCatReady, isLoading: isSubscriptionLoading } = useSubscription();
   const [state, setState] = useState<WelcomeOfferState | null>(null);
   const [paidIntro, setPaidIntro] = useState<PaidIntroOffer | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -48,45 +48,34 @@ export const useWelcomeOffer = ({ enabled, totalDays, hasTodayEntry }: UseWelcom
 
   const daysBeforeToday = countRecordedDaysBeforeToday(totalDays, hasTodayEntry);
 
+  // 別のアカウントの案内を引き継がない
+  const uid = user?.uid;
   useEffect(() => {
-    if (!enabled || isSubscriptionLoading || isPremium) return;
+    setState(null);
+    setPaidIntro(null);
+    setJustStarted(false);
+  }, [uid]);
+
+  useEffect(() => {
+    if (!enabled || !uid || !isRevenueCatReady || isSubscriptionLoading || isPremium) return;
     let cancelled = false;
-    (async () => {
-      try {
-        let current = await loadLocalWelcomeOfferState();
-        if (!current) {
-          if (!canStartWelcomeOffer({ daysBeforeToday, isPremium, state: null })) return;
-          // 入れ直し・別端末で始めていないかをサーバーで確かめてから始める
-          const server = await fetchWelcomeOfferState();
-          if (cancelled || server === 'unavailable') return;
-          current = server;
-        }
-        const checkNow = Date.now();
-        if (current && !shouldShowWelcomeOfferCard(current, isPremium, checkNow)) {
-          if (!cancelled) setState(current);
-          return;
-        }
-
-        const availability = await loadWelcomeOfferAvailability(AVAILABILITY_TIMEOUT_MS);
-        if (cancelled || !availability) return;
-
-        if (!current) {
-          current = await startWelcomeOffer(Date.now());
-          if (cancelled || !current) return;
-          logAnalyticsEvent('welcome_offer_started', { days_before_today: daysBeforeToday });
-          setJustStarted(true);
-        }
-        setPaidIntro(availability.paidIntro);
-        setState(current);
-        setNow(Date.now());
-      } catch (error) {
-        console.warn('[useWelcomeOffer] 表示判定に失敗:', error);
+    const mayStart = source ? isWelcomeOfferTrigger(source)
+      : canStartWelcomeOffer({ daysBeforeToday, isPremium, state: null });
+    void resolveWelcomeOffer({
+      mayStart, isPremium, timeoutMs: AVAILABILITY_TIMEOUT_MS, isCurrent: () => !cancelled,
+    }).then(result => {
+      if (!result) return;
+      if (result.started) {
+        logAnalyticsEvent('welcome_offer_started', source ? { source } : { source: 'home', days_before_today: daysBeforeToday });
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, isSubscriptionLoading, isPremium, daysBeforeToday]);
+      if (cancelled) return;
+      if (result.started) setJustStarted(!source);
+      setPaidIntro(result.paidIntro);
+      setState(result.state);
+      setNow(Date.now());
+    }).catch(error => console.warn('[useWelcomeOffer] 表示判定に失敗:', error));
+    return () => { cancelled = true; };
+  }, [enabled, source, isSubscriptionLoading, isRevenueCatReady, isPremium, daysBeforeToday, uid]);
 
   const visible = paidIntro !== null && shouldShowWelcomeOfferCard(state, isPremium, now);
 
@@ -100,8 +89,8 @@ export const useWelcomeOffer = ({ enabled, totalDays, hasTodayEntry }: UseWelcom
   useEffect(() => {
     if (!visible || viewedLoggedRef.current) return;
     viewedLoggedRef.current = true;
-    logAnalyticsEvent('welcome_offer_card_viewed', { days_before_today: daysBeforeToday });
-  }, [visible, daysBeforeToday]);
+    logAnalyticsEvent('welcome_offer_card_viewed', source ? { source } : { source: 'home', days_before_today: daysBeforeToday });
+  }, [visible, daysBeforeToday, source]);
 
   const markAutoOpened = useCallback(() => setJustStarted(false), []);
 

@@ -489,3 +489,11 @@ export const getErrorMessage = (error: unknown): string => {
   }
   return '予期せぬエラーが発生しました';
 };
+
+/** 非同期処理の開始時と、送信・保存の直前で同じログイン先かを確かめる。 */
+export const accountGuard = () => {
+  const uid = getCurrentUser()?.uid;
+  return () => {
+    if (!uid || getCurrentUser()?.uid !== uid) throw new Error('ログイン状態が変わりました。もう一度お試しください。');
+  };
+};

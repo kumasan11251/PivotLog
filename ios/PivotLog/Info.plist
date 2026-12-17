@@ -64,6 +64,10 @@
       <key>NSAllowsLocalNetworking</key>
       <true/>
     </dict>
+    <key>NSCameraUsageDescription</key>
+    <string>日記の「今日の1枚」や、叶えたいことの表紙の写真を撮るために、カメラを使います。</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>日記の「今日の1枚」や、叶えたいことの表紙の写真を選ぶために、写真ライブラリを使います。</string>
     <key>RCTNewArchEnabled</key>
     <true/>
     <key>UILaunchStoryboardName</key>

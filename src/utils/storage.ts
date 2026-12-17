@@ -6,22 +6,19 @@ import {
   saveHomeDisplaySettingsToFirestore,
   loadHomeDisplaySettingsFromFirestore,
   saveDiaryEntryToFirestore,
-  updateDiaryAIReflectionInFirestore,
   loadDiaryEntriesFromFirestore,
   getDiaryByDateFromFirestore,
-  deleteDiaryEntryFromFirestore,
-  deleteAllUserDataFromFirestore,
   getDiariesByMonthFromFirestore,
   getDiariesByDateRangeFromFirestore,
   saveAIConsentToFirestore,
   loadAIConsentFromFirestore,
 } from '../services/firebase/firestore';
 import type { AIReflectionData } from '../types/aiReflection';
+import type { DiaryPhoto } from '../types/diaryPhoto';
 import type { PreviousFocusResult } from './previousFocus';
 import type { AIConsentStatus } from '../types/aiConsent';
 import { CURRENT_CONSENT_VERSION } from '../types/aiConsent';
-import { addToSyncQueue, clearSyncQueue } from './syncQueue';
-import { clearAllHabits } from './habitStorage';
+import { addToSyncQueue, enqueueChanges, getPendingDiaries, sendInBackground } from './syncQueue';
 import { clearWeeklyGoals } from './weeklyGoalStorage';
 import {
   normalizeReviewPromptHistory,
@@ -45,6 +42,7 @@ export interface DiaryEntry {
   updatedAt: string; // 更新日時 ISO 8601
   aiReflection?: AIReflectionData; // PivotLogからの気づき（オプショナル）
   previousFocusResult?: PreviousFocusResult | null; // 前日の「明日、大切にしたいこと」への答え（null＝未回答）
+  photo?: DiaryPhoto | null; // 今日の1枚（null＝外した。同期で「外した」を伝えるため未設定と区別する）
 }
 
 export interface HomeDisplaySettings {
@@ -251,7 +249,8 @@ export const isMigrationComplete = async (): Promise<boolean> => {
  * ユーザー設定を保存する
  */
 export const saveUserSettings = async (settings: UserSettings): Promise<void> => {
-  if (!isLoggedIn()) {
+  const uid = getCurrentUser()?.uid;
+  if (!uid) {
     const jsonValue = JSON.stringify(settings);
     await AsyncStorage.setItem(STORAGE_KEY, jsonValue);
     return;
@@ -263,9 +262,10 @@ export const saveUserSettings = async (settings: UserSettings): Promise<void> =>
 
   // 2. Firestore書き込み（失敗時は同期キューへ）
   try {
+    if (getCurrentUser()?.uid !== uid) throw new Error('Account changed');
     await saveUserSettingsToFirestore(settings);
   } catch {
-    await addToSyncQueue({ type: 'saveSettings', data: settings });
+    await addToSyncQueue(uid, { type: 'saveSettings', data: settings });
   }
 };
 
@@ -296,7 +296,8 @@ export const loadUserSettings = async (): Promise<UserSettings | null> => {
  * ホーム画面の表示設定を保存する
  */
 export const saveHomeDisplaySettings = async (settings: HomeDisplaySettings): Promise<void> => {
-  if (!isLoggedIn()) {
+  const uid = getCurrentUser()?.uid;
+  if (!uid) {
     const jsonValue = JSON.stringify(settings);
     await AsyncStorage.setItem(HOME_DISPLAY_KEY, jsonValue);
     return;
@@ -308,9 +309,10 @@ export const saveHomeDisplaySettings = async (settings: HomeDisplaySettings): Pr
 
   // 2. Firestore書き込み（失敗時は同期キューへ）
   try {
+    if (getCurrentUser()?.uid !== uid) throw new Error('Account changed');
     await saveHomeDisplaySettingsToFirestore(settings);
   } catch {
-    await addToSyncQueue({ type: 'saveDisplaySettings', data: settings });
+    await addToSyncQueue(uid, { type: 'saveDisplaySettings', data: settings });
   }
 };
 
@@ -367,8 +369,22 @@ const syncWidgetAfterDiaryChange = async (): Promise<void> => {
 /**
  * 日記を保存する（新規作成または更新）
  */
-export const saveDiaryEntry = async (entry: DiaryEntry): Promise<void> => {
-  if (!isLoggedIn()) {
+// 日記配列の読み取り・変更・保存を直列化。ネットワーク応答は待たない。
+let diaryTail = Promise.resolve();
+const serializeDiaryWrite = <T>(write: () => Promise<T>): Promise<T> => {
+  const owner = getCurrentUser()?.uid;
+  const result = diaryTail.then(() => {
+    if (getCurrentUser()?.uid !== owner) throw new Error('Account changed');
+    return write();
+  });
+  diaryTail = result.then(() => undefined, () => undefined);
+  return result;
+};
+
+export const saveDiaryEntry = (entry: DiaryEntry) => serializeDiaryWrite(() => persistDiary(entry));
+const persistDiary = async (entry: DiaryEntry): Promise<void> => {
+  const uid = getCurrentUser()?.uid;
+  if (!uid) {
     const existingDiaries = await loadDiaryEntries();
     const index = existingDiaries.findIndex((e) => e.id === entry.id);
 
@@ -393,6 +409,7 @@ export const saveDiaryEntry = async (entry: DiaryEntry): Promise<void> => {
 
   // 1. キャッシュの日記配列を更新
   const cacheKey = getCacheKey('diaries');
+  markDiaryChange(cacheKey);
   const cachedJson = await AsyncStorage.getItem(cacheKey);
   const cachedDiaries: DiaryEntry[] = cachedJson ? JSON.parse(cachedJson) : [];
   const index = cachedDiaries.findIndex((e) => e.id === entry.id);
@@ -411,82 +428,78 @@ export const saveDiaryEntry = async (entry: DiaryEntry): Promise<void> => {
   cachedDiaries.sort((a, b) => b.date.localeCompare(a.date));
   await AsyncStorage.setItem(cacheKey, JSON.stringify(cachedDiaries));
 
-  // 2. Firestore書き込み（失敗時は同期キューへ）
-  try {
-    await saveDiaryEntryToFirestore(entry);
-  } catch {
-    await addToSyncQueue({ type: 'saveDiary', targetId: entry.id, data: entry });
-  }
+  const [operation] = await enqueueChanges(uid, [
+    { type: 'saveDiary', targetId: entry.id, data: entry },
+  ]);
+  markDiaryChange(cacheKey);
+  sendInBackground(uid, operation);
 
   void syncWidgetAfterDiaryChange();
 };
 
-/**
- * 日記のAIリフレクションのみを部分更新する（生成完了時の保存専用）。
- * 本文フィールドには一切触れないため、生成中に進んだユーザー編集（自動保存済み）を
- * 巻き戻さない。ローカルにエントリが無い場合のみ fallbackForm から新規作成する。
- */
-export const updateDiaryAIReflection = async (
-  date: string,
-  reflection: AIReflectionData,
-  fallbackForm: { goodTime: string; wastedTime: string; tomorrow: string }
-): Promise<void> => {
-  const now = new Date().toISOString();
-  const buildNewEntry = (): DiaryEntry => ({
-    id: date,
-    date,
-    goodTime: fallbackForm.goodTime.trim(),
-    wastedTime: fallbackForm.wastedTime.trim(),
-    tomorrow: fallbackForm.tomorrow.trim(),
-    aiReflection: reflection,
-    createdAt: now,
-    updatedAt: now,
-  });
+// 生成開始時の世代を持ち、削除後に同じ日付で書き直しても古い結果を適用しない。
+const generations = new Map<string, number>();
+const generationKey = (date: string) => JSON.stringify([getCurrentUser()?.uid, date]);
+export const diaryGeneration = (date: string) => generations.get(generationKey(date)) ?? 0;
 
-  if (!isLoggedIn()) {
-    const existingDiaries = await loadDiaryEntries();
-    const index = existingDiaries.findIndex((e) => e.id === date);
-    if (index >= 0) {
-      existingDiaries[index] = { ...existingDiaries[index], aiReflection: reflection, updatedAt: now };
-    } else {
-      existingDiaries.push(buildNewEntry());
-      existingDiaries.sort((a, b) => b.date.localeCompare(a.date));
+export const updateDiaryAIReflection = (
+  date: string, reflection: AIReflectionData, generation: number
+): Promise<boolean> => serializeDiaryWrite(async () => {
+  const uid = getCurrentUser()?.uid;
+  const key = uid ? getCacheKey('diaries') : DIARY_KEY;
+  if (generation !== diaryGeneration(date)) return false;
+  const entries: DiaryEntry[] = JSON.parse(await AsyncStorage.getItem(key) ?? '[]');
+  if (generation !== diaryGeneration(date) || getCurrentUser()?.uid !== uid) return false;
+  const entry = entries.find(item => item.id === date);
+  // 単日取得だけの既存日記は配列キャッシュに無いことがある。サーバーでも更新専用にする。
+  if (uid) {
+    const [op] = await enqueueChanges(uid, [{ type: 'updateReflection', targetId: date, data: reflection }]);
+    sendInBackground(uid, op);
+  } else if (!entry) return false;
+  if (entry) {
+    markDiaryChange(key);
+    entry.aiReflection = reflection;
+    entry.updatedAt = new Date().toISOString();
+    await AsyncStorage.setItem(key, JSON.stringify(entries));
+    markDiaryChange(key);
+  }
+  return generation === diaryGeneration(date) && getCurrentUser()?.uid === uid;
+});
+
+// 取得中に再送が終わった変更も、取得開始時のスナップショットから復元する。
+const diaryRevisions = new Map<string, number>();
+const markDiaryChange = (key: string) => diaryRevisions.set(key, (diaryRevisions.get(key) ?? 0) + 1);
+
+const readDiaries = async (
+  key: string,
+  fetchEntries: () => Promise<DiaryEntry[]>,
+  include?: (entry: DiaryEntry) => boolean
+): Promise<DiaryEntry[]> => {
+  const ownsKey = () => isLoggedIn() && key === getCacheKey('diaries');
+  const revision = diaryRevisions.get(key);
+  const pending = await getPendingDiaries();
+  if (!ownsKey()) return [];
+  const remote = await fetchEntries().catch(() => null);
+  if (!ownsKey()) return [];
+  const changed = () => diaryRevisions.get(key) !== revision;
+  const cached: DiaryEntry[] = !remote || changed() || pending.length
+    ? JSON.parse(await AsyncStorage.getItem(key) ?? '[]') : [];
+  if (!ownsKey()) return [];
+  const local = new Map(cached.map(entry => [entry.id, entry]));
+  const byId = new Map((!remote || changed() ? cached : remote).map(entry => [entry.id, entry]));
+  if (!changed()) {
+    for (const op of pending) {
+      const id = op.targetId!;
+      if (op.type === 'deleteDiary') byId.delete(id);
+      else if (op.type === 'updateReflection') {
+        const existing = byId.get(id);
+        if (existing) byId.set(id, { ...existing, aiReflection: op.data as AIReflectionData });
+      } else byId.set(id, { ...byId.get(id), ...local.get(id), ...op.data as DiaryEntry });
     }
-    await AsyncStorage.setItem(DIARY_KEY, JSON.stringify(existingDiaries));
-    void syncWidgetAfterDiaryChange();
-    return;
   }
-
-  // 1. キャッシュを部分更新（本文はキャッシュの最新状態を保持）
-  const cacheKey = getCacheKey('diaries');
-  const cachedJson = await AsyncStorage.getItem(cacheKey);
-  const cachedDiaries: DiaryEntry[] = cachedJson ? JSON.parse(cachedJson) : [];
-  const index = cachedDiaries.findIndex((e) => e.id === date);
-  const hasExisting = index >= 0;
-  let mergedEntry: DiaryEntry;
-  if (hasExisting) {
-    mergedEntry = { ...cachedDiaries[index], aiReflection: reflection, updatedAt: now };
-    cachedDiaries[index] = mergedEntry;
-  } else {
-    mergedEntry = buildNewEntry();
-    cachedDiaries.push(mergedEntry);
-    cachedDiaries.sort((a, b) => b.date.localeCompare(a.date));
-  }
-  await AsyncStorage.setItem(cacheKey, JSON.stringify(cachedDiaries));
-
-  // 2. Firestore書き込み（既存エントリはaiReflectionのみのmerge、失敗時は同期キューへ）
-  try {
-    if (hasExisting) {
-      await updateDiaryAIReflectionInFirestore(date, reflection);
-    } else {
-      await saveDiaryEntryToFirestore(mergedEntry);
-    }
-  } catch {
-    // merge: true で再送されるため、マージ済みエントリを積んでも安全
-    await addToSyncQueue({ type: 'saveDiary', targetId: date, data: mergedEntry });
-  }
-
-  void syncWidgetAfterDiaryChange();
+  const result = [...byId.values()].filter(include ?? (() => true)).sort((a, b) => b.date.localeCompare(a.date));
+  if (!include && remote && !changed()) await AsyncStorage.setItem(key, JSON.stringify(result));
+  return ownsKey() ? result : [];
 };
 
 /**
@@ -499,15 +512,7 @@ export const loadDiaryEntries = async (): Promise<DiaryEntry[]> => {
   }
 
   const cacheKey = getCacheKey('diaries');
-
-  try {
-    const result = await loadDiaryEntriesFromFirestore();
-    AsyncStorage.setItem(cacheKey, JSON.stringify(result)).catch(() => {});
-    return result;
-  } catch {
-    const cached = await AsyncStorage.getItem(cacheKey);
-    return cached ? JSON.parse(cached) : [];
-  }
+  return await readDiaries(cacheKey, loadDiaryEntriesFromFirestore);
 };
 
 /**
@@ -525,22 +530,9 @@ export const loadDiaryEntriesByMonth = async (year: number, month: number): Prom
   }
 
   const cacheKey = getCacheKey('diaries');
-
-  try {
-    const result = await getDiariesByMonthFromFirestore(year, month);
-    // 月別取得成功時は全件キャッシュを更新しない（部分データのため）
-    return result;
-  } catch {
-    // Firestore失敗時は全件キャッシュからフィルタ
-    const cached = await AsyncStorage.getItem(cacheKey);
-    if (!cached) return [];
-    const allDiaries: DiaryEntry[] = JSON.parse(cached);
-    const monthStr = String(month).padStart(2, '0');
-    const prefix = `${year}-${monthStr}`;
-    return allDiaries
-      .filter((diary) => diary.date.startsWith(prefix))
-      .sort((a, b) => b.date.localeCompare(a.date));
-  }
+  const prefix = `${year}-${String(month).padStart(2, '0')}`;
+  return await readDiaries(cacheKey, () => getDiariesByMonthFromFirestore(year, month),
+    entry => entry.date.startsWith(prefix));
 };
 
 /**
@@ -553,17 +545,11 @@ export const getDiaryByDate = async (date: string): Promise<DiaryEntry | null> =
   }
 
   const cacheKey = getCacheKey('diaries');
-
-  try {
-    const result = await getDiaryByDateFromFirestore(date);
-    return result;
-  } catch {
-    // Firestore失敗時は全件キャッシュから検索
-    const cached = await AsyncStorage.getItem(cacheKey);
-    if (!cached) return null;
-    const allDiaries: DiaryEntry[] = JSON.parse(cached);
-    return allDiaries.find((entry) => entry.id === date) || null;
-  }
+  const entries = await readDiaries(cacheKey, async () => {
+    const entry = await getDiaryByDateFromFirestore(date);
+    return entry ? [entry] : [];
+  }, entry => entry.id === date);
+  return entries[0] ?? null;
 };
 
 /**
@@ -605,27 +591,30 @@ export const getRecentDiaryEntries = async (
   }
 
   const cacheKey = getCacheKey('diaries');
+  return await readDiaries(cacheKey, () => getDiariesByDateRangeFromFirestore(startDate, endDate),
+    entry => entry.date >= startDate && entry.date <= endDate);
+};
 
-  try {
-    const entries = await getDiariesByDateRangeFromFirestore(startDate, endDate);
-    return entries.sort((a, b) => b.date.localeCompare(a.date));
-  } catch {
-    // Firestore失敗時は全件キャッシュからフィルタ
-    const cached = await AsyncStorage.getItem(cacheKey);
-    if (!cached) return [];
-    const allDiaries: DiaryEntry[] = JSON.parse(cached);
-    return allDiaries
-      .filter((diary) => diary.date >= startDate && diary.date <= endDate)
-      .sort((a, b) => b.date.localeCompare(a.date));
-  }
+/** 消す日記に付いていた写真も、端末とクラウドから消す（待たない） */
+const deletePhotoOf = (entry: DiaryEntry | undefined): void => {
+  if (!entry?.photo) return;
+  const { deleteDiaryPhoto } = require('../services/diaryPhoto') as typeof import('../services/diaryPhoto');
+  void deleteDiaryPhoto(entry.photo.id);
 };
 
 /**
  * 日記を削除する
  */
-export const deleteDiaryEntry = async (id: string): Promise<void> => {
-  if (!isLoggedIn()) {
+export const deleteDiaryEntry = (id: string): Promise<void> => {
+  generations.set(generationKey(id), diaryGeneration(id) + 1);
+  return serializeDiaryWrite(() => removeDiary(id));
+};
+
+const removeDiary = async (id: string): Promise<void> => {
+  const uid = getCurrentUser()?.uid;
+  if (!uid) {
     const existingDiaries = await loadDiaryEntries();
+    deletePhotoOf(existingDiaries.find((entry) => entry.id === id));
     const filteredDiaries = existingDiaries.filter((entry) => entry.id !== id);
     await AsyncStorage.setItem(DIARY_KEY, JSON.stringify(filteredDiaries));
     void syncWidgetAfterDiaryChange();
@@ -634,56 +623,40 @@ export const deleteDiaryEntry = async (id: string): Promise<void> => {
 
   // 1. キャッシュから除去
   const cacheKey = getCacheKey('diaries');
+  markDiaryChange(cacheKey);
   const cachedJson = await AsyncStorage.getItem(cacheKey);
   if (cachedJson) {
     const cachedDiaries: DiaryEntry[] = JSON.parse(cachedJson);
+    if (getCurrentUser()?.uid === uid) deletePhotoOf(cachedDiaries.find((entry) => entry.id === id));
     const filtered = cachedDiaries.filter((entry) => entry.id !== id);
     await AsyncStorage.setItem(cacheKey, JSON.stringify(filtered));
   }
 
-  // 2. Firestore削除（失敗時は同期キューへ）
-  try {
-    await deleteDiaryEntryFromFirestore(id);
-  } catch {
-    await addToSyncQueue({ type: 'deleteDiary', targetId: id, data: { id } });
-  }
+  const [operation] = await enqueueChanges(uid, [{ type: 'deleteDiary', targetId: id, data: null }]);
+  markDiaryChange(cacheKey);
+  sendInBackground(uid, operation);
 
   void syncWidgetAfterDiaryChange();
 };
 
-/**
- * ユーザーの全データを削除する（アカウント削除時に使用）
- */
-export const deleteAllUserData = async (): Promise<void> => {
-  try {
-    await clearWeeklyGoals();
-    if (isLoggedIn()) {
-      // UID付きキャッシュキーを削除
-      const cacheKeys = ['settings', 'display', 'diaries', 'ai_consent', 'onboarding', 'perspective_history'].map(getCacheKey);
-      await AsyncStorage.multiRemove(cacheKeys);
-
-      // 同期キューを削除
-      await clearSyncQueue();
-
-      // Firestoreのデータを削除
-      await deleteAllUserDataFromFirestore();
-    }
-    // ローカルストレージもクリア
-    await AsyncStorage.multiRemove([
-      STORAGE_KEY,
-      DIARY_KEY,
-      HOME_DISPLAY_KEY,
-      MIGRATION_KEY,
-      ONBOARDING_KEY,
-      PERSPECTIVE_HISTORY_KEY,
-    ]);
-    // 習慣データも削除
-    await clearAllHabits();
-    console.log('すべてのユーザーデータを削除しました');
-  } catch (error) {
-    console.error('ユーザーデータの削除に失敗しました:', error);
-    throw error;
+// 削除するアカウントのキーを明示する。旧共有キューと別ユーザーのデータは残す。
+export const clearAllLocalUserData = async (uid: string): Promise<void> => {
+  await clearWeeklyGoals(uid);
+  const keys = [
+    ...['diaries', 'settings', 'display', 'onboarding', 'ai_consent', 'perspective_history']
+      .map(name => `@pivot_log_cache_${uid}_${name}`),
+    ...['notes_cache', 'notes_layout_cache', 'habits_cache', 'sync_queue', 'welcome_offer']
+      .map(name => `@pivot_log_${name}_${uid}`),
+    REVIEW_PROMPT_HISTORY_KEY, LIFE_MILESTONE_SEEN_KEY, WEEKEND_REVIEW_KEY,
+    '@pivot_log_insight_perspective', '@pivot_log_reminder_settings', '@pivot_log_widget_settings',
+  ];
+  const { clearLocalDiaryPhotos } = require('../services/diaryPhoto') as typeof import('../services/diaryPhoto');
+  await clearLocalDiaryPhotos(uid);
+  // ログイン機能より前からの共通キー。クラウドへ移行済みなら、端末に残っているのは写しだけなので一緒に消す
+  if ((await AsyncStorage.getItem(MIGRATION_KEY)) === 'true') {
+    keys.push(STORAGE_KEY, DIARY_KEY, HOME_DISPLAY_KEY, ONBOARDING_KEY, PERSPECTIVE_HISTORY_KEY, AI_CONSENT_KEY);
   }
+  await AsyncStorage.multiRemove(keys);
 };
 
 /**
@@ -777,18 +750,13 @@ export const loadAIConsent = async (): Promise<AIConsentStatus | null> => {
     return jsonValue != null ? JSON.parse(jsonValue) : null;
   }
 
-  const cacheKey = getCacheKey('ai_consent');
-
-  try {
-    const result = await loadAIConsentFromFirestore();
-    if (result) {
-      AsyncStorage.setItem(cacheKey, JSON.stringify(result)).catch(() => {});
-    }
-    return result;
-  } catch {
-    const cached = await AsyncStorage.getItem(cacheKey);
-    return cached ? JSON.parse(cached) : null;
-  }
+  // 同意はサーバーで確認する。削除済み・通信失敗時に古い許可を復活させない。
+  const uid = getCurrentUser()?.uid;
+  const key = getCacheKey('ai_consent');
+  const result = await loadAIConsentFromFirestore();
+  if (getCurrentUser()?.uid !== uid) return null;
+  if (!result) await AsyncStorage.removeItem(key);
+  return result;
 };
 
 /**
@@ -797,10 +765,13 @@ export const loadAIConsent = async (): Promise<AIConsentStatus | null> => {
 export const saveAIConsent = async (consent: AIConsentStatus): Promise<void> => {
   try {
     const jsonValue = JSON.stringify(consent);
-    await AsyncStorage.setItem(AI_CONSENT_KEY, jsonValue);
-
-    if (isLoggedIn()) {
+    const uid = getCurrentUser()?.uid;
+    const key = uid ? getCacheKey('ai_consent') : AI_CONSENT_KEY;
+    if (uid) {
       await saveAIConsentToFirestore(consent);
+      await AsyncStorage.removeItem(key).catch(() => {});
+    } else {
+      await AsyncStorage.setItem(key, jsonValue);
     }
   } catch (error) {
     console.error('AI同意状態の保存に失敗しました:', error);
@@ -830,8 +801,7 @@ export const hasValidAIConsent = async (): Promise<boolean> => {
     if (!consent) return false;
     if (!consent.hasConsented) return false;
     // 現在のバージョンと同意したバージョンを比較
-    if (consent.version < CURRENT_CONSENT_VERSION) return false;
-    return true;
+    return consent.version >= CURRENT_CONSENT_VERSION;
   } catch {
     return false;
   }

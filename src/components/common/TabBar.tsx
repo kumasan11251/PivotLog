@@ -19,6 +19,7 @@ const TABS: TabDefinition[] = [
   { key: 'home', label: 'ホーム', activeIcon: 'home', inactiveIcon: 'home-outline' },
   { key: 'diaryList', label: '記録一覧', activeIcon: 'list', inactiveIcon: 'list-outline' },
   { key: 'habit', label: '習慣', activeIcon: 'checkmark-circle', inactiveIcon: 'checkmark-circle-outline' },
+  { key: 'notes', label: '人生ノート', activeIcon: 'book', inactiveIcon: 'book-outline' },
 ];
 
 interface TabBarProps {
@@ -66,6 +67,9 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     paddingBottom: spacing.xl,
     paddingTop: spacing.xs,
+    // 4等分だと端のタブが画面の縁に寄り、真ん中が空いて見えるので、
+    // 画面のカードと同じだけ左右を空けて内側に寄せる
+    paddingHorizontal: spacing.xl,
     shadowColor: colors.shadow,
     shadowOffset: {
       width: 0,

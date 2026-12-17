@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { useSubscription } from '../../contexts/SubscriptionContext';
 import { useAIReflection, showLimitAlert } from '../../hooks/useAIReflection';
 import { useAIReflectionLimit } from '../../hooks/useAIReflectionLimit';
@@ -7,22 +7,25 @@ import type { DiaryFormState } from '../../hooks/useDiaryEntry';
 import { DEFAULT_AI_USAGE_LIMITS } from '../../types/subscription';
 import { hasValidAIConsent, recordAIConsent } from '../../utils/storage';
 import { dismissKeyboardAndWait } from '../../utils/keyboard';
+import WelcomeOfferNotice from '../common/WelcomeOfferNotice';
 import AIConsentModal from '../common/AIConsentModal';
 import AIReflectionCard from './AIReflectionCard';
 import AIReflectionButton from './AIReflectionButton';
 import AIReflectionLimitCard from './AIReflectionLimitCard';
 import AIReflectionLoading from './AIReflectionLoading';
+import { spacing } from '../../theme';
 
 /** 日記画面からペイウォールへ渡す導線の種別（limit_reached: 月の無料枠を使い切った / regenerate: 無料ユーザーの再生成） */
 export type DiaryPaywallSource = 'limit_reached' | 'regenerate';
 
 interface Props {
+  flushPendingSave: () => Promise<boolean>;
   dateString: string;
   formState: DiaryFormState;
   onNavigateToPaywall: (source: DiaryPaywallSource) => void;
 }
 
-const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNavigateToPaywall }) => {
+const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNavigateToPaywall, flushPendingSave }) => {
   const { isPremium } = useSubscription();
   const [showConsentModal, setShowConsentModal] = useState(false);
   const openPaywallForLimit = useCallback(() => onNavigateToPaywall('limit_reached'), [onNavigateToPaywall]);
@@ -51,9 +54,13 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
   useEffect(() => { loadSavedReflection(); }, [loadSavedReflection]);
 
   const executeGetReflection = useCallback(async () => {
+    if (!(await flushPendingSave())) {
+      Alert.alert('日記を保存できませんでした', '入力内容を確認して、もう一度お試しください。');
+      return;
+    }
     await getReflection();
     refreshUsage();
-  }, [getReflection, refreshUsage]);
+  }, [flushPendingSave, getReflection, refreshUsage]);
 
   const handleGetReflection = useCallback(async () => {
     // Modal表示やカード→ローディングのレイアウト変更がキーボード非表示と重ならないよう、
@@ -78,10 +85,15 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
   }, [canGenerate, executeGetReflection, hasLocalReflection, isPremium, limitReason, onNavigateToPaywall, openPaywallForLimit]);
 
   const handleConsent = useCallback(async () => {
-    await recordAIConsent();
+    try {
+      await recordAIConsent();
+    } catch {
+      Alert.alert('同意を保存できませんでした', '通信環境を確認して、もう一度お試しください。');
+      return;
+    }
     setShowConsentModal(false);
-    await executeGetReflection();
-  }, [executeGetReflection]);
+    await handleGetReflection();
+  }, [handleGetReflection]);
 
   const hasDiaryContent = !!(
     formState.goodTime.trim() || formState.wastedTime.trim() || formState.tomorrow.trim()
@@ -142,6 +154,14 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
           isFeatureLocked={!isPremium && !isLimitLoading && !canGenerate}
         />
       )}
+      <WelcomeOfferNotice
+        source="limit_reached"
+        enabled={
+          !isPremium && !isLimitLoading && !isLimitUnverified &&
+          remainingThisMonth !== null && remainingThisMonth <= 0 && reflectionState !== 'loading'
+        }
+        style={{ marginTop: spacing.lg, marginHorizontal: spacing.padding.screen }}
+      />
       <AIConsentModal
         visible={showConsentModal}
         onConsent={handleConsent}

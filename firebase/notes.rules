@@ -1,0 +1,29 @@
+// 既存ルールの match /users/{uid} 内へ統合するための断片（人生ノート: users/{uid}/notes/{noteId}）。
+// firebase.json からは参照しない。既存の本番ルールを置き換えないこと。
+// 型と上限は src/types/note.ts（MAX_NOTE_TITLE_LENGTH=40 / MAX_NOTE_BODY_LENGTH=2000 / MAX_WISH_STEP_LENGTH=40 / MAX_WISH_STEPS=200）に合わせる。
+// 無料の件数上限はクライアントだけで判定する（設計書 plans/notes-feature-design.md 5章）。
+match /notes/{noteId} {
+  function validNote(data) {
+    return data.keys().hasAll(['id', 'kind', 'title', 'body', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['id', 'kind', 'title', 'body', 'createdAt', 'updatedAt', 'targetAge', 'doneAt', 'nextStep', 'steps', 'sortOrder', 'cover', 'memo'])
+      && data.id == noteId
+      && data.kind in ['insight', 'wish']
+      && data.title is string && data.title.size() <= 40
+      && data.body is string && data.body.size() <= 2000
+      && data.createdAt is string && data.createdAt.size() <= 40
+      && data.updatedAt is string && data.updatedAt.size() <= 40
+      && (!('targetAge' in data) || (data.targetAge is int && data.targetAge >= 0 && data.targetAge <= 150))
+      && (!('doneAt' in data) || (data.doneAt is string && data.doneAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+      && (!('nextStep' in data) || (data.nextStep is string && data.nextStep.size() <= 40))
+      // steps は {id, text, doneAt} の配列。中身の1件ずつはルールでは回せないので、数だけ見る（MAX_WISH_STEPS=200）
+      && (!('steps' in data) || (data.steps is list && data.steps.size() <= 200))
+      && (!('memo' in data) || (data.memo is string && data.memo.size() <= 2000))
+      && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100000))
+      // cover は表紙の写真の参照 {id, width, height, updatedAt}（本体は Storage users/{uid}/noteCovers/{id}.jpg）
+      && (!('cover' in data) || (data.cover is map && data.cover.id is string && data.cover.id.size() <= 40));
+  }
+  allow read, delete: if request.auth != null && request.auth.uid == uid;
+  allow create, update: if request.auth != null && request.auth.uid == uid
+    && noteId.size() <= 128
+    && validNote(request.resource.data);
+}

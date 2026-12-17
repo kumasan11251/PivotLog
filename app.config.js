@@ -121,6 +121,15 @@ module.exports = {
           },
         },
       ],
+      [
+        // 日記の「今日の1枚」。ライブラリからの選択は PHPicker / Photo Picker なので写真全体の許可は求めない（カメラだけ許可を求める）
+        'expo-image-picker',
+        {
+          photosPermission: '日記の「今日の1枚」や、叶えたいことの表紙の写真を選ぶために、写真ライブラリを使います。',
+          cameraPermission: '日記の「今日の1枚」や、叶えたいことの表紙の写真を撮るために、カメラを使います。',
+          microphonePermission: false,
+        },
+      ],
       '@bacons/apple-targets',
       './plugins/withAndroidWidget',
       './plugins/withNativeFixes',

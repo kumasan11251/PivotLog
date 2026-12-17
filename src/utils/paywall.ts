@@ -170,3 +170,20 @@ export const getRenewalNote = (args: {
   }
   return `${priceLabel}で自動更新。${cancelNote}`;
 };
+
+interface PurchaseTerms {
+  identifier: string;
+  price: number;
+  priceString: string;
+  currencyCode: string;
+  introPrice: IntroPriceLike | null;
+}
+
+export const samePurchaseTerms = (shown: PurchaseTerms, current: PurchaseTerms): boolean => {
+  const a = shown.introPrice;
+  const b = current.introPrice;
+  return shown.identifier === current.identifier && shown.currencyCode === current.currencyCode &&
+    shown.price === current.price && shown.priceString === current.priceString &&
+    a?.price === b?.price && a?.priceString === b?.priceString && a?.cycles === b?.cycles &&
+    a?.periodUnit === b?.periodUnit && a?.periodNumberOfUnits === b?.periodNumberOfUnits;
+};
