@@ -220,7 +220,7 @@ const generateJsonWithClaude = async (
       throwAiServiceUnavailable('claude');
     }
     if (error instanceof Anthropic.APIError) {
-      throw new Error(`Claude API error: ${error.status} ${error.type ?? ''} - ${error.message}`);
+      throw new Error(`Claude API error: ${error.status} ${error.type ?? ''}`);
     }
     throw error;
   }
@@ -242,7 +242,7 @@ const generateJsonWithClaude = async (
       finishReason = 'MAX_TOKENS';
       break;
     case 'refusal':
-      console.warn(`[${options.label}] Claude refusal:`, JSON.stringify(response.stop_details));
+      console.warn(`[${options.label}] Claude refusal:`, 'refused');
       finishReason = 'SAFETY';
       break;
     default:
@@ -283,10 +283,9 @@ const generateJsonWithGemini = async (
       body: JSON.stringify({ ...body, generationConfig, safetySettings: GEMINI_SAFETY_SETTINGS }),
     });
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`[${options.label}] Gemini API error:`, response.status, errorText);
+      console.error(`[${options.label}] Gemini API error:`, response.status);
       if (response.status === 402) throwAiServiceUnavailable('gemini');
-      throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
+      throw new Error(`Gemini API error: ${response.status}`);
     }
     return response;
   };
@@ -306,7 +305,7 @@ const generateJsonWithGemini = async (
     } catch (sysInstructionError) {
       if (sysInstructionError instanceof HttpsError) throw sysInstructionError;
       // systemInstruction方式が失敗した場合、旧方式（contents連結）にフォールバック
-      console.warn(`[${options.label}] systemInstruction failed, falling back to combined prompt:`, sysInstructionError);
+      console.warn(`[${options.label}] systemInstruction failed, falling back to combined prompt:`, sysInstructionError instanceof Error ? sysInstructionError.name : 'unknown');
       response = await post(combinedBody);
     }
   } else {

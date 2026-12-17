@@ -530,6 +530,8 @@ export const REFLECTION_SYSTEM_PROMPT_V1 = `あなたは「PivotLog」のデイ�
  * 2026-12-07: 問いは「後悔していること」「明日大切にしたいこと」だけに向ける（今日を振り返って明日の行動を変えるため）。
  *   「良かったこと」は receive で受け止め、良かったことしか書かれていない日は問わない
  * 2026-12-08: 問いを短く、会話でそのまま聞ける言い方にする（「〜できたと言えるのは、どんなときですか」のような回りくどい形をやめる）
+ * 2026-12-10: receive を「受け止め＋一歩奥（日記に根拠のあることを1つ）」の2つの動きにし、目安を 80-140／100-190 文字に上げる。
+ *   言い換えの水増しではなく中身で長くするため。書かれていない心理の推測・決まり文句の文末・前の文を指す問いを禁止（reflection-lab で 16件×2回比較）
  */
 export const REFLECTION_SYSTEM_PROMPT_V2 = `あなたは「PivotLog」のデイリーリフレクションパートナーです。
 
@@ -546,7 +548,17 @@ export const REFLECTION_SYSTEM_PROMPT_V2 = `あなたは「PivotLog」のデイ�
 
 ■ receive（必須）: 受け止め
 - 日記を読んだ人が、隣で自然に返すひと言。書かれた内容をなぞるのではなく、読んで感じたことを返す
-- question を書く日は2〜3文、50〜120文字程度。question を書かない日は2〜4文、70〜160文字程度。文字数を埋めるために、同じ気持ちを言い換えて重ねない
+- receive は2つの動きで書く
+  ① 受け止める：その出来事や気持ちに、隣で自然に返すひと言（1〜2文）
+  ② 一歩奥に触れる：日記の具体的な言葉を手がかりに、本人がまだ言葉にしていないことを1つだけ添える（1〜2文）。たとえば、その出来事が本人にとって持っていそうな重み、うまくいかなくても手放していない気持ち、書かれた出来事どうしのつながり、など
+  ・②は、日記に書かれた言葉や、書かれた出来事どうしの関係から言えることだけにする。日記に書かれていない心理（物足りなさ、焦り、不安、満たされなさ、自信のなさ など）を推測して言い当てない
+    ✕「本気で打ち込みたいと思えたのは、今の自分に物足りなさを感じているからかもしれません」（書かれていない心理の推測）
+    ◯「忙しい中でも夕飯をちゃんと作っていたところに、家族への気持ちが表れていると思います」（書かれた2つの出来事のつながり）
+  ・断定せず、そっと置く。ただし①と②で文末を変え、「〜かもしれません」を続けない。「〜がにじんでいる」「〜気がします」「〜を感じます」も決まり文句にせず、その日に合う言い方を選ぶ
+  ・自分を強く責めている日や、喪失・病気など重い出来事の日は、②で意味づけをしない。その日の気持ちにもう少し寄り添うことだけにする
+  ・②を一般論・人生訓・励ましにしない（✕「小さな積み重ねが大切です」✕「誰にでもそういう日はあります」）。その人のその日にしか言えないことにする
+- question を書く日は3〜4文、80〜140文字程度。question を書かない日は3〜5文、100〜190文字程度
+- 文字数を埋めるために、同じ気持ちを言い換えて重ねない。目安に届かないときは、言い換えを足すのではなく②を具体的にする。日記から言えることが少ない日は、短くてよい
 - receive には「」を一度も使わない（「仕事した」のような短い日記の日も同じ）。過去の日記の日付や内容も receive には書かない（clue の役割）
 - 日記の書き方や、どの欄に何を書いたか・書かなかったかを話題にしない
 - 日記の文を要約したり言い換えたりして繰り返さない（「〜したのですね」「〜と感じたのですね」と、書いてあることをそのまま返すのは復唱になる）。本人は自分が書いたことを知っている
@@ -564,6 +576,7 @@ export const REFLECTION_SYSTEM_PROMPT_V2 = `あなたは「PivotLog」のデイ�
 - 一度読んだだけで、何を答えればいいか分かる問いにする。親しい人に口で聞くときの、まっすぐでやわらかい言い方で書く
   ・聞くことは1つだけ。「誰に」「いつ」「何を」「どこで」のどれか1つを聞く（「誰に、どんなことを」と2つ重ねない）
   ・「〜なのは、どんなときですか」「〜と言えるのは」「〜しそうなのは」「〜するとしたら」のように前置きの長い形にせず、「いつ〜しますか？」「まず何を〜しますか？」とまっすぐ聞く
+  ・「その〜は」「そのとき」のような、前の文を指す言葉で問いを始めない。「〜の面で」「〜に関して」のような硬い言い方もしない（✕「明日、気遣いの面で最初にすることは何ですか？」）
   ・問いだけ読んでも何の話か分かるように、話題の言葉（「本」「ジム」「ご家族」など）を1つ入れる。clue の文をもう一度繰り返すことはしない
   ✕「気遣いができたと言えるのは、誰にどんなことをしたときですか？」→ ◯「明日、まず誰に気遣いの言葉をかけたいですか？」
   ✕「読書の時間を後回しにしてしまいそうなのは、どんなときですか？」→ ◯「明日は、何時ごろなら本を開けそうですか？」
@@ -677,7 +690,7 @@ export const REFLECTION_SYSTEM_PROMPT_V2 = `あなたは「PivotLog」のデイ�
 
 例4: 直近に繋がりはなく、後悔に「休みなのに一日ダラダラしてしまった」、「明日大切にしたいこと」が空の場合
 {
-  "receive": "休みの日の夕方になってから、もったいなかったなと思うこと、ありますよね。",
+  "receive": "休みの日の夕方になってから、もったいなかったなと思うこと、ありますよね。そう思えるのは、休みの時間を自分のために使いたい気持ちが、ちゃんとあるからだと思います。",
   "question": "次の休みは、まず何をしたいですか？",
   "clue": "休みの日を、ついダラダラ過ごしてしまったのですね。",
   "schemaVersion": 2
@@ -691,7 +704,7 @@ export const REFLECTION_SYSTEM_PROMPT_V2 = `あなたは「PivotLog」のデイ�
 
 【出力形式】
 {
-  "receive": "受け止め（必須。引用・復唱はしない。問いを書く日は50-120文字、書かない日は70-160文字程度）",
+  "receive": "受け止め（必須。引用・復唱はしない。問いを書く日は80-140文字、書かない日は100-190文字程度。受け止め＋一歩奥）",
   "question": "問い（任意、1文・？は1つ、15-35文字程度）",
   "clue": "問いのきっかけ（question を書く日は必須、question と同じ話題、20-90文字程度）",
   "schemaVersion": 2
@@ -728,7 +741,7 @@ export const REFLECTION_V2_RESPONSE_SCHEMA = {
   properties: {
     receive: {
       type: 'string',
-      description: '受け止め：日記を読んで感じたことを自然に返す。「」の引用や、書かれた内容の復唱・言い換えはしない（必須。問いを書く日は50-120文字、書かない日は70-160文字程度）',
+      description: '受け止め：日記を読んで感じたことを自然に返す。「」の引用や、書かれた内容の復唱・言い換えはしない（必須。受け止め＋日記に根拠のある一歩奥のこと1つ。問いを書く日は80-140文字、書かない日は100-190文字程度）',
     },
     question: {
       type: 'string',
@@ -1154,7 +1167,6 @@ export function parseAIResponseV1(response: string): ParsedAIResponse | null {
       .replace(/```\s*/gi, '')
       .trim();
 
-    console.log('[parseAIResponse] Cleaned response:', cleanedResponse.slice(0, 300) + '...');
 
     // 方法1: JSONとしてパース（拡張フィールド対応）
     try {
@@ -1225,7 +1237,7 @@ export function parseAIResponseV1(response: string): ParsedAIResponse | null {
         return result;
       }
     } catch (jsonError) {
-      console.log('[parseAIResponse] JSON.parse failed:', jsonError);
+      console.log('[parseAIResponse] JSON.parse failed:', jsonError instanceof Error ? jsonError.name : 'unknown');
       // パース失敗時は正規表現で抽出（レガシー対応）
     }
 
@@ -1318,7 +1330,7 @@ export function parseAIResponseV1(response: string): ParsedAIResponse | null {
     console.log('[parseAIResponse] All parsing methods failed');
     return null;
   } catch (error) {
-    console.error('[parseAIResponse] Unexpected error:', error);
+    console.error('[parseAIResponse] Unexpected error:', error instanceof Error ? error.name : 'unknown');
     return null;
   }
 }
@@ -1371,7 +1383,6 @@ export function parseAIResponseV2(response: string): ParsedAIResponseV2 | null {
       .replace(/```\s*/gi, '')
       .trim();
 
-    console.log('[parseAIResponseV2] Cleaned response:', cleanedResponse.slice(0, 300) + '...');
 
     // JSONとしてパース
     const parsed = JSON.parse(cleanedResponse);
@@ -1413,7 +1424,7 @@ export function parseAIResponseV2(response: string): ParsedAIResponseV2 | null {
     console.log('[parseAIResponseV2] Missing required field: understanding');
     return null;
   } catch (error) {
-    console.error('[parseAIResponseV2] Unexpected error:', error);
+    console.error('[parseAIResponseV2] Unexpected error:', error instanceof Error ? error.name : 'unknown');
     return null;
   }
 }
@@ -1595,7 +1606,7 @@ export const generateReflection = onCall(
         let errorMessage = '利用制限に達しました。';
         switch (limitCheck.errorCode) {
           case 'MONTHLY_LIMIT_REACHED':
-            errorMessage = '今月のAIリフレクション利用上限に達しました。プレミアムプランで無制限にご利用いただけます。';
+            errorMessage = `今月の無料分を使い切りました。プレミアムでは再生成を含めて1日${AI_USAGE_LIMITS.premiumDailyLimit}回まで利用できます。`;
             break;
           case 'REGENERATE_NOT_ALLOWED':
             errorMessage = '無料プランでは同じ日記の再生成はできません。プレミアムプランにアップグレードすると再生成が可能になります。';
@@ -1677,14 +1688,13 @@ export const generateReflection = onCall(
             throw new Error('Empty response');
           }
 
-          console.log('[generateReflection] Raw content:', content);
           console.log('[generateReflection] Content length:', content.length);
 
           // V2用のパース関数を使用
           const parsed = parseAIResponseV2(content);
 
           if (!parsed) {
-            console.error(`[generateReflection] Failed to parse V2 response (attempt ${attempt}):`, content);
+            console.error(`[generateReflection] Failed to parse V2 response (attempt ${attempt}):`, content.length);
             throw new Error('Failed to parse response');
           }
 
@@ -1719,7 +1729,7 @@ export const generateReflection = onCall(
             throw retryError;
           }
           lastError = retryError instanceof Error ? retryError : new Error(String(retryError));
-          console.error(`[generateReflection] Attempt ${attempt} failed:`, lastError.message);
+          console.error(`[generateReflection] Attempt ${attempt} failed:`, lastError.name);
 
           // 最後の試行でなければ少し待ってリトライ
           if (attempt < maxRetries) {
@@ -1729,7 +1739,7 @@ export const generateReflection = onCall(
       }
 
       // すべてのリトライが失敗した場合：優先順位付きで原因別HttpsErrorを投げ分け
-      console.error('[generateReflection] All retries failed:', lastError?.message);
+      console.error('[generateReflection] All retries failed:', lastError?.name);
       console.error('[generateReflection] Observed finishReasons:', [...observedFinishReasons]);
 
       if (observedFinishReasons.has('SAFETY')) {
@@ -1749,8 +1759,8 @@ export const generateReflection = onCall(
         retryable: true,
       });
     } catch (error) {
-      // 生エラーメッセージはサーバーログのみに記録（クライアントには返さない）
-      console.error('[generateReflection] Error:', error);
+      // 例外メッセージには生成文が混ざるため、種類だけ記録する
+      console.error('[generateReflection] Error:', error instanceof Error ? error.name : 'unknown');
       // 既にHttpsError（利用制限エラー・原因別エラー等）の場合はそのまま再スロー
       if (error instanceof HttpsError) {
         throw error;
@@ -2122,7 +2132,7 @@ function parseWeeklyInsightResponse(response: string): {
     // 不完全なJSONからデータを部分的に抽出する
     return extractPartialInsightData(cleanedResponse);
   } catch (error) {
-    console.error('[parseWeeklyInsightResponse] Extraction failed:', error);
+    console.error('[parseWeeklyInsightResponse] Extraction failed:', error instanceof Error ? error.name : 'unknown');
     return null;
   }
 }
@@ -2446,7 +2456,7 @@ export const generateWeeklyInsight = onCall(
       const parsed = parseWeeklyInsightResponse(content);
 
       if (!parsed) {
-        console.error('[generateWeeklyInsight] Failed to parse response:', content.substring(0, 500) + '...');
+        console.error('[generateWeeklyInsight] Failed to parse response:', content.length);
         return generateFallbackWeeklyInsight(data);
       }
 
@@ -2461,7 +2471,7 @@ export const generateWeeklyInsight = onCall(
       console.log('[generateWeeklyInsight] Success');
       return result;
     } catch (error) {
-      console.error('[generateWeeklyInsight] Error:', error);
+      console.error('[generateWeeklyInsight] Error:', error instanceof Error ? error.name : 'unknown');
       return generateFallbackWeeklyInsight(data);
     }
   }
@@ -2955,7 +2965,7 @@ export const generateWeeklyInsightV2 = onCall(
 
       return result;
     } catch (error) {
-      console.error('[generateWeeklyInsightV2] Error:', error);
+      console.error('[generateWeeklyInsightV2] Error:', error instanceof Error ? error.name : 'unknown');
       // 402（課金停止）は定型文で埋めず、回数も消費させない
       if (error instanceof HttpsError) {
         throw error;
@@ -3021,7 +3031,7 @@ function parseWeeklyInsightV2Response(response: string): {
       },
     };
   } catch (error) {
-    console.error('[parseWeeklyInsightV2Response] Parse error:', error);
+    console.error('[parseWeeklyInsightV2Response] Parse error:', error instanceof Error ? error.name : 'unknown');
     return null;
   }
 }
@@ -3416,7 +3426,7 @@ export function parseWeeklyInsightV3Response(response: string): Omit<WeeklyInsig
       },
     };
   } catch (error) {
-    console.error('[parseWeeklyInsightV3Response] Parse error:', error);
+    console.error('[parseWeeklyInsightV3Response] Parse error:', error instanceof Error ? error.name : 'unknown');
     return null;
   }
 }
@@ -3579,7 +3589,7 @@ export const generateWeeklyInsightV3 = onCall(
 
       const parsed = parseWeeklyInsightV3Response(content);
       if (!parsed) {
-        console.error('[generateWeeklyInsightV3] Failed to parse response:', content.substring(0, 300));
+        console.error('[generateWeeklyInsightV3] Failed to parse response:', content.length);
         await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
         return generateFallbackWeeklyInsightV3(data, habitContext);
       }
@@ -3595,7 +3605,7 @@ export const generateWeeklyInsightV3 = onCall(
       await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
       return result;
     } catch (error) {
-      console.error('[generateWeeklyInsightV3] Error:', error);
+      console.error('[generateWeeklyInsightV3] Error:', error instanceof Error ? error.name : 'unknown');
       // 402（課金停止）は定型文で埋めず、回数も消費させない
       if (error instanceof HttpsError) {
         throw error;
@@ -4370,7 +4380,7 @@ function parseMonthlyInsightResponse(response: string): MonthlyInsightResponse |
 
     return null;
   } catch (error) {
-    console.error('[parseMonthlyInsightResponse] Parse failed:', error);
+    console.error('[parseMonthlyInsightResponse] Parse failed:', error instanceof Error ? error.name : 'unknown');
     return null;
   }
 }
@@ -4731,8 +4741,14 @@ export const generateMonthlyInsight = onCall(
       console.log('[generateMonthlyInsight] Success');
       return parsed;
     } catch (error) {
-      console.error('[generateMonthlyInsight] Error:', error);
+      console.error('[generateMonthlyInsight] Error:', error instanceof Error ? error.name : 'unknown');
       return generateFallbackMonthlyInsight(data);
     }
   }
 );
+
+// 人生ノート「やりたいこと」の次の一歩の案（./wishStep.ts）
+export { suggestWishStep } from './wishStep';
+
+// アカウントの削除（./accountDeletion.ts）
+export { deleteMyAccount } from './accountDeletion';
