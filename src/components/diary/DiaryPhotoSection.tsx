@@ -15,7 +15,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -48,6 +48,7 @@ const daysAgo = (dateString: string): number => {
 
 const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disabled, onChange, onLockedPress }) => {
   const { isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const uriState = useDiaryPhotoUri(photo);
   const [processing, setProcessing] = useState(false);
@@ -165,7 +166,7 @@ const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disa
                 color={themeColors.primary}
               />
               <Text style={[styles.emptyText, { color: themeColors.text.secondary }]}>
-                {isPremium ? '写真を残す（なくても大丈夫です）' : 'プレミアムで、その日の写真を1枚残せます'}
+                {isPremium ? '写真を残す' : 'プレミアムで、その日の写真を1枚残せます'}
               </Text>
             </>
           )}
@@ -180,7 +181,8 @@ const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disa
         onRequestClose={() => setViewerOpen(false)}
         statusBarTranslucent
       >
-        <SafeAreaView style={styles.viewer}>
+        {/* Modal の中の SafeAreaView は余白が 0 になり、✕ がステータスバーの下に隠れて押せなくなる。余白は画面側の値を使う */}
+        <View style={[styles.viewer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.viewerHeader}>
             <Pressable
               onPress={() => setViewerOpen(false)}
@@ -209,7 +211,7 @@ const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disa
               <Text style={styles.viewerButtonText}>外す</Text>
             </Pressable>
           </View>
-        </SafeAreaView>
+        </View>
       </Modal>
     </View>
   );
