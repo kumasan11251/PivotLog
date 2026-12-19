@@ -100,6 +100,8 @@ export const useLifeNotes = () => {
       if (note.kind === 'insight') {
         if (normalized.memo) next.memo = normalized.memo;
         else delete next.memo;
+        if (normalized.icon) next.icon = normalized.icon;
+        else delete next.icon;
       }
       if (note.kind === 'wish' && targetAge !== undefined) {
         if (targetAge === null) {

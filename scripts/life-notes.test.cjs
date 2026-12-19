@@ -295,6 +295,21 @@ test('気づきのメモ: 前後の空白を落とし、空なら付けない。
   assert.equal(buildNewNote('insight', { title: '', body: '本文', memo: 'メモ' }).memo, 'メモ');
 });
 
+test('気づきの絵文字: 選んだものだけ付け、既定の💭・長すぎるもの・やりたいことには付けない', () => {
+  const { normalizeNoteInput, buildNewNote, getInsightIcon } = load('src/utils/lifeNotes.ts');
+  const { INSIGHT_ICONS, MAX_NOTE_ICON_LENGTH } = load('src/types/note.ts');
+  const input = { title: '', body: '本文' };
+  assert.equal(buildNewNote('insight', { ...input, icon: '🌱' }).icon, '🌱');
+  assert.equal('icon' in buildNewNote('insight', { ...input, icon: '💭' }), false);
+  assert.equal('icon' in normalizeNoteInput('insight', input), false);
+  assert.equal('icon' in normalizeNoteInput('insight', { ...input, icon: 'あ'.repeat(17) }), false);
+  assert.equal('icon' in normalizeNoteInput('wish', { title: 'x', body: '', icon: '🌱' }), false);
+  assert.equal(getInsightIcon({}), '💭');
+  assert.equal(getInsightIcon({ icon: '🌱' }), '🌱');
+  assert.equal(new Set(INSIGHT_ICONS).size, 24);
+  assert.ok(INSIGHT_ICONS.every((icon) => icon.length <= MAX_NOTE_ICON_LENGTH));
+});
+
 test('気づきの並び順: 並び替えた順。並び替える前の（新しく足した）ものは上に新しい順で', () => {
   const { sortNotesForDisplay } = load('src/utils/lifeNotes.ts');
   const n = (id, createdAt, sortOrder) => ({ id, kind: 'insight', title: '', body: id, createdAt, updatedAt: createdAt, ...(sortOrder !== undefined ? { sortOrder } : {}) });
@@ -351,4 +366,35 @@ test('各区分で3件目は追加でき、4件目から制限。旧無料枠の
       assert.equal(notes.length, count);
     }
   }
+});
+
+test('今日の視点の気づき: ホームとウィジェットが同時に選んでも同じものになり、オフなら出さない', async () => {
+  const store = new Map();
+  const asyncStorage = {
+    getItem: async (key) => store.get(key) ?? null,
+    setItem: async (key, value) => { store.set(key, value); },
+  };
+  const notes = ['a', 'b', 'c', 'd'].map((id) => ({ id, kind: 'insight', body: id }));
+  const file = path.resolve(__dirname, '../src/utils/insightPerspectiveStorage.ts');
+  const module = { exports: {} };
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function('require', 'module', 'exports', code)((request) => {
+    if (request.includes('async-storage')) return { default: asyncStorage, __esModule: true };
+    if (request === './noteStorage') return { loadNotes: async () => notes };
+    return load('src/utils/insightPerspective.ts');
+  }, module, module.exports);
+  const { resolveTodayInsight, setInsightPerspectiveEnabled, loadInsightPerspectiveState } = module.exports;
+
+  assert.equal(await resolveTodayInsight('2026-12-18'), null);
+  await setInsightPerspectiveEnabled(true);
+  for (let day = 10; day < 30; day += 1) {
+    const [home, widget] = await Promise.all([resolveTodayInsight(`2026-12-${day}`), resolveTodayInsight(`2026-12-${day}`)]);
+    assert.equal(home.id, widget.id);
+  }
+  const { counts } = await loadInsightPerspectiveState();
+  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 20);
+  await setInsightPerspectiveEnabled(false);
+  assert.equal(await resolveTodayInsight('2026-12-30'), null);
 });

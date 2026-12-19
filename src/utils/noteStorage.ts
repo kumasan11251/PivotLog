@@ -93,7 +93,11 @@ export const syncNotesFromFirestore = async (): Promise<boolean> => {
         if (note) merged[id] = note;
         else delete merged[id];
       }
-      await AsyncStorage.setItem(key, JSON.stringify(merged));
+      const previousJson = await AsyncStorage.getItem(key);
+      const mergedJson = JSON.stringify(merged);
+      await AsyncStorage.setItem(key, mergedJson);
+      // ほかの端末での変更を、ホームの「今日の視点」やウィジェットにも映す
+      if (mergedJson !== previousJson) notifyChanged();
       return true;
     });
   } catch (error) {

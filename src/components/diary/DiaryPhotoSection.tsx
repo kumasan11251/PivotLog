@@ -3,6 +3,8 @@
  *
  * - プレミアム: 空の枠を押すと「写真を選ぶ／撮る」。付けたあとは押すと大きく開き、変える・外すができる
  * - 無料: 枠は出すが、押すとペイウォール（source: diary_photo）。付けた写真があれば（解約後など）見る・外すはできる
+ * - 写真は切り取らずに全体を見せる（とても縦長の写真は幅を細くして中央に置く）
+ * - 付けたあとだけ、すぐ下に「ひとこと」を添えられる。変えても残り、外すと一緒に消える
  * - 写真は添えるもの。アプリから「撮りましょう」とは促さない
  */
 import React, { useCallback, useMemo, useState } from 'react';
@@ -23,7 +25,10 @@ import { useDiaryPhotoUri } from '../../hooks/useDiaryPhotoUri';
 import { chooseDiaryPhotoSource, pickDiaryPhoto, uploadDiaryPhoto } from '../../services/diaryPhoto';
 import { logAnalyticsEvent } from '../../services/firebase';
 import { formatDateToString, parseLocalDateString } from '../../utils/dateUtils';
+import { getDiaryPhotoFrame } from '../../utils/photoFrame';
 import type { DiaryPhoto } from '../../types/diaryPhoto';
+import DiaryPhotoCaption from './DiaryPhotoCaption';
+import type { DiaryInputFieldRef } from './DiaryInputField';
 import { fonts, getColors, spacing, textBase } from '../../theme';
 
 interface Props {
@@ -33,11 +38,11 @@ interface Props {
   disabled: boolean;
   onChange: (photo: DiaryPhoto | null) => void;
   onLockedPress: () => void;
+  onCaptionChange: (caption: string) => void;
+  onCaptionFocus: () => void;
+  captionRef: React.RefObject<DiaryInputFieldRef | null>;
+  captionContainerRef: React.RefObject<View | null>;
 }
-
-// 縦長・横長でも欄が極端な形にならないよう、表示の縦横比を収める（はみ出した分は切り取って見せる）
-const MIN_ASPECT = 4 / 5;
-const MAX_ASPECT = 16 / 9;
 
 const daysAgo = (dateString: string): number => {
   const date = parseLocalDateString(dateString);
@@ -46,7 +51,18 @@ const daysAgo = (dateString: string): number => {
   return Math.max(0, Math.round((today.getTime() - date.getTime()) / 86400000));
 };
 
-const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disabled, onChange, onLockedPress }) => {
+const DiaryPhotoSection: React.FC<Props> = ({
+  dateString,
+  photo,
+  isPremium,
+  disabled,
+  onChange,
+  onLockedPress,
+  onCaptionChange,
+  onCaptionFocus,
+  captionRef,
+  captionContainerRef,
+}) => {
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
@@ -74,8 +90,13 @@ const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disa
     }
   }, [onChange, photo]);
 
+  const caption = photo?.caption?.trim() ?? '';
+
   const remove = useCallback(() => {
-    Alert.alert('この写真を外しますか？', '外した写真は元に戻せません。', [
+    const message = caption
+      ? '添えたひとことも一緒に消えます。外した写真は元に戻せません。'
+      : '外した写真は元に戻せません。';
+    Alert.alert('この写真を外しますか？', message, [
       { text: 'キャンセル', style: 'cancel' },
       {
         text: '外す',
@@ -87,7 +108,7 @@ const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disa
         },
       },
     ]);
-  }, [onChange]);
+  }, [caption, onChange]);
 
   const handleEmptyPress = useCallback(() => {
     if (!isPremium) {
@@ -103,8 +124,6 @@ const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disa
     logAnalyticsEvent('diary_photo_viewed', { days_ago: daysAgo(dateString) });
   }, [dateString]);
 
-  const aspect = photo ? Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, photo.width / photo.height)) : 1;
-
   return (
     <View style={styles.container}>
       <View style={styles.labelRow}>
@@ -117,33 +136,49 @@ const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disa
       </View>
 
       {photo ? (
-        <Pressable
-          onPress={openViewer}
-          disabled={disabled}
-          accessibilityRole="imagebutton"
-          accessibilityLabel="今日の1枚を大きく見る"
-          style={[styles.photoFrame, { aspectRatio: aspect, backgroundColor: themeColors.surface, borderColor: themeColors.border }]}
-        >
-          {uriState.status === 'ready' ? (
-            <Image source={{ uri: uriState.uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
-          ) : uriState.status === 'missing' ? (
-            <View style={styles.centered}>
-              <Ionicons name="cloud-offline-outline" size={28} color={themeColors.text.secondary} />
-              <Text style={[styles.missingText, { color: themeColors.text.secondary }]}>
-                写真を読み込めませんでした。{'\n'}別の端末で付けた写真は、少しあとで届きます。
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.centered}>
-              <ActivityIndicator color={themeColors.primary} />
-            </View>
-          )}
-          {processing && (
-            <View style={[styles.centered, styles.processingOverlay]}>
-              <ActivityIndicator color="#FFFFFF" />
-            </View>
-          )}
-        </Pressable>
+        <>
+          <Pressable
+            onPress={openViewer}
+            disabled={disabled}
+            accessibilityRole="imagebutton"
+            accessibilityLabel="今日の1枚を大きく見る"
+            style={[
+              styles.photoFrame,
+              // 読み込めないときは説明の文が入るので、細い枠にしない
+              uriState.status === 'missing' ? styles.missingFrame : getDiaryPhotoFrame(photo),
+              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+            ]}
+          >
+            {uriState.status === 'ready' ? (
+              <Image source={{ uri: uriState.uri }} style={StyleSheet.absoluteFill} contentFit="contain" transition={150} />
+            ) : uriState.status === 'missing' ? (
+              <View style={styles.centered}>
+                <Ionicons name="cloud-offline-outline" size={28} color={themeColors.text.secondary} />
+                <Text style={[styles.missingText, { color: themeColors.text.secondary }]}>
+                  写真を読み込めませんでした。{'\n'}別の端末で付けた写真は、少しあとで届きます。
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.centered}>
+                <ActivityIndicator color={themeColors.primary} />
+              </View>
+            )}
+            {processing && (
+              <View style={[styles.centered, styles.processingOverlay]}>
+                <ActivityIndicator color="#FFFFFF" />
+              </View>
+            )}
+          </Pressable>
+          <View ref={captionContainerRef}>
+            <DiaryPhotoCaption
+              ref={captionRef}
+              value={photo.caption ?? ''}
+              disabled={disabled}
+              onChangeText={onCaptionChange}
+              onFocus={onCaptionFocus}
+            />
+          </View>
+        </>
       ) : (
         <Pressable
           onPress={handleEmptyPress}
@@ -199,6 +234,7 @@ const DiaryPhotoSection: React.FC<Props> = ({ dateString, photo, isPremium, disa
             )}
             {processing && <ActivityIndicator color="#FFFFFF" />}
           </View>
+          {!!caption && <Text style={styles.viewerCaption}>{caption}</Text>}
           <View style={styles.viewerActions}>
             {isPremium && (
               <Pressable onPress={() => void pick()} disabled={processing} style={styles.viewerButton} accessibilityRole="button">
@@ -262,11 +298,12 @@ const styles = StyleSheet.create({
     ...textBase,
   },
   photoFrame: {
-    width: '100%',
+    alignSelf: 'center',
     borderRadius: spacing.borderRadius.medium,
     borderWidth: spacing.borderWidth,
     overflow: 'hidden',
   },
+  missingFrame: { width: '100%', aspectRatio: 4 / 3 },
   centered: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
@@ -290,6 +327,16 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   viewerBody: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  viewerCaption: {
+    color: '#FFFFFF',
+    fontSize: fonts.size.label,
+    fontFamily: fonts.family.regular,
+    lineHeight: 22,
+    textAlign: 'center',
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
+    ...textBase,
+  },
   viewerActions: {
     flexDirection: 'row',
     justifyContent: 'center',

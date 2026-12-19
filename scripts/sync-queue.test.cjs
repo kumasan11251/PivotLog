@@ -447,3 +447,19 @@ test('別端末で消えた日記のAIは再送せず、本文が未送信のと
     assert.deepEqual((await f.getPendingDiaries()).map(x => x.type), pending ? ['saveDiary', 'updateReflection'] : []);
   }
 });
+
+test('クラウドからの同期でノートが変わったときだけ、ほかの画面に知らせる', async () => {
+  const f = fixture();
+  let notified = 0;
+  f.subscribeNotesChanged(() => { notified += 1; });
+  f.remote = () => ({ a: { id: 'a' }, b: { id: 'b' } });
+  await f.syncNotesFromFirestore();
+  assert.equal(notified, 1);
+  await f.syncNotesFromFirestore();
+  assert.equal(notified, 1);
+  // 別の端末で消された
+  f.remote = () => ({ b: { id: 'b' } });
+  await f.syncNotesFromFirestore();
+  assert.equal(notified, 2);
+  assert.deepEqual((await f.loadNotes()).map(note => note.id), ['b']);
+});

@@ -48,6 +48,9 @@ interface Props {
   onNavigateToPaywall: (source: PaywallSource | 'diary_photo') => void;
 }
 
+// ひとことを書くとき、写真の下のほうが見えるように上に残す高さ
+const CAPTION_TOP_SPACE = 140;
+
 const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
   dateString,
   initialFormState,
@@ -75,6 +78,7 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
     setFieldValue,
     setPreviousFocusResult,
     setPhoto,
+    setPhotoCaption,
     focusedField,
     setFocusedField,
     isLoading,
@@ -122,6 +126,8 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
   const goodTimeContainerRef = useRef<View>(null);
   const wastedTimeContainerRef = useRef<View>(null);
   const tomorrowContainerRef = useRef<View>(null);
+  const captionRef = useRef<DiaryInputFieldRef>(null);
+  const captionContainerRef = useRef<View>(null);
   const scrollToFieldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dismissKeyboard = useCallback(() => {
@@ -132,6 +138,7 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
     goodTimeRef.current?.blur();
     wastedTimeRef.current?.blur();
     tomorrowRef.current?.blur();
+    captionRef.current?.blur();
     setFocusedField(null);
     Keyboard.dismiss();
   }, [setFocusedField]);
@@ -151,7 +158,7 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
   }, []);
 
   // フォーカスされたフィールドを常に画面上部へスクロールし、キーボードに隠れないようにする。
-  const scrollToField = useCallback((fieldRef: React.RefObject<View | null>, inputRef: React.RefObject<DiaryInputFieldRef | null>) => {
+  const scrollToField = useCallback((fieldRef: React.RefObject<View | null>, inputRef: React.RefObject<DiaryInputFieldRef | null>, topSpace: number = spacing.lg) => {
     if (scrollToFieldTimerRef.current) clearTimeout(scrollToFieldTimerRef.current);
     scrollToFieldTimerRef.current = setTimeout(() => {
       scrollToFieldTimerRef.current = null;
@@ -159,7 +166,7 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
       if (!fieldRef.current || !scrollContentRef.current) return;
       fieldRef.current.measureLayout(
         scrollContentRef.current as unknown as React.ElementRef<typeof View>,
-        (_fx, fy) => scrollViewRef.current?.scrollTo({ y: Math.max(0, fy - spacing.lg), animated: true }),
+        (_fx, fy) => scrollViewRef.current?.scrollTo({ y: Math.max(0, fy - topSpace), animated: true }),
         () => undefined
       );
     }, Platform.OS === 'ios' ? 50 : 150);
@@ -228,6 +235,10 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
               disabled={isPaging}
               onChange={setPhoto}
               onLockedPress={() => onNavigateToPaywall('diary_photo')}
+              onCaptionChange={setPhotoCaption}
+              onCaptionFocus={() => scrollToField(captionContainerRef, captionRef, CAPTION_TOP_SPACE)}
+              captionRef={captionRef}
+              captionContainerRef={captionContainerRef}
             />
           )}
           {isActive && !isLoading && (

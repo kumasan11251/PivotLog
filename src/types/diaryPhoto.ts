@@ -1,3 +1,5 @@
+import type { PhotoFocus } from '../utils/photoFrame';
+
 /**
  * 日記の「今日の1枚」（1日1枚の写真）
  *
@@ -6,7 +8,7 @@
  * - クラウド: Firebase Storage users/{uid}/diaryPhotos/{id}.jpg（パスは uid と id から決まるので日記には持たない）
  *
  * 付けられるのはプレミアムだけ。解約したあとも、付けた写真は見る・外すができる（新しく付けられないだけ）。
- * 写真は AI に送らない。
+ * 写真も、添えたひとことも AI に送らない。
  */
 export interface DiaryPhoto {
   /** 写真のID。変えるたびに新しくする（キャッシュの取り違えを防ぐ） */
@@ -15,7 +17,20 @@ export interface DiaryPhoto {
   height: number;
   /** ISO 8601 */
   updatedAt: string;
+  /**
+   * 写真に添えるひとこと（日記の写真だけ。叶えたいことの表紙には付けない）。
+   * 消したときは項目を省かず '' にする（Firestore は merge 保存なので、省くと前の文が残る）
+   */
+  caption?: string;
+  /**
+   * 枠に切り取って見せるときの中心（叶えたいことの表紙だけ。日記の写真は全体を見せるので使わない）。
+   * 無ければ真ん中。写真を変えたら真ん中に戻す
+   */
+  focus?: PhotoFocus;
 }
+
+/** ひとことの上限（字）。長い話は3つの問いに書いてもらう */
+export const DIARY_PHOTO_CAPTION_MAX = 50;
 
 /** 保存する写真の長辺（px）と JPEG の品質 */
 export const DIARY_PHOTO_MAX_EDGE = 1600;

@@ -35,6 +35,8 @@ export type AnalyticsEventParams = {
   note_cover_added: { source: 'library' | 'camera'; replaced: 0 | 1 };
   /** 叶えたいことの表紙を外した */
   note_cover_removed: undefined;
+  /** 表紙の見せる位置を調整した（「決定」を押した） */
+  note_cover_adjusted: undefined;
   /** 無料プランで表紙の「写真を追加」を押した（ペイウォール source=note_cover の分母） */
   note_cover_locked_tapped: undefined;
   /**

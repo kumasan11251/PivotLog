@@ -3,12 +3,22 @@
  * キー: @pivot_log_insight_perspective
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_INSIGHT_PERSPECTIVE_STATE, type InsightPerspectiveState } from './insightPerspective';
+import type { Note } from '../types/note';
+import { DEFAULT_INSIGHT_PERSPECTIVE_STATE, pickInsightForDay, type InsightPerspectiveState } from './insightPerspective';
+import { loadNotes } from './noteStorage';
 
 const INSIGHT_PERSPECTIVE_KEY = '@pivot_log_insight_perspective';
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
+
+// 読んでから書く操作を順番に行う（ホームとウィジェットが同時に選んで、別々の気づきにならないように）
+let tail: Promise<unknown> = Promise.resolve();
+const serial = <T>(task: () => Promise<T>): Promise<T> => {
+  const next = tail.then(task);
+  tail = next.catch(() => undefined);
+  return next;
+};
 
 /** スイッチを切り替えたときに、ホームの「今日の視点」に知らせる */
 export const subscribeInsightPerspectiveChanged = (listener: Listener): (() => void) => {
@@ -35,7 +45,7 @@ export const loadInsightPerspectiveState = async (): Promise<InsightPerspectiveS
   }
 };
 
-export const saveInsightPerspectiveState = async (state: InsightPerspectiveState): Promise<void> => {
+const saveInsightPerspectiveState = async (state: InsightPerspectiveState): Promise<void> => {
   try {
     await AsyncStorage.setItem(INSIGHT_PERSPECTIVE_KEY, JSON.stringify(state));
   } catch (error) {
@@ -45,7 +55,24 @@ export const saveInsightPerspectiveState = async (state: InsightPerspectiveState
 
 /** スイッチの切り替え。回数はそのまま残す */
 export const setInsightPerspectiveEnabled = async (enabled: boolean): Promise<void> => {
-  const state = await loadInsightPerspectiveState();
-  await saveInsightPerspectiveState({ ...state, enabled });
+  await serial(async () => {
+    const state = await loadInsightPerspectiveState();
+    await saveInsightPerspectiveState({ ...state, enabled });
+  });
   for (const listener of listeners) listener();
 };
+
+/**
+ * その日の「今日の視点」に出す気づきを返す（ホームとウィジェットで共通）。
+ * 設定がオフ、または気づきが無ければ null。プレミアムかどうかは呼ぶ側で確かめる
+ */
+export const resolveTodayInsight = (date: string): Promise<Note | null> =>
+  serial(async () => {
+    const state = await loadInsightPerspectiveState();
+    if (!state.enabled) return null;
+    const insights = (await loadNotes()).filter((note) => note.kind === 'insight' && note.body.trim());
+    const picked = pickInsightForDay(insights.map((note) => note.id), state, date);
+    if (!picked) return null;
+    if (picked.state !== state) await saveInsightPerspectiveState(picked.state);
+    return insights.find((note) => note.id === picked.noteId) ?? null;
+  });

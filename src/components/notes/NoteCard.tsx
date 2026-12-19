@@ -1,7 +1,7 @@
 /**
  * NoteCard - 人生ノートの中身の画面に並べる1件のカード
  *
- * - 気づき: 本文（8行まで）
+ * - 気づき: 本文（8行まで）。絵文字を選んでいれば左に添える
  * - やりたいこと: 言葉・「◯歳までに・あと◯年」（または達成した日）・メモ。表紙の写真があれば右に小さく出す。
  *   できた印は書くシートで付ける
  */
@@ -34,9 +34,12 @@ const NoteCard: React.FC<NoteCardProps> = ({ note, profile, themeColors, onPress
 
   if (note.kind === 'insight') {
     const insightContent = (
-      <Text style={[styles.insightBody, { color: themeColors.text.primary }]} numberOfLines={8}>
-        {note.body}
-      </Text>
+      <View style={styles.insightRow}>
+        {!!note.icon && <Text style={styles.insightIcon}>{note.icon}</Text>}
+        <Text style={[styles.insightBody, { color: themeColors.text.primary }]} numberOfLines={8}>
+          {note.body}
+        </Text>
+      </View>
     );
     return sortable ? (
       <Sortable.Touchable
@@ -126,7 +129,16 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     paddingVertical: spacing.lg + spacing.xs,
   },
+  insightRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  insightIcon: {
+    fontSize: 20,
+    lineHeight: 24,
+  },
   insightBody: {
+    flex: 1,
     fontSize: fonts.size.body,
     fontFamily: fonts.family.regular,
     lineHeight: 24,

@@ -2,7 +2,7 @@
  * NoteEditorModal - 人生ノートを1件書く・直すための下から出るシート
  *
  * 区分ごとに入力欄が変わる:
- * - 気づき: 本文だけ
+ * - 気づき: 絵文字（任意。押すと候補が開く）＋本文＋メモ（任意）
  * - やりたいこと: 表紙の写真（任意・プレミアム）＋短い言葉＋「◯歳までに」（必ず決める）＋次の一歩（任意）＋メモ（任意）。
  *   直すときは「達成した」も付けられる
  *   上の部分は入力欄を並べず、表紙の下に見出し（言葉）と「◯歳までに・あと◯年」を読み物のように置く。
@@ -15,6 +15,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  type AlertButton,
   Keyboard,
   KeyboardAvoidingView,
   LayoutAnimation,
@@ -32,11 +33,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { DoneCheck } from './AchievementEffects';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useSubscription } from '../../contexts/SubscriptionContext';
-import { useDiaryPhotoUri } from '../../hooks/useDiaryPhotoUri';
 import {
   chooseDiaryPhotoSource,
   deleteDiaryPhoto,
@@ -45,6 +44,8 @@ import {
 } from '../../services/diaryPhoto';
 import { logAnalyticsEvent } from '../../services/firebase';
 import type { DiaryPhoto } from '../../types/diaryPhoto';
+import { CENTER_FOCUS, COVER_ASPECT, canAdjustFocus, type PhotoFocus } from '../../utils/photoFrame';
+import NoteCover from './NoteCover';
 import {
   appendWishStep,
   clampDoneDate,
@@ -53,6 +54,7 @@ import {
   formatWishDoneDate,
   getDefaultWishTargetAge,
   getDoneDateOptions,
+  getInsightIcon,
   getWishTargetAgeRange,
   isNoteInputSavable,
   normalizeWishStepText,
@@ -61,7 +63,7 @@ import {
 import { addWishStepToWeek, getWishGoal } from '../../services/wishGoals';
 import { getWishStepAccess, type WishStepAccess, fetchWishStepSuggestion, isWishStepLimitReached } from '../../services/wishStepSuggestion';
 import type { Note, NoteKind, WishStep } from '../../types/note';
-import { MAX_NOTE_BODY_LENGTH, MAX_NOTE_TITLE_LENGTH, MAX_WISH_STEP_LENGTH } from '../../types/note';
+import { INSIGHT_ICONS, MAX_NOTE_BODY_LENGTH, MAX_NOTE_TITLE_LENGTH, MAX_WISH_STEP_LENGTH } from '../../types/note';
 import { AIConsentOverlay } from '../common/AIConsentModal';
 import { getCurrentUser } from '../../services/firebase/auth';
 import { recordAIConsent } from '../../utils/storage';
@@ -117,6 +119,8 @@ const BODY_PLACEHOLDERS: Record<NoteKind, string> = {
   wish: '思ったこと、きっかけ、気になることなど',
 };
 
+const isSameFocus = (a: PhotoFocus = CENTER_FOCUS, b: PhotoFocus = CENTER_FOCUS): boolean => a.x === b.x && a.y === b.y;
+
 const INSIGHT_MEMO_PLACEHOLDER = 'きっかけ、あとから思ったことなど';
 
 const NoteEditorModal: React.FC<NoteEditorModalProps> = (props) => {
@@ -163,6 +167,28 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   // メモは、ふだんは1行にたたみ、タップするとその場で入力欄に広がる（気づきの本文は別の欄で最初から広げる）
   const [memoOpen, setMemoOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  // 気づきの絵文字。選ばなくても既定の💭のまま保存できる
+  const originalIcon = getInsightIcon(note ?? {});
+  const [icon, setIcon] = useState(originalIcon);
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  // 書いている途中で開いたら、閉じたときにキーボードを戻して続きを書けるようにする
+  const refocusBodyAfterIcon = useRef(false);
+  const openIconPicker = () => {
+    refocusBodyAfterIcon.current = bodyInputRef.current?.isFocused() ?? false;
+    Keyboard.dismiss();
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setIconPickerOpen(true);
+  };
+  const closeIconPicker = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setIconPickerOpen(false);
+    if (refocusBodyAfterIcon.current) bodyInputRef.current?.focus();
+  };
+  const selectIcon = (value: string) => {
+    setIcon(value);
+    void Haptics.selectionAsync();
+    closeIconPicker();
+  };
   const toggleMemo = (open: boolean) => {
     if (!open) memoInputRef.current?.blur();
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -179,7 +205,11 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const show = Keyboard.addListener(showEvent, (event) => setOverlayKeyboardHeight(event.endCoordinates.height));
+    const show = Keyboard.addListener(showEvent, (event) => {
+      setOverlayKeyboardHeight(event.endCoordinates.height);
+      // 文字を書き始めたら表紙の位置の調整は終える（調整中はスクロールできず、入力欄が隠れることがある）
+      setAdjustingCover(false);
+    });
     const hide = Keyboard.addListener(hideEvent, () => setOverlayKeyboardHeight(0));
     return () => {
       show.remove();
@@ -258,6 +288,8 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   const originalCoverId = note?.cover?.id ?? null;
   const [cover, setCover] = useState<DiaryPhoto | null>(note?.cover ?? null);
   const [coverProcessing, setCoverProcessing] = useState(false);
+  /** 表紙の見せる位置を指でずらしている間（動かしたらすぐ反映し、「決定」は終えるだけ） */
+  const [adjustingCover, setAdjustingCover] = useState(false);
   /** まだ保存していない表紙なら消す（開いたときから付いていたものは、保存できてから一覧側で消す） */
   const dropUnsavedCover = (photo: DiaryPhoto | null) => {
     if (photo && photo.id !== originalCoverId) void deleteDiaryPhoto(photo.id, 'noteCover');
@@ -276,7 +308,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
       dropUnsavedCover(cover);
       logAnalyticsEvent('note_cover_added', { source, replaced: cover ? 1 : 0 });
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setCover(next);
+      setCover({ ...next, focus: CENTER_FOCUS });
       void uploadDiaryPhoto(next.id, 'noteCover');
     } catch (error) {
       console.error('[NoteEditor] 表紙の写真を付けられませんでした', error);
@@ -300,14 +332,25 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
       },
     ]);
   };
-  /** 表紙を押したとき: 変える・外すを選ぶ（解約後は外すだけ） */
+  const startAdjustCover = () => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    setAdjustingCover(true);
+  };
+  const finishAdjustCover = () => {
+    setAdjustingCover(false);
+    logAnalyticsEvent('note_cover_adjusted');
+  };
+  /** 表紙を押したとき: 位置の調整・変える・外すを選ぶ（解約後は調整と外すだけ） */
   const handleCoverPress = () => {
     Keyboard.dismiss();
-    Alert.alert('表紙の写真', undefined, [
+    const buttons: AlertButton[] = [
+      ...(cover && canAdjustFocus(cover, COVER_ASPECT) ? [{ text: '位置を調整', onPress: startAdjustCover }] : []),
       ...(isPremium ? [{ text: '写真を変える', onPress: () => void pickCover() }] : []),
       { text: '写真を外す', style: 'destructive' as const, onPress: removeCover },
-      { text: 'キャンセル', style: 'cancel' as const },
-    ]);
+    ];
+    // Android のアラートはボタンが3つまで。入りきらないときはキャンセルを省き、外側を押して閉じてもらう
+    if (Platform.OS === 'ios' || buttons.length < 3) buttons.push({ text: 'キャンセル', style: 'cancel' });
+    Alert.alert('表紙の写真', undefined, buttons, { cancelable: true });
   };
   const nextStepInputRef = useRef<TextInput>(null);
   // 同じノートから登録済みの週目標を取得する。
@@ -493,7 +536,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
     }
   };
 
-  const input: NoteInput = kind === 'insight' ? { title, body, memo: insightMemo } : { title, body };
+  const input: NoteInput = kind === 'insight' ? { title, body, memo: insightMemo, icon } : { title, body };
   const canSave = isNoteInputSavable(kind, input);
   const isEditing = note !== null;
 
@@ -502,11 +545,13 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
     title.trim() !== (note?.title ?? '').trim() ||
     body.trim() !== (note?.body ?? '').trim() ||
     (kind === 'insight' && insightMemo.trim() !== (note?.memo ?? '').trim()) ||
+    (kind === 'insight' && icon !== originalIcon) ||
     (kind === 'wish' && targetAge !== baselineTargetAge) ||
     (canMarkDone && (done ? doneDate : null) !== (note?.doneAt ?? null)) ||
     (kind === 'wish' && normalizeWishStepText(nextStep) !== (note?.nextStep ?? '')) ||
     (kind === 'wish' && JSON.stringify(steps) !== JSON.stringify(note?.steps ?? [])) ||
-    (kind === 'wish' && (cover?.id ?? null) !== originalCoverId);
+    (kind === 'wish' && (cover?.id ?? null) !== originalCoverId) ||
+    (kind === 'wish' && !isSameFocus(cover?.focus, note?.cover?.focus));
 
   const confirmDiscard = (message: string) => {
     Alert.alert('変更を破棄しますか？', message, [
@@ -580,7 +625,8 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   };
 
   useEffect(() => {
-    requestCloseRef.current = handleDone;
+    // 位置をずらしている途中の Android の戻るは、調整を終えるだけ
+    requestCloseRef.current = adjustingCover ? finishAdjustCover : handleDone;
   });
 
   const handleDelete = () => {
@@ -599,8 +645,9 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   };
 
   // 年齢の選択肢: 範囲外の保存値（目標寿命を下げた後など）もそのまま表示する
-  const minAge = ageRange ? Math.min(ageRange.min, targetAge ?? ageRange.min) : 0;
-  const maxAge = ageRange ? Math.max(ageRange.max, targetAge ?? ageRange.max) : 0;
+  // 回している間に選択肢が増減しないよう、いまの値ではなく開いたときの値で決める
+  const minAge = ageRange ? Math.min(ageRange.min, baselineTargetAge ?? ageRange.min) : 0;
+  const maxAge = ageRange ? Math.max(ageRange.max, baselineTargetAge ?? ageRange.max) : 0;
   const ageValues = useMemo(
     () => Array.from({ length: Math.max(0, maxAge - minAge + 1) }, (_, i) => minAge + i),
     [minAge, maxAge]
@@ -694,6 +741,8 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
           ref={scrollRef}
           style={styles.content}
           contentContainerStyle={styles.contentInner}
+          // 表紙の位置をずらしている間は、指の動きを写真に渡す
+          scrollEnabled={!adjustingCover}
           keyboardShouldPersistTaps="handled"
         >
           {kind === 'wish' && (
@@ -705,6 +754,9 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                   processing={coverProcessing}
                   themeColors={themeColors}
                   onPress={handleCoverPress}
+                  adjusting={adjustingCover}
+                  onFocusChange={(focus) => setCover((current) => current && { ...current, focus })}
+                  onFinishAdjust={finishAdjustCover}
                 />
               ) : (
                 <TouchableOpacity
@@ -980,6 +1032,46 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
           )}
 
           {kind === 'insight' && (
+            <View style={styles.iconSection}>
+              <TouchableOpacity
+                onPress={iconPickerOpen ? closeIconPicker : openIconPicker}
+                style={[styles.iconButton, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: iconPickerOpen }}
+                accessibilityLabel={`アイコン ${icon}`}
+                accessibilityHint="押すと、気づきに付ける絵文字を選べます"
+                activeOpacity={0.7}
+              >
+                <Text style={styles.iconButtonEmoji}>{icon}</Text>
+                <Ionicons
+                  name={iconPickerOpen ? 'chevron-up' : 'chevron-down'}
+                  size={16}
+                  color={themeColors.text.secondary}
+                />
+              </TouchableOpacity>
+              {iconPickerOpen && (
+                <View
+                  style={[styles.iconGrid, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}
+                >
+                  {INSIGHT_ICONS.map((value) => (
+                    <TouchableOpacity
+                      key={value}
+                      onPress={() => selectIcon(value)}
+                      style={[styles.iconCell, value === icon && { backgroundColor: `${themeColors.primary}29` }]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: value === icon }}
+                      accessibilityLabel={value}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.iconCellEmoji}>{value}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+
+          {kind === 'insight' && (
             <TextInput
               ref={bodyInputRef}
               style={[inputStyle, styles.bodyInput, styles.insightBodyInput]}
@@ -1156,39 +1248,6 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   );
 };
 
-/** 表紙の写真。押すと変える・外すを選べる */
-const NoteCover: React.FC<{
-  cover: DiaryPhoto;
-  processing: boolean;
-  themeColors: ReturnType<typeof getColors>;
-  onPress: () => void;
-}> = ({ cover, processing, themeColors, onPress }) => {
-  const uriState = useDiaryPhotoUri(cover, false, 'noteCover');
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={processing}
-      style={[styles.cover, { backgroundColor: themeColors.border }]}
-      accessibilityRole="imagebutton"
-      accessibilityLabel="表紙の写真。変える・外す"
-      activeOpacity={0.85}
-    >
-      {uriState.status === 'ready' ? (
-        <Image source={{ uri: uriState.uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
-      ) : uriState.status === 'missing' ? (
-        <Ionicons name="cloud-offline-outline" size={24} color={themeColors.text.secondary} />
-      ) : (
-        <ActivityIndicator color={themeColors.primary} />
-      )}
-      {processing && (
-        <View style={[StyleSheet.absoluteFill, styles.coverProcessing]}>
-          <ActivityIndicator color="#FFFFFF" />
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-};
-
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
@@ -1251,21 +1310,6 @@ const styles = StyleSheet.create({
   hero: {
     gap: spacing.sm,
   },
-  // 表紙は横長に切り取って見せる（縦長の写真も中央を切り出す）
-  cover: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-    borderRadius: spacing.borderRadius.medium,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xs,
-  },
-  coverProcessing: {
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   addCoverButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1324,6 +1368,42 @@ const styles = StyleSheet.create({
   bodyInput: {
     minHeight: 96,
     lineHeight: 22,
+  },
+  // 絵文字は本文のすぐ上に置き、本文とひとまとまりに見せる
+  iconSection: {
+    gap: spacing.sm,
+    marginBottom: spacing.sm - spacing.xl,
+  },
+  iconButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: spacing.xs,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderWidth: spacing.borderWidth,
+    borderRadius: spacing.borderRadius.medium,
+  },
+  iconButtonEmoji: {
+    fontSize: 22,
+  },
+  iconGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    padding: spacing.sm,
+    borderWidth: spacing.borderWidth,
+    borderRadius: spacing.borderRadius.medium,
+  },
+  // 6個ずつ4段
+  iconCell: {
+    width: '16.66%',
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: spacing.borderRadius.small,
+  },
+  iconCellEmoji: {
+    fontSize: 24,
   },
   insightBodyInput: {
     minHeight: 160,

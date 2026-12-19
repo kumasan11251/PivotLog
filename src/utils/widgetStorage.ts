@@ -17,6 +17,8 @@ import {
   loadWidgetSettingsFromFirestore,
 } from '../services/firebase/firestore';
 import { getTodayPerspectiveMessage, formatPerspectiveMessage } from './perspectiveHelpers';
+import { resolveTodayInsight } from './insightPerspectiveStorage';
+import { getInsightIcon } from './lifeNotes';
 import { calculateStreakFromEntries, getStreakEmoji } from './streakCalculator';
 import { getEffectiveToday, formatDateToString } from './dateUtils';
 import { WEEKDAYS, DAILY_MESSAGES } from '../constants/home';
@@ -57,6 +59,20 @@ const APP_GROUP_ID = 'group.com.kumasan11251.pivotlog.expowidgets';
 const ANDROID_PACKAGE_NAME = 'com.kumasan11251.pivotlog';
 
 const WIDGET_SETTINGS_KEY = '@pivot_log_widget_settings';
+
+// 気づきを「視点」に出せるか（プレミアムか）。課金状態は React 側でしか分からないので useWidgetInsightSync が伝える。
+// 分かるまでは出せるものとして扱う（設定をオンにできるのはプレミアムだけ。違っていれば分かった時点で書き直す）
+let canShowInsight = true;
+
+/** 気づきを出せるかを伝える。前と変わったら true を返す */
+export const setWidgetInsightAllowed = (allowed: boolean): boolean => {
+  const changed = canShowInsight !== allowed;
+  canShowInsight = allowed;
+  return changed;
+};
+
+// 最後に始めた同期の番号（先に始めた同期が後から古い内容で上書きしないように）
+let latestSyncId = 0;
 
 type StoredWidgetSettings = Partial<Omit<WidgetSettings, 'messageSource' | 'countdownMode'>> & {
   messageSource?: string;
@@ -324,6 +340,19 @@ export const generateWidgetData = async (): Promise<WidgetData | null> => {
       streakDays,
     });
 
+    // 気づきを「今日の視点」に出しているときは、ホームと同じ気づきに差し替える（補足は省き、本人の言葉に場所を使う）
+    let perspective = formattedPerspective;
+    if (canShowInsight) {
+      try {
+        const insight = await resolveTodayInsight(todayStrForRecent);
+        if (insight) {
+          perspective = { emoji: getInsightIcon(insight), mainText: insight.body.trim().replace(/\s*\n\s*/g, '\n') };
+        }
+      } catch (insightError) {
+        console.error('[widgetStorage] 気づきの取得エラー:', insightError);
+      }
+    }
+
     // 日替わりメッセージ
     const dailyMessage = getTodayDailyMessage();
 
@@ -353,9 +382,9 @@ export const generateWidgetData = async (): Promise<WidgetData | null> => {
       lastUpdated: new Date().toISOString(),
 
       // 拡張フィールド
-      perspectiveEmoji: formattedPerspective.emoji,
-      perspectiveMainText: formattedPerspective.mainText,
-      perspectiveSubtext: formattedPerspective.subtext ?? '',
+      perspectiveEmoji: perspective.emoji,
+      perspectiveMainText: perspective.mainText,
+      perspectiveSubtext: perspective.subtext ?? '',
       dailyMessage,
       messageSource,
       recentDiaryTomorrows,
@@ -391,8 +420,11 @@ export const generateWidgetData = async (): Promise<WidgetData | null> => {
  * Android: WidgetBridge モジュールを使用 (SharedPreferences)
  */
 export const syncWidgetData = async (): Promise<boolean> => {
+  const syncId = ++latestSyncId;
   try {
     const widgetData = await generateWidgetData();
+    // 待っている間に新しい同期が始まっていたら、そちらに任せる
+    if (syncId !== latestSyncId) return true;
     if (!widgetData) {
       console.log('[widgetStorage] ウィジェットデータが生成できませんでした');
       return false;

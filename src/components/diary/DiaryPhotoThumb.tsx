@@ -6,6 +6,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { useDiaryPhotoUri } from '../../hooks/useDiaryPhotoUri';
 import type { PhotoAlbum } from '../../services/diaryPhoto';
 import type { DiaryPhoto } from '../../types/diaryPhoto';
+import { getFocusPosition } from '../../utils/photoFrame';
 import { getColors, spacing } from '../../theme';
 
 interface Props {
@@ -27,7 +28,13 @@ const DiaryPhotoThumb: React.FC<Props> = ({ photo, size, album = 'diary' }) => {
       accessibilityLabel="今日の1枚"
     >
       {uriState.status === 'ready' ? (
-        <Image source={{ uri: uriState.uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+        <Image
+          source={{ uri: uriState.uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          contentPosition={getFocusPosition(photo, 1)}
+          transition={120}
+        />
       ) : (
         <Ionicons name="image-outline" size={20} color={themeColors.text.placeholder} />
       )}

@@ -35,7 +35,7 @@ import UpdateModal from './src/components/common/UpdateModal';
 import { useUpdateCheck } from './src/hooks/useUpdateCheck';
 import { getEffectiveToday } from './src/utils/dateUtils';
 import { logAnalyticsEvent, logScreenView } from './src/services/firebase';
-import { useWidgetAppStateSync } from './src/hooks/useWidgetSync';
+import { useWidgetAppStateSync, useWidgetInsightSync } from './src/hooks/useWidgetSync';
 import { syncWidgetData } from './src/utils/widgetStorage';
 import { useFonts, NotoSansJP_400Regular, NotoSansJP_700Bold } from '@expo-google-fonts/noto-sans-jp';
 import { colors, fonts, getColors } from './src/theme';
@@ -91,6 +91,7 @@ function MainNavigator() {
   const widgetSyncReady = !isLoading && !isMigrating && isSetupComplete;
   const didInitialWidgetSyncRef = useRef(false);
   useWidgetAppStateSync(widgetSyncReady);
+  useWidgetInsightSync(widgetSyncReady);
 
   useEffect(() => {
     if (!widgetSyncReady || didInitialWidgetSyncRef.current) return;

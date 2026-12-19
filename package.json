@@ -16,6 +16,7 @@
     "test:time-calculations": "node --test scripts/time-calculations.test.cjs",
     "test:previous-focus": "node --test scripts/previous-focus.test.cjs",
     "test:life-cards-veil": "node --test scripts/life-cards-veil.test.cjs",
+    "test:photo-frame": "node --test scripts/photo-frame.test.cjs",
     "test:life-notes": "node --test scripts/life-notes.test.cjs",
     "ios:preflight": "bash scripts/ios-preflight.sh",
     "start": "expo start",

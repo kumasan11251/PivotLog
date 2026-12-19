@@ -6,7 +6,10 @@
 import { useEffect, useCallback, useRef, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { syncWidgetData } from '../utils/widgetStorage';
+import { useSubscription } from '../contexts/SubscriptionContext';
+import { loadInsightPerspectiveState, subscribeInsightPerspectiveChanged } from '../utils/insightPerspectiveStorage';
+import { subscribeNotesChanged } from '../utils/noteStorage';
+import { setWidgetInsightAllowed, syncWidgetData } from '../utils/widgetStorage';
 
 interface UseWidgetSyncOptions {
   /** 画面フォーカス時に同期するか（デフォルト: true） */
@@ -132,6 +135,36 @@ export const useWidgetAppStateSync = (enabled: boolean = true): void => {
     const subscription = AppState.addEventListener('change', handleAppStateChange);
     return () => {
       subscription.remove();
+    };
+  }, [enabled]);
+};
+
+/**
+ * 気づきを「今日の視点」に出しているとき、ウィジェットも同じ気づきにそろえる hook。
+ * スイッチの切り替え・気づきの追加や編集や削除・課金状態の変化で同期する。
+ *
+ * @param enabled 認証・初期化・移行完了前は false にして同期を抑止する
+ */
+export const useWidgetInsightSync = (enabled: boolean): void => {
+  const { isPremium, isLoading } = useSubscription();
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (setWidgetInsightAllowed(isPremium) && enabled) void syncWidgetData();
+  }, [enabled, isLoading, isPremium]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const unsubscribeSetting = subscribeInsightPerspectiveChanged(() => void syncWidgetData());
+    const unsubscribeNotes = subscribeNotesChanged(() => {
+      // 気づきを出していなければ、ノートの変更はウィジェットに関係しない
+      void loadInsightPerspectiveState().then((state) => {
+        if (state.enabled) void syncWidgetData();
+      });
+    });
+    return () => {
+      unsubscribeSetting();
+      unsubscribeNotes();
     };
   }, [enabled]);
 };

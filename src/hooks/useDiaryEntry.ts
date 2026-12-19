@@ -31,18 +31,21 @@ export interface DiaryFormState {
 
 const EMPTY_FORM: DiaryFormState = { goodTime: '', wastedTime: '', tomorrow: '', previousFocusResult: null };
 
+const normalizedPhoto = (photo: DiaryPhoto | null): DiaryPhoto | null =>
+  photo?.caption === undefined ? photo : { ...photo, caption: photo.caption.trim() };
 const normalized = (form: DiaryFormState): DiaryFormState => ({
   goodTime: form.goodTime.trim(),
   wastedTime: form.wastedTime.trim(),
   tomorrow: form.tomorrow.trim(),
   previousFocusResult: form.previousFocusResult,
   // Firestore に undefined を書けないので、一度も付けていない日は項目ごと持たない
-  ...(form.photo !== undefined ? { photo: form.photo } : {}),
+  ...(form.photo !== undefined ? { photo: normalizedPhoto(form.photo) } : {}),
 });
 const photoId = (form: DiaryFormState) => form.photo?.id ?? null;
 const formsEqual = (a: DiaryFormState, b: DiaryFormState) =>
   a.goodTime === b.goodTime && a.wastedTime === b.wastedTime && a.tomorrow === b.tomorrow &&
-  a.previousFocusResult === b.previousFocusResult && photoId(a) === photoId(b);
+  a.previousFocusResult === b.previousFocusResult && photoId(a) === photoId(b) &&
+  (a.photo?.caption ?? '') === (b.photo?.caption ?? '');
 // 本文も写真も無ければ日記は無い扱い（答えだけでは日記を作らない。本文か写真を足したときに一緒に保存される）
 // 写真だけの日も日記として残す（書けない日の入口になるように）
 const isEmpty = (form: DiaryFormState) => !form.goodTime && !form.wastedTime && !form.tomorrow && !form.photo;
@@ -112,7 +115,18 @@ export const useDiaryEntry = (
       void deleteDiaryPhoto(unsaved.id);
     }
     setFormState(prev => {
-      const next = { ...prev, photo };
+      // 変えたときは、ひとことを残す。空でも '' を入れる（merge 保存で、外した写真のひとことが戻らないように）
+      const next = { ...prev, photo: photo && { ...photo, caption: prev.photo?.caption ?? '' } };
+      formRef.current = next;
+      onFormStateChangeRef.current?.(next);
+      return next;
+    });
+  }, []);
+
+  const setPhotoCaption = useCallback((caption: string) => {
+    setFormState(prev => {
+      if (!prev.photo) return prev;
+      const next = { ...prev, photo: { ...prev.photo, caption } };
       formRef.current = next;
       onFormStateChangeRef.current?.(next);
       return next;
@@ -280,6 +294,7 @@ export const useDiaryEntry = (
     setFieldValue,
     setPreviousFocusResult,
     setPhoto,
+    setPhotoCaption,
     focusedField,
     setFocusedField,
     saveStatus,

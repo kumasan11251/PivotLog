@@ -23,6 +23,23 @@ export const MAX_NOTE_TITLE_LENGTH = 40;
 /** 気づきの本文・気づきのメモ・やりたいことのメモの最大文字数 */
 export const MAX_NOTE_BODY_LENGTH = 2000;
 
+/** 絵文字を選んでいない気づきに、今日の視点・ウィジェットで添える絵文字 */
+export const DEFAULT_INSIGHT_ICON = '💭';
+
+/**
+ * 気づきに付けられる絵文字（先頭は「選んでいない」扱いの既定）。
+ * 古い端末でも出るよう、新しい絵文字は入れない。減らしても、保存済みのものはそのまま出る
+ */
+export const INSIGHT_ICONS: readonly string[] = [
+  DEFAULT_INSIGHT_ICON, '💡', '🌱', '🌸', '🍀', '🍂',
+  '🌊', '🌈', '🌞', '🌙', '⭐', '🔥',
+  '🧭', '🔑', '👣', '📖', '☕', '💤',
+  '🎵', '🎨', '🤝', '💛', '😊', '😌',
+];
+
+/** 気づきの絵文字の最大の長さ（Firestore ルールと同じ） */
+export const MAX_NOTE_ICON_LENGTH = 16;
+
 /** やりたいことの「次の一歩」・記録した一歩の最大文字数（今週の目標のタイトルと同じ） */
 export const MAX_WISH_STEP_LENGTH = 40;
 
@@ -50,6 +67,8 @@ export interface Note {
   body: string;
   /** insight のみ: 本文とは別の任意のメモ。空なら付けない */
   memo?: string;
+  /** insight のみ: 本人が選んだ絵文字。選んでいない（既定の💭）なら付けない */
+  icon?: string;
   /** ISO 8601 */
   createdAt: string;
   /** ISO 8601 */

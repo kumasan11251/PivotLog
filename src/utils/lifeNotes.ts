@@ -5,8 +5,10 @@
 import { calculateTargetDate, calculateTimeLeftAt } from './timeCalculations';
 import type { Note, NoteKind, WishStep } from '../types/note';
 import {
+  DEFAULT_INSIGHT_ICON,
   FREE_NOTE_LIMITS,
   MAX_NOTE_BODY_LENGTH,
+  MAX_NOTE_ICON_LENGTH,
   MAX_NOTE_TITLE_LENGTH,
   MAX_WISH_STEP_LENGTH,
   MAX_WISH_STEPS,
@@ -44,17 +46,25 @@ export interface NoteInput {
   body: string;
   /** 気づきのメモ（やりたいことでは使わない。メモは body） */
   memo?: string;
+  /** 気づきの絵文字（やりたいことでは使わない） */
+  icon?: string;
 }
 
-/** 前後の空白を落とし、文字数の上限で切る。気づきのメモは空なら付けない */
+/** 前後の空白を落とし、文字数の上限で切る。気づきのメモは空なら、絵文字は既定のままなら付けない */
 export const normalizeNoteInput = (kind: NoteKind, input: NoteInput): NoteInput => {
   const memo = kind === 'insight' ? (input.memo ?? '').trim().slice(0, MAX_NOTE_BODY_LENGTH) : '';
+  const icon = kind === 'insight' ? (input.icon ?? '').trim() : '';
+  const hasIcon = !!icon && icon !== DEFAULT_INSIGHT_ICON && icon.length <= MAX_NOTE_ICON_LENGTH;
   return {
     title: kind === 'insight' ? '' : input.title.trim().slice(0, MAX_NOTE_TITLE_LENGTH),
     body: input.body.trim().slice(0, MAX_NOTE_BODY_LENGTH),
     ...(memo ? { memo } : {}),
+    ...(hasIcon ? { icon } : {}),
   };
 };
+
+/** 今日の視点・ウィジェットで気づきに添える絵文字（選んでいなければ💭） */
+export const getInsightIcon = (note: Pick<Note, 'icon'>): string => note.icon || DEFAULT_INSIGHT_ICON;
 
 /** 保存できる内容か（気づきは本文、ほかは短い言葉が必要） */
 export const isNoteInputSavable = (kind: NoteKind, input: NoteInput): boolean => {
@@ -91,6 +101,7 @@ export const buildNewNote = (
     title: normalized.title,
     body: normalized.body,
     ...(normalized.memo ? { memo: normalized.memo } : {}),
+    ...(normalized.icon ? { icon: normalized.icon } : {}),
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
     ...(kind === 'wish' && options.targetAge !== undefined ? { targetAge: options.targetAge } : {}),

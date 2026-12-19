@@ -10,25 +10,13 @@ import {
   loadPerspectiveHistory,
   savePerspectiveHistoryEntry,
 } from '../../utils/storage';
-import { loadNotes, subscribeNotesChanged } from '../../utils/noteStorage';
-import { pickInsightForDay } from '../../utils/insightPerspective';
+import { getInsightIcon } from '../../utils/lifeNotes';
+import { subscribeNotesChanged } from '../../utils/noteStorage';
 import {
-  loadInsightPerspectiveState,
-  saveInsightPerspectiveState,
+  resolveTodayInsight,
   subscribeInsightPerspectiveChanged,
 } from '../../utils/insightPerspectiveStorage';
-
-/** 「今日の視点」に出す自分の気づき */
-interface TodayInsight {
-  body: string;
-  createdAt: string;
-}
-
-/** ISO 8601 の日時を端末の日付（M月D日）にする */
-const formatInsightDate = (iso: string): string => {
-  const date = new Date(iso);
-  return `${date.getMonth() + 1}月${date.getDate()}日`;
-};
+import type { Note } from '../../types/note';
 
 interface PerspectiveSectionProps {
   /** 残り年数 */
@@ -76,7 +64,7 @@ const PerspectiveSection: React.FC<PerspectiveSectionProps> = ({
   const { isPremium, isLoading: isSubscriptionLoading } = useSubscription();
 
   // 自分の気づき（undefined=まだ調べている。調べ終わるまでは中身を見せず、いつもの視点からの入れ替わりを見せない）
-  const [todayInsight, setTodayInsight] = useState<TodayInsight | null | undefined>(undefined);
+  const [todayInsight, setTodayInsight] = useState<Note | null | undefined>(undefined);
   const [insightVersion, setInsightVersion] = useState(0);
   // 課金状態がなかなか読めないときも、いつまでも空にしない
   useEffect(() => {
@@ -96,16 +84,8 @@ const PerspectiveSection: React.FC<PerspectiveSectionProps> = ({
     if (!isReady || isSubscriptionLoading) return;
     let isCancelled = false;
     const selectInsight = async () => {
-      const state = await loadInsightPerspectiveState();
-      if (!isPremium || !state.enabled) {
-        if (!isCancelled) setTodayInsight(null);
-        return;
-      }
-      const insights = (await loadNotes()).filter((note) => note.kind === 'insight' && note.body.trim());
-      const picked = pickInsightForDay(insights.map((note) => note.id), state, date);
-      const note = picked ? insights.find((n) => n.id === picked.noteId) : undefined;
-      if (picked && picked.state !== state) await saveInsightPerspectiveState(picked.state);
-      if (!isCancelled) setTodayInsight(note ? { body: note.body, createdAt: note.createdAt } : null);
+      const note = isPremium ? await resolveTodayInsight(date) : null;
+      if (!isCancelled) setTodayInsight(note);
     };
     void selectInsight();
     return () => {
@@ -199,12 +179,12 @@ const PerspectiveSection: React.FC<PerspectiveSectionProps> = ({
 
       {todayInsight ? (
         <View style={styles.contentContainer}>
-          <Text style={styles.emoji}>💭</Text>
+          <Text style={styles.emoji}>{getInsightIcon(todayInsight)}</Text>
           <Text style={[styles.mainText, { color: themeColors.text.primary }]} numberOfLines={8}>
             {todayInsight.body}
           </Text>
           <Text style={[styles.subtext, { color: themeColors.text.secondary }]}>
-            あなたの気づき・{formatInsightDate(todayInsight.createdAt)}
+            あなたの気づき
           </Text>
         </View>
       ) : (
