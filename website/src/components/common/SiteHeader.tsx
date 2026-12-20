@@ -1,18 +1,38 @@
+import { Download, Menu, X } from 'lucide-react';
 import { Logo } from './Logo';
 import { SITE_PATHS } from '../../lib/site';
 
-// 全ページ共通のヘッダー。Logo（トップへ）＋ グローバルナビ。
-// リンクは同一サイト内の相対パス（SITE_PATHS）を使い、法務ページの絶対URL（LEGAL_URLS）とは混ぜない。
-// ナビ項目は今回「記事一覧」のみ。将来ツール等を足せるよう <nav> 構造にしておく。
+function Links() {
+  return (
+    <nav aria-label="メイン">
+      <a href="/#features">悩み別の使い方</a>
+      <a href="/#plans">料金プラン</a>
+      <a href="/#faq">よくある質問</a>
+      <a href={SITE_PATHS.articles}>読みもの</a>
+    </nav>
+  );
+}
+
 export function SiteHeader() {
   return (
-    <header className="mx-auto flex max-w-container items-center justify-between px-gutter py-6">
+    <header className="site-bar">
       <Logo />
-      <nav aria-label="サイト内ナビゲーション" className="flex items-center gap-x-6 text-sm">
-        <a className="transition hover:text-brand-700" href={SITE_PATHS.articles}>
-          記事一覧
-        </a>
-      </nav>
+      <Links />
+      <a className="download-link" href="/#download"><Download size={16} />無料ダウンロード</a>
+      {/* 記事・法務ページはJavaScriptを配信しないため、開閉はブラウザに任せる */}
+      <details className="menu-toggle" onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }
+      }} onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }} onClick={event => {
+        if (event.target instanceof Element && event.target.closest('a')) event.currentTarget.open = false;
+      }}>
+        <summary aria-label="メニュー"><Menu /><X /></summary>
+        <Links />
+      </details>
     </header>
   );
 }

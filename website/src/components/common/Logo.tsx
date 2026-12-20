@@ -11,7 +11,7 @@ export function Logo({ className = '', markClassName = '', showText = true }: Lo
         alt="PivotLogアプリアイコン"
         className={`h-10 w-10 rounded-[12px] shadow-soft ${markClassName}`}
         height="40"
-        src="/images/app/icon.png"
+        src="/images/app/mark.png"
         width="40"
       />
       {showText ? <span className="font-display text-xl font-semibold tracking-normal">PivotLog</span> : null}

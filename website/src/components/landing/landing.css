@@ -1,0 +1,185 @@
+.site-bar, .landing {
+  --pine: #28584d;
+  --rule: #d8dfd7;
+  color: #223e36;
+}
+.site-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  width: min(89%, 1240px);
+  margin: auto;
+  height: 94px;
+  gap: clamp(28px, 4vw, 64px);
+  font-size: 14px;
+  font-weight: 500;
+}
+.site-bar > a:first-child { margin-right: auto; color: #203f35; gap: 10px }
+.site-bar span { font: bold 29px Georgia, serif; letter-spacing: -.035em }
+.site-bar nav, .landing footer nav { display: flex; gap: clamp(24px, 3vw, 48px) }
+.site-bar nav a:hover, .landing footer nav a:hover, .try:hover { text-decoration: underline; text-underline-offset: 6px }
+.download-link, .try, .kicker, .label, .plans article div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.download-link {
+  background: var(--pine);
+  color: white;
+  border-radius: 30px;
+  padding: 14px 24px;
+}
+.download-link:hover { background: #123f34 }
+.menu-toggle { display: none }
+.landing { background: #fdfbf6 }
+.dawn, #download {
+  background: linear-gradient(180deg, #fffcf5ed, transparent 38%),
+    linear-gradient(90deg, #fffdf7ed, #fffdf7cf 30%, #fffdf722 60%, transparent),
+    url('/images/generated/lake.jpg') center / cover;
+}
+.intro {
+  width: min(82%, 1120px);
+  margin: auto;
+  display: grid;
+  grid-template-columns: 62% 38%;
+  align-items: center;
+  padding: clamp(32px, 3vw, 54px) 0 clamp(68px, 6vw, 110px);
+}
+.kicker, .try { font-size: 14px; font-weight: 600; color: var(--pine); letter-spacing: .07em }
+.kicker::before, .label::before, .label::after { content: ''; width: 36px; height: 1px; background: #749586 }
+.landing h1, .landing h2, .landing h3 { font-family: var(--font-display); font-weight: 600 }
+.landing h1 { font-size: clamp(40px, 4.45vw, 63px); line-height: 1.52; letter-spacing: .04em; margin: 22px 0 }
+.lead { font-size: clamp(14px, 1.17vw, 17px); letter-spacing: .035em; line-height: 2.05; color: #394a43 }
+.stores { display: flex; gap: 14px; margin-top: 34px }
+.stores a { font-family: Arial, sans-serif; white-space: nowrap; background: #151817; border-radius: 10px; width: 166px; justify-content: center; box-shadow: none; padding: 9px 10px; gap: 9px }
+.stores a span span:first-child { font-size: 9px; letter-spacing: .04em; text-transform: none }
+.stores a span span:last-child { font-size: 18px }
+.stores svg { fill: currentColor }
+.try { width: fit-content; margin-top: 22px; letter-spacing: .025em; font-size: 13px }
+.try svg { transition: transform .2s }
+.try:hover svg { transform: translateX(5px) }
+.device {
+  justify-self: center;
+  position: relative;
+  width: clamp(228px, 19.6vw, 290px);
+  padding: 7px;
+  background: #111;
+  border: 2px solid #494943;
+  border-radius: 16% / 7.7%;
+  box-shadow: inset 0 0 0 1px #a8a9a4, 0 2px 1px #191a17, 0 28px 42px -14px #1c302c66, 0 8px 16px #27393030;
+}
+.device img { width: 100%; aspect-ratio: 1320/2868; border-radius: 14% / 6.4%; object-fit: cover; object-position: top }
+.device::after {
+  content: '';
+  position: absolute;
+  background: #090909;
+  top: 3%;
+  left: 36%;
+  width: 28%;
+  height: 3.6%;
+  border-radius: 50px;
+}
+.section { padding: clamp(64px, 6vw, 96px) 6% }
+.label { justify-content: center; gap: 18px; font: 600 12px Arial, sans-serif; text-transform: uppercase; letter-spacing: .23em; color: #547967 }
+.label::before, .label::after { width: 27px; opacity: .65 }
+.landing h2 { text-align: center; font-size: clamp(24px, 2.6vw, 38px); margin: 14px 0 48px; letter-spacing: .055em }
+.tour, .plans { display: grid; max-width: 960px; margin: auto; grid-template-columns: 1fr 1fr; gap: 8%; align-items: center }
+.screen { display: grid; padding: 38px 0; border-radius: 24px; background: linear-gradient(145deg,#ebefe5,#d7e4dc) }
+.screen .device { width: 222px }
+.choices > div, .landing .answer { border-bottom: 1px solid var(--rule) }
+.choices button, .landing .answer summary { display: flex; align-items: center; width: 100%; padding: 24px 0; gap: 16px; text-align: left; cursor: pointer }
+.choices button { font-size: clamp(17px,1.45vw,21px); color: var(--pine) }
+.choices svg:last-child, .landing .answer summary svg { margin-left: auto; flex-shrink: 0 }
+.choices [aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+.choices p, .landing .answer p { padding: 0 0 26px; line-height: 2; color: #485950; font-size: 15px }
+#plans { background: #edf1ea }
+.plans { gap: 20px; align-items: stretch }
+.plans article { padding: clamp(24px,3vw,44px); background: #fffdf8; border-radius: 20px }
+.plans article + article { background: var(--pine); color: white }
+.plans h3 { font-size: 23px }
+.plans p { margin: 12px 0 22px; padding-bottom: 20px; border-bottom: 1px solid #94ab9966; font-size: 14px }
+.plans strong { font: 40px Georgia, serif }
+.plans article div { margin-top: 14px; font-size: 14px }
+.plans svg { width: 17px }
+.note { text-align: center; font-size: 13px; margin-top: 24px }
+.landing .answer { max-width: 800px; margin: auto }
+.landing .answer summary { font-weight: 500; list-style: none }
+.landing .answer summary::-webkit-details-marker { display: none }
+.landing .answer summary::before { content: 'Q'; font: 21px Georgia, serif; color: #547967 }
+.landing .answer[open] svg { transform: rotate(45deg) }
+#download { background-position: center 65%; background-image: linear-gradient(#fffcf5ed,#fffcf5aa),url('/images/generated/lake.jpg') }
+#download .stores { justify-content: center; gap: 32px }
+.stores img { margin: 0 auto 16px; border-radius: 9px }
+.landing footer { display: grid; justify-items: center; gap: 26px; padding: 50px 6%; font-size: 13px }
+.landing footer nav { flex-wrap: wrap; justify-content: center; row-gap: 12px }
+
+@media (max-width: 940px) {
+  .site-bar { height: 76px; gap: 12px; width: 92% }
+  .site-bar span { font-size: 23px }
+  .site-bar img { width: 33px; height: 33px; border-radius: 10px }
+  .site-bar nav { display: none; position: absolute; top: 95%; right: 0; padding: 12px 24px; background: #fffdf7; box-shadow: var(--shadow-card); border-radius: 15px }
+  .site-bar .menu-toggle nav { display: grid; gap: 0 }
+  .site-bar nav a { padding: 14px 30px 14px 0 }
+  .menu-toggle { display: block }
+  .menu-toggle summary { cursor: pointer; list-style: none; padding: 8px 0 8px 4px }
+  .menu-toggle summary::-webkit-details-marker, .menu-toggle:not([open]) svg:last-child, .menu-toggle[open] svg:first-child { display: none }
+  .download-link { font-size: 12px; padding: 11px 14px; gap: 6px }
+  .intro { width: 90% }
+  .tour { gap: 5% }
+}
+@media (max-width: 740px) {
+  .intro, .tour, .plans { grid-template-columns: 1fr; gap: 30px }
+  .intro { text-align: center; padding: 32px 0 44px; width: 96% }
+  .intro h1 { font-size: clamp(30px, 8.7vw, 46px); margin: 15px 0 }
+  .lead { font-size: clamp(11px,3.4vw,15px); letter-spacing: 0 }
+  .kicker, .stores { justify-content: center; font-size: 12px }
+  .kicker::after { content: ''; width: 36px; height: 1px; background: #749586 }
+  .dawn {
+    background: linear-gradient(#fffcf4 0%, #fffaf0 36%, transparent 64%),
+      url('/images/generated/lake.jpg') 77% bottom / auto 63% no-repeat;
+  }
+  .intro .device { width: 204px }
+  .stores, #download .stores { gap: 9px; margin-top: 22px }
+  .stores a { width: min(41vw, 155px); min-height: 48px; padding: 7px 4px; gap: 6px }
+  .stores a span span:first-child { font-size: 8px }
+  .stores a span span:last-child { font-size: 16px }
+  .stores img { display: none }
+  .try { margin: 16px auto 0; font-size: 12px }
+  .landing h2 { margin-bottom: 32px; font-size: min(6.2vw,30px) }
+  .screen { padding: 20px }
+  .screen .device { width: 164px; padding: 5px }
+  .choices button, .landing .answer summary { padding: 18px 0; gap: 10px }
+  .landing .answer summary, .landing .answer p, .choices p { font-size: 14px }
+  .plans { gap: 16px }
+  .plans article div { font-size: 13px }
+  .plans strong { font-size: 32px }
+  .note { font-size: 12px }
+}
+@media (max-width: 370px) {
+  .stores a span span:last-child { font-size: 14px }
+  .download-link svg { display: none }
+  .site-bar { gap: 7px }
+  .site-bar > a:first-child { gap: 5px }
+  .download-link { padding-inline: 9px }
+}
+
+.choices button { line-height: 1.65 }
+.choices svg, .plans svg { flex-shrink: 0 }
+.choices blockquote { border-left: 2px solid #92a992; padding-left: 16px; font-family: var(--font-display); line-height: 1.9 }
+.choices blockquote b { display: block; color: #547967; font-size: 13px }
+.choices .try { margin: 20px 0 24px }
+#wishes { background: #f7f1e5 }
+#wishes h2 { line-height: 1.65 }
+#wishes ol { max-width: 1000px; margin: auto; display: grid; grid-template-columns: repeat(3,1fr); gap: 5%; counter-reset: step }
+#wishes li { counter-increment: step }
+#wishes li::before { content: counter(step, decimal-leading-zero); display: block; font: italic 28px Georgia,serif; color: #547967; border-bottom: 1px solid #c4cbbb; padding-bottom: 12px }
+#wishes h3 { font-size: 20px; margin: 20px 0 10px }
+#wishes li p, .definition { font-size: 15px; line-height: 2 }
+#wishes .try { margin: 36px auto 0 }
+.definition { max-width: 800px; margin: 0 auto 14px; padding-bottom: 24px; border-bottom: 1px solid var(--rule) }
+@media (max-width: 740px) {
+  #wishes ol { grid-template-columns: 1fr; gap: 28px }
+  #wishes h3 { margin: 12px 0 6px }
+  .tour { gap: 14px }
+}

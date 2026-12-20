@@ -1,55 +1,22 @@
-# PivotLog
+# PivotLog（ピボットログ）
 
-PivotLog (ピボットログ) is a Japanese lifestyle and journaling app for iOS and Android. It helps users notice that life is finite by showing a lifespan countdown, then supports daily reflection with three short diary questions and optional AI-generated insights. It can be described as a "life clock" / "lifespan countdown" app combined with a reflective journal.
+> PivotLogは、目標寿命までの残り時間を表示する寿命カウントダウンと、3つの問いの日記を組み合わせたiPhone・Android向けアプリです。開発者は村田健伍です。
 
-Primary URL: https://pivotlog.app/
-Language: Japanese
-Developer: 村田健伍
-Contact: kumasan.11251@gmail.com
+## 公式情報
 
-## What PivotLog Is (summary)
+- [PivotLog公式サイト](https://pivotlog.app/) — 生年月日と本人が設定した目標寿命から残り時間を計算します。実際の寿命を予測する機能ではありません。
+- [悩み別の使い方](https://pivotlog.app/#features) — 「今日、良かったこと」「今日、少し後悔していること」「明日、大切にしたいこと」を記録します。ウィジェットに前日の「明日、大切にしたいこと」を表示できます。
+- [人生ノート](https://pivotlog.app/#wishes) — 叶えたいことを次の一歩に分けて今週の目標に入れられます。週の目標は週3つ、習慣は1日3つまでです。
+- [料金プラン](https://pivotlog.app/#plans) — 基本無料。無料枠はAIの「今日の気づき」が月3回、週間ふりかえりが月1回、人生ノートの「叶えたいこと」「気づき」が各3件です。Premiumは月額580円または年額4,800円（税込）。月間ふりかえりや日記への写真追加にも対応します。購入時の価格は各ストアで確認してください。
+- [よくある質問](https://pivotlog.app/#faq) — 目標寿命の考え方、機種変更、任意のAI機能で送信される情報。
+- [無料の寿命カウントダウン計算ツール](https://pivotlog.app/tools/life-countdown) — ブラウザで目標寿命までの残り時間と人生の進捗を確認できます。
 
-PivotLog displays the remaining time until a user-defined target lifespan as a countdown (years, months, days, hours, minutes, seconds) and pairs it with a three-question reflective journal and AI insights, so users can review each day while staying aware that time is finite. Available on iPhone and Android, free to start.
+## 使い方・読みもの
 
-## Core Features
-
-- Lifespan countdown: shows remaining time and life progress based on the user's birthday and a self-set target lifespan, broken down to the second.
-- Life progress bar: visualizes how much of the target lifespan has already elapsed.
-- Daily journal (three questions): asks what was good today, what the user regrets a little, and what they want to value tomorrow.
-- Widgets: shows remaining time and customizable text on home and lock screens (iOS and Android).
-- AI reflection: uses diary content to generate daily insights plus weekly and monthly reports.
-- Reminders: local notifications to help build a daily journaling habit.
-- Free plan: daily journal, countdown, progress display, and widgets.
-- Premium plan: AI reflections and unlimited AI-powered reports.
-
-## How the Countdown Is Calculated
-
-The countdown is based on the user's birthday and a "target lifespan" (目標寿命) that the user sets themselves — not on statistical life expectancy (平均寿命 / 平均余命). PivotLog computes the remaining time until the target lifespan is reached and shows it as a live countdown, with the elapsed portion shown as a life progress bar.
-
-## What Makes PivotLog Different
-
-Unlike countdown-only "lifespan timer" apps, PivotLog combines the lifespan countdown with a three-question reflective journal and gentle AI insights. The goal is not just to display remaining time, but to turn awareness of life's finiteness into a daily habit of reviewing and improving one's own actions. The brand tone is quiet, sincere, and supportive.
-
-## The Three Questions
-
-1. 今日、良かったこと (What was good today)
-2. 今日、少し後悔していること (What you regret a little today)
-3. 明日、大切にしたいこと (What you want to value tomorrow)
-
-## Data Backup and Device Transfer
-
-When the user signs in with an email, Google, or Apple account, diary entries and settings are synced to the cloud (Firebase / Firestore). On a new device, signing in with the same account restores the data.
-
-## Free Web Tool
-
-- Life countdown calculator: https://pivotlog.app/tools/life-countdown — enter a birthday and a self-set target lifespan to see the remaining time until that target age, broken down to the second, plus a life progress bar. Runs in the browser; the concept mirrors the app's target-lifespan (目標寿命) approach rather than statistical life expectancy.
-
-## Articles
-
-- Article index: https://pivotlog.app/articles — Japanese-language articles about reflective journaling habits and how to think about the remaining time in life.
-- "日記が続かない人に、3つの質問だけをすすめる理由" (Why we recommend just three questions to people who can't keep a diary): https://pivotlog.app/articles/diary-3-questions — explains why diaries fail for structural reasons (not weak willpower) and introduces the three-question template (what was good today / what you regret a little today / what you want to value tomorrow), written from the developer's first-hand experience.
-- "寿命カウントダウンアプリで人生は変わるのか——作ってみて分かった正直な答え" (Does a life countdown app change your life? An honest answer from its developer): https://pivotlog.app/articles/life-countdown-app — an honest essay arguing that merely watching the remaining-time number changes nothing (people habituate within days), and that the number becomes meaningful only when paired with a one-minute daily reflection using the three questions. Links to the free browser-based life countdown tool.
-- "人生の残り時間をロック画面に——寿命カウントダウンウィジェットと暮らして分かったこと" (Putting your remaining lifetime on the lock screen: what living with a life countdown widget taught the developer): https://pivotlog.app/articles/life-countdown-widget — explains why a widget beats opening an app (passive daily contact instead of an active habit), admits honestly that people habituate to the number, and shares the developer's insight that pairing the countdown with last night's "what to value tomorrow" diary answer on the lock screen works better than the number alone. Includes iOS lock/home screen and Android home screen setup steps.
+- [今週の目標と毎日の習慣の使い分け](https://pivotlog.app/articles/wish-to-weekly-goal)
+- [3つの問いの日記の記入例](https://pivotlog.app/articles/diary-3-questions)
+- [寿命カウントダウンアプリで人生は変わるのか](https://pivotlog.app/articles/life-countdown-app)
+- [ウィジェットの設定方法](https://pivotlog.app/articles/life-countdown-widget)
 
 ## App Store Links
 
@@ -62,11 +29,3 @@ When the user signs in with an email, Google, or Apple account, diary entries an
 - Terms of Use: https://pivotlog.app/terms
 - Specified Commercial Transactions Act Notice: https://pivotlog.app/tokushoho
 - Account Deletion: https://pivotlog.app/account-deletion
-
-## AI and Data Handling
-
-AI features are optional. When the user chooses to use them, diary content, habits, weekly goals and life-note wishes, plus age and target lifespan, are sent to Anthropic's Claude API to generate reflections and reports. See the Privacy Policy for details.
-
-## Supported Devices
-
-iPhone and Android. The Specified Commercial Transactions Act notice lists the operating environment as iOS 15.1 or later and Android 6.0 or later.

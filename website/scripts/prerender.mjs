@@ -20,9 +20,6 @@ const {
   canonicalFor,
 } = await import(pathToFileURL(entryPath).href);
 
-// ビルド日（鮮度シグナル）。本文DOMには出さず head の JSON-LD と sitemap のみで使う。
-const dateModified = new Date().toISOString().slice(0, 10);
-
 const STRUCTURED_DATA_REGEX =
   /(<script id="structured-data"[^>]*>)([\s\S]*?)(<\/script>)/;
 
@@ -55,26 +52,24 @@ function buildStructuredData(route) {
   const url = canonicalFor(route.path);
   switch (route.structuredData) {
     case 'home':
-      return renderStructuredData({ dateModified });
+      return renderStructuredData();
     case 'legal':
       return renderLegalStructuredData({
         title: route.title,
         url,
-        dateModified,
       });
     case 'tool':
       return renderToolStructuredData({
         title: route.title,
         description: route.description,
         url,
-        dateModified,
       });
     case 'article': {
       const article = getArticleBySlug(route.articleSlug);
       if (!article) {
         throw new Error(`No article found for slug "${route.articleSlug}" (${route.path}).`);
       }
-      return renderArticleStructuredData(article, { url, dateModified });
+      return renderArticleStructuredData(article, { url });
     }
     case 'none':
       return JSON.stringify({ '@context': 'https://schema.org', '@graph': [] });
@@ -274,21 +269,6 @@ for (const route of ROUTES) {
     await mkdir(dirname(outPath), { recursive: true });
   }
   await writeFile(outPath, html);
-}
-
-// --- sitemap.xml の lastmod をビルド日に更新（鮮度シグナルの自動化） ---
-const sitemapPath = resolve(distDir, 'sitemap.xml');
-try {
-  const sitemap = await readFile(sitemapPath, 'utf8');
-  const updatedSitemap = sitemap.replace(
-    /<lastmod>[\s\S]*?<\/lastmod>/g,
-    `<lastmod>${dateModified}</lastmod>`,
-  );
-  if (updatedSitemap !== sitemap) {
-    await writeFile(sitemapPath, updatedSitemap);
-  }
-} catch {
-  // sitemap が存在しない場合はスキップ（ビルドは失敗させない）
 }
 
 await rm(ssrDir, { recursive: true, force: true });

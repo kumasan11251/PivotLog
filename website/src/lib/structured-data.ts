@@ -58,8 +58,8 @@ function appNode(dateModified?: string) {
     name: SITE_METADATA.name,
     applicationCategory: 'LifestyleApplication',
     operatingSystem: SITE_METADATA.operatingSystem,
-    description:
-      'PivotLogは、寿命カウントダウン、3つの問いの日記、ウィジェット、AIによる日次・週次・月次の振り返りを備えたライフログアプリです。',
+    alternateName: 'ピボットログ',
+    description: SITE_METADATA.description,
     url: SITE_METADATA.url,
     inLanguage: SITE_METADATA.inLanguage,
     image: SITE_METADATA.image,
