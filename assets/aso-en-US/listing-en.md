@@ -72,8 +72,11 @@ PivotLog now speaks English. You can switch between English and Japanese in Sett
 
 ## Screenshots
 
-1. See the time you have（ホームの人生時計）
-2. Three questions, one minute a day（日記入力）
-3. A gentle question to take into tomorrow（AIの気づき）
-4. Keep what you want to do, and take one step（人生ノート）
-5. Look back on your week（週間ふりかえり）
+`app-store/`（1320×2868）と `google-play/`（1080×1920）。`source/` のアプリ画面から `node scripts/store-screenshots-en.cjs` で合成する。
+日記は架空の内容、AIの文章は本番のAIが実際に返したもの。
+
+1. 2,245 weeks left. What matters most?（ホームの人生時計・週表示）
+2. Look back on today, one line at a time.（日記入力）
+3. Write a few words. Get one good question.（AIの気づき）
+4. Turn “someday” into a next step.（人生ノート）
+5. See what made your week good.（週間ふりかえり）

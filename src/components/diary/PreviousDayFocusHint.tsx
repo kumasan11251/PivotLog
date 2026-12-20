@@ -59,7 +59,7 @@ const PreviousDayFocusHint: React.FC<PreviousDayFocusHintProps> = ({
     return null;
   }
 
-  const quote = `「${text}」`;
+  const quote = t('quoted', { text });
   const expanded = expandedFor === text;
   // 省略なしで描画した場合の総行数（非表示の計測用Textから取得）
   const totalLines = measured?.text === text ? measured.lines : null;

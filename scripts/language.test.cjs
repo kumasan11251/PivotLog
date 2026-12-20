@@ -70,9 +70,12 @@ test('first supported language wins independently of region', () => {
 });
 test('all dictionary entries are nonempty with matching variables and complete plurals', () => {
   const variables = text => text.match(/{{\w+}}/g)?.sort() ?? [];
+  // 英語は「Add as a goal」のように週の名前を省くほうが自然な文。省いてよいのは {{week}} だけ
+  const withoutWeek = ['goalSaved', 'goalAdd', 'goalAddLabel', 'goalFull', 'goalPlace'];
   for (const key of Object.keys(ja)) {
     assert.ok(ja[key].trim() && en[key]?.trim(), key);
-    assert.deepEqual(variables(ja[key]), variables(en[key]), key);
+    const expected = variables(ja[key]).filter(v => !(withoutWeek.includes(key) && v === '{{week}}'));
+    assert.deepEqual(expected, variables(en[key]), key);
     if (ja[key].includes('{{count}}')) {
       for (const suffix of ['one', 'other']) {
         assert.deepEqual(variables(ja[key]), variables(en[key + '_' + suffix]));

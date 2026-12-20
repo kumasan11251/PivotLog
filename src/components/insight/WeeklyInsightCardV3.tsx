@@ -1,4 +1,5 @@
 import { useCopy } from '../../i18n';
+import { EN_MONTHS } from '../../i18n/dates';
 /**
  * WeeklyInsightCardV3 - 週次インサイトV3詳細表示カード
  * 3項目構成：良かったこと／変えたいこと／来週、やりとげたいこと
@@ -53,10 +54,11 @@ interface WeeklyInsightCardV3Props {
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-/** 引用の日付を M/D に */
-function formatQuoteDate(dateStr: string): string {
+/** 引用の日付を M/D に（英語は Dec 18） */
+function formatQuoteDate(dateStr: string, english: boolean): string {
   const parts = dateStr.split('-').map(Number);
   if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return '';
+  if (english) return `${EN_MONTHS[parts[1] - 1] ?? ''} ${parts[2]}`.trim();
   return `${parts[1]}/${parts[2]}`;
 }
 
@@ -66,6 +68,7 @@ const newGoalId = () => `${Date.now()}_${Math.random().toString(36).slice(2)}`;
  * 良かったこと／変えたいこと の1項目（見出し＋本文＋引用）
  */
 const SectionCard: React.FC<{ section: WeeklyInsightSectionV3 }> = ({ section }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   return (
@@ -82,11 +85,11 @@ const SectionCard: React.FC<{ section: WeeklyInsightSectionV3 }> = ({ section })
         <View style={[styles.quotes, { borderTopColor: themeColors.border }]}>
           {section.quotes.map((quote, index) => (
             <View key={`${quote.date}-${index}`} style={styles.quoteRow}>
-              <Text style={[styles.quoteDate, { color: themeColors.text.secondary }]}>
-                {formatQuoteDate(quote.date)}
+              <Text style={[styles.quoteDate, english && styles.quoteDateEnglish, { color: themeColors.text.secondary }]}>
+                {formatQuoteDate(quote.date, english)}
               </Text>
               <SelectableText style={[styles.quoteText, { color: themeColors.text.secondary }]}>
-                「{quote.quote}」
+                {t('quoted', { text: quote.quote })}
               </SelectableText>
             </View>
           ))}
@@ -421,6 +424,9 @@ const styles = StyleSheet.create({
     fontSize: fonts.size.insightSub,
     fontFamily: fonts.family.regular,
     lineHeight: fonts.lineHeight.insightSub,
+  },
+  quoteDateEnglish: {
+    width: 56,
   },
   quoteText: {
     flex: 1,

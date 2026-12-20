@@ -297,7 +297,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
                 {insight.valueDiscovery.primaryValue.evidence.slice(0, 2).map((ev, idx) => (
                   <View key={idx} style={[styles.quoteContainer, quoteContainerStyle]}>
                     <SelectableText style={[styles.evidenceText, { color: themeColors.text.primary }]}>
-                      「{ev}」
+                      {t('quoted', { text: ev })}
                     </SelectableText>
                   </View>
                 ))}
@@ -516,6 +516,7 @@ const StorylinePhaseItem: React.FC<StorylinePhaseItemProps> = ({
   themeColors,
   isDark,
 }) => {
+  const { t } = useCopy();
   // phaseがundefinedの場合は何も表示しない
   if (!phase) {
     return null;
@@ -549,7 +550,7 @@ const StorylinePhaseItem: React.FC<StorylinePhaseItemProps> = ({
         {phase.keyQuote && (
           <View style={[styles.quoteContainer, isDark ? styles.quoteContainerDark : styles.quoteContainerLight]}>
             <SelectableText style={[styles.storylineQuote, { color: themeColors.text.primary }]}>
-              「{phase.keyQuote}」
+              {t('quoted', { text: phase.keyQuote })}
             </SelectableText>
           </View>
         )}

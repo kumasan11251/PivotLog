@@ -52,7 +52,7 @@ const CountdownDisplay: React.FC<CountdownDisplayProps> = ({ timeLeft, mode }) =
               {(timeLeft.totalYears % 1).toFixed(8).substring(1)}
             </Text>
           </Text>
-          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('yr')}</Text>
+          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('countYears')}</Text>
         </View>
       </View>
     );
@@ -68,7 +68,7 @@ const CountdownDisplay: React.FC<CountdownDisplayProps> = ({ timeLeft, mode }) =
               {(timeLeft.totalWeeks % 1).toFixed(6).substring(1)}
             </Text>
           </Text>
-          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('wk')}</Text>
+          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('countWeeks')}</Text>
         </View>
       </View>
     );
@@ -84,7 +84,7 @@ const CountdownDisplay: React.FC<CountdownDisplayProps> = ({ timeLeft, mode }) =
             {(timeLeft.totalDays % 1).toFixed(5).substring(1)}
           </Text>
         </Text>
-        <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('d')}</Text>
+        <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('countDays')}</Text>
       </View>
     </View>
   );
