@@ -94,5 +94,39 @@
     "eslint-plugin-react-native": "^5.0.0",
     "typescript": "~5.9.2"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.14.7"
+    },
+    "@expo/plist": {
+      "@xmldom/xmldom": "0.8.15"
+    },
+    "@expo/cli": {
+      "tar": "8.1.10",
+      ".": "54.0.28"
+    },
+    "@expo/metro-config": {
+      "postcss": "^8.5.23",
+      "minimatch": "11.0.19"
+    },
+    "css-select": {
+      "css-what": "8.1.0"
+    },
+    "@react-native/dev-middleware": {
+      "chromium-edge-launcher": "2.0.1"
+    },
+    "babel-plugin-istanbul": {
+      "test-exclude": "8.0.0"
+    },
+    "glob": "14.0.9",
+    "metro": "0.83.8",
+    "uuid": "11.1.1",
+    "minimatch@^9": "11.0.19",
+    "minimatch@^10": "11.0.19",
+    "concurrently": {
+      "shell-quote": "^1.8.5"
+    },
+    "semver@7.7.2": "7.8.6"
+  }
 }
