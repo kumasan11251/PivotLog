@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, ScrollView } from 'react-native';
 import { useNavigation, useFocusEffect, useIsFocused } from '@react-navigation/native';
@@ -53,6 +54,7 @@ interface HomeContentProps {
  */
 const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
   const navigation = useNavigation<HomeScreenNavigationProp>();
+  const { t, english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const insets = useSafeAreaInsets();
@@ -228,7 +230,9 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
   }, [navigation, dayStartHour]);
 
   // 今日の日付とストリーク情報
-  const todayDate = getTodayDateString();
+  const todayDate = english
+    ? new Date().toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' })
+    : getTodayDateString();
   const effectiveToday = getEffectiveToday(dayStartHour);
 
   // 週末のふりかえり（日曜のステップカード。月曜は先週が未生成のときだけ1行版）
@@ -296,7 +300,7 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
         />
       )}
       <ScreenHeader
-        title="ホーム"
+        title={t('home')}
         transparent
         showBorder={false}
         rightAction={{
@@ -358,7 +362,7 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
                 <LifeCardVeil
                   progress={lifeCardsVeil.veilProgress}
                   isVeiled={lifeCardsVeil.isVeiled}
-                  hint="タップして見る"
+                  hint={english ? 'Tap to view' : 'タップして見る'}
                   onReveal={lifeCardsVeil.reveal}
                 />
               )}
@@ -379,7 +383,7 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
                 <LifeCardVeil
                   progress={lifeCardsVeil.veilProgress}
                   isVeiled={lifeCardsVeil.isVeiled}
-                  hint="タップして見る"
+                  hint={english ? 'Tap to view' : 'タップして見る'}
                   onReveal={lifeCardsVeil.reveal}
                 />
               )}
@@ -436,7 +440,7 @@ const HomeContent: React.FC<HomeContentProps> = ({ isActive = true }) => {
             onPress={handleNavigateToDiaryEntry}
             activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel={hasTodayEntry ? '今日の記録を見る' : '今日を記録する'}
+            accessibilityLabel={hasTodayEntry ? t('view') : t('write')}
           >
             {hasTodayEntry ? (
               <Feather name="edit-3" size={24} color={themeColors.text.inverse} />

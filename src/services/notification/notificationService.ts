@@ -9,13 +9,23 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ReminderSettings, NotificationMessage } from '../../types/reminder';
 import { DEFAULT_REMINDER_SETTINGS } from '../../types/reminder';
-import { DAILY_REMINDER_MESSAGES, getMessageByDate, getScheduledReminderMessage } from './messages';
+import { generationLanguage } from '../../i18n';
+import { EN_DAILY, visibleQuote, DAILY_REMINDER_MESSAGES, getMessageByDate, getScheduledReminderMessage } from './messages';
 import { logAnalyticsEvent } from '../firebase';
 
 const REMINDER_SETTINGS_KEY = '@pivot_log_reminder_settings';
 const DAILY_REMINDER_IDENTIFIER = 'daily-reminder';
 const DAILY_REMINDER_BACKUP_PREFIX = 'pivot_log_reminder_backup_';
 const BACKUP_DAYS = 7;
+
+// Serialize language switches, diary saves and changes to reminder settings. An earlier
+// failure must not prevent a later change from applying.
+let pending: Promise<void> = Promise.resolve();
+function serializeReminder<T>(work: () => Promise<T>): Promise<T> {
+  const result = pending.then(work);
+  pending = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 type DailyReminderTrigger = {
   type: Notifications.SchedulableTriggerInputTypes.DAILY;
@@ -92,7 +102,7 @@ export const requestNotificationPermissions = async (): Promise<boolean> => {
   // Android用のチャンネル設定
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'リマインダー',
+      name: generationLanguage() === 'en' ? 'Reminders' : 'リマインダー',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#8B9D83',
@@ -143,22 +153,20 @@ export const loadReminderSettings = async (): Promise<ReminderSettings> => {
 /**
  * 毎日のリマインダー通知をスケジュール
  */
-export const scheduleDailyReminder = async (
+const scheduleDaily = async (
   hour: number,
   minute: number,
   message?: NotificationMessage
 ): Promise<string | null> => {
   try {
-    // 既存のリマインダーをキャンセル
-    await cancelDailyReminder();
-
-    const notificationMessage = message || getMessageByDate(DAILY_REMINDER_MESSAGES);
+    const language = generationLanguage();
+    const notificationMessage = message || getMessageByDate(language === 'en' ? EN_DAILY : DAILY_REMINDER_MESSAGES);
 
     const identifier = await Notifications.scheduleNotificationAsync({
       content: {
         title: notificationMessage.title,
         body: notificationMessage.body,
-        data: { type: 'daily_reminder', personalized: 0 },
+        data: { type: 'daily_reminder', personalized: 0, language },
         badge: 1,
       },
       trigger: {
@@ -181,7 +189,7 @@ export const scheduleDailyReminder = async (
 /**
  * 毎日のリマインダーをキャンセル
  */
-export const cancelDailyReminder = async (): Promise<void> => {
+const cancelDaily = async (): Promise<void> => {
   try {
     await Notifications.cancelScheduledNotificationAsync(DAILY_REMINDER_IDENTIFIER);
     // バックアップ DATE trigger も全てキャンセル
@@ -200,9 +208,15 @@ export const cancelDailyReminder = async (): Promise<void> => {
 /**
  * すべてのスケジュール済み通知をキャンセル
  */
-export const cancelAllScheduledNotifications = async (): Promise<void> => {
-  await Notifications.cancelAllScheduledNotificationsAsync();
-};
+export const cancelAllScheduledNotifications = () =>
+  serializeReminder(() => Notifications.cancelAllScheduledNotificationsAsync());
+
+export const cancelDailyReminder = () => serializeReminder(cancelDaily);
+export const scheduleDailyReminder = (hour: number, minute: number, message?: NotificationMessage) =>
+  serializeReminder(async () => {
+    await cancelDaily();
+    return scheduleDaily(hour, minute, message);
+  });
 
 /**
  * スケジュール済みの通知を取得
@@ -263,69 +277,89 @@ export const updateReminderSchedule = async (settings: ReminderSettings): Promis
  * アプリ起動時にリマインダーを再スケジュール
  * （アプリ再インストール後などに必要）
  */
-export const initializeReminder = async (): Promise<void> => {
+export const initializeReminder = () => serializeReminder(async () => {
   const settings = await loadReminderSettings();
-
-  if (!settings.enabled) return;
-
-  const hasPermission = await checkNotificationPermissions();
-  if (!hasPermission) return;
-
-  // 既存のスケジュール済み通知を確認
+  if (!settings.enabled || !await checkNotificationPermissions()) return;
+  const language = generationLanguage();
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-  const existingReminder = scheduled.find(
-    (n) => n.identifier === DAILY_REMINDER_IDENTIFIER
-  );
+  const identifiers = [DAILY_REMINDER_IDENTIFIER, ...Array.from({ length: BACKUP_DAYS - 1 },
+    (_, i) => `${DAILY_REMINDER_BACKUP_PREFIX}${i + 2}`)];
+  const ours = scheduled.filter(n => identifiers.includes(n.identifier));
+  const first = ours.find(n => n.identifier === DAILY_REMINDER_IDENTIFIER);
+  const { hour, minute } = settings;
+  if (!ours.length) {
+    await scheduleDaily(hour, minute);
+    return;
+  }
 
-  // バックアップ DATE trigger の整理（早期リターンの前に実行）
-  const backupIdentifiers = Array.from({ length: BACKUP_DAYS - 1 }, (_, i) =>
-    `${DAILY_REMINDER_BACKUP_PREFIX}${i + 2}`
-  );
-  const existingBackups = scheduled.filter(
-    (n) => backupIdentifiers.includes(n.identifier)
-  );
-
-  if (existingReminder) {
-    // 既にスケジュール済み — ただし設定時刻が変更されていないか確認する
-    const trigger = existingReminder.trigger;
-    const isTimeChanged = (() => {
-      if (isDailyReminderTrigger(trigger)) {
-        return trigger.hour !== settings.hour || trigger.minute !== settings.minute;
-      }
-      if (isDateReminderTrigger(trigger)) {
-        const scheduledDate = new Date(trigger.date);
-        return scheduledDate.getHours() !== settings.hour || scheduledDate.getMinutes() !== settings.minute;
-      }
-      return false;
-    })();
-
-    if (!isTimeChanged) {
-      // 時刻が一致 → メインはそのまま維持
-      // 時刻が不一致のバックアップのみキャンセル
-      for (const backup of existingBackups) {
-        const backupTrigger = backup.trigger;
-        if (isDateReminderTrigger(backupTrigger)) {
-          const backupDate = new Date(backupTrigger.date);
-          if (backupDate.getHours() !== settings.hour || backupDate.getMinutes() !== settings.minute) {
-            await Notifications.cancelScheduledNotificationAsync(backup.identifier);
-          }
-        }
-      }
-      return;
+  // 翌日分が鳴ったあとで予備だけが残っている → 毎日くり返す通知に戻す。
+  // 予備のままだと7日目で通知が途切れる。先に予約し、できたときだけ予備を消す
+  if (!first) {
+    if (await scheduleDaily(hour, minute)) {
+      for (const backup of ours) await Notifications.cancelScheduledNotificationAsync(backup.identifier);
     }
-    // 時刻が変更されている → 再スケジュールが必要（下に続く）
+    return;
   }
 
-  // バックアップ DATE trigger がある場合は全てキャンセル（メインの DAILY に統合するため）
-  for (const backup of existingBackups) {
-    await Notifications.cancelScheduledNotificationAsync(backup.identifier);
+  // A repeating daily trigger has no weekend flag.
+  const repeating = first.content.data?.weekend === undefined &&
+    !isDateReminderTrigger(first.trigger) && ours.length === 1;
+  if (repeating) {
+    const trigger = first.trigger;
+    const timeChanged = isDailyReminderTrigger(trigger) &&
+      (trigger.hour !== hour || trigger.minute !== minute);
+    if (timeChanged || (first.content.data?.language ?? 'ja') !== language) {
+      await scheduleDaily(hour, minute);
+    }
+    return;
   }
 
-  // スケジュールが存在しない or 時刻変更あり → DAILY で新規スケジュール
-  await scheduleDailyReminder(settings.hour, settings.minute);
-};
+  for (const item of ours) {
+    const offset = identifiers.indexOf(item.identifier) + 1;
+    const data = item.content.data ?? {};
+    const trigger = item.trigger;
+    const fireAt = typeof data.fireAt === 'number' ? data.fireAt
+      : isDateReminderTrigger(trigger) ? trigger.date
+      : isRecord(trigger) && 'value' in trigger && typeof trigger.value === 'number' ? trigger.value : null;
+    // Older iOS interval triggers have no absolute date. The original day-one
+    // reminder, if pending, is due today or tomorrow at the configured time.
+    const target = fireAt == null ? new Date() : new Date(fireAt);
+    if (fireAt == null) {
+      target.setHours(hour, minute, 0, 0);
+      const next = target.getTime() > Date.now() ? 0 : 1;
+      const earliest = Math.min(...ours.map(n => identifiers.indexOf(n.identifier) + 1));
+      target.setDate(target.getDate() + next + offset - earliest);
+    }
+    if (!Number.isFinite(target.getTime()) || target.getTime() <= Date.now()) continue;
+    const timeChanged = target.getHours() !== hour || target.getMinutes() !== minute;
+    if (!timeChanged && (data.language ?? 'ja') === language && (settings.quoteTomorrow || !data.personalized)) continue;
+    target.setHours(hour, minute, 0, 0);
+    if (target.getTime() <= Date.now()) continue;
+    const quote = settings.quoteTomorrow && data.personalized ? visibleQuote(item.content.body) : undefined;
+    const streak = typeof data.streakDays === 'number' ? data.streakDays : 0;
+    await scheduleOneTime(offset, target, language, quote, streak);
+  }
+});
 
-// 日記保存後の再スケジュールに渡すオプション
+async function scheduleOneTime(offset: number, target: Date, language: 'ja' | 'en', tomorrowText?: string, streakDays = 0) {
+  const { message, personalized, weekend } = getScheduledReminderMessage(offset, target, {
+    english: language === 'en', tomorrowText, streakDays,
+  });
+  // Reuse the same OS identifier. A failed replacement leaves the previous request
+  // available for a retry, without marking the entire batch as translated.
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      ...message,
+      data: { type: 'daily_reminder', personalized: personalized ? 1 : 0, weekend: weekend ? 1 : 0,
+        language, fireAt: target.getTime(), streakDays: offset === 1 ? streakDays : 0 },
+      badge: 1,
+    },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: target },
+    identifier: offset === 1 ? DAILY_REMINDER_IDENTIFIER : `${DAILY_REMINDER_BACKUP_PREFIX}${offset}`,
+  });
+  return personalized;
+}
+
 export interface RescheduleOptions {
   /** 保存した日記の「明日、大切にしたいこと」。翌日分の通知本文への引用に使う */
   tomorrowText?: string;
@@ -344,9 +378,9 @@ export interface RescheduleOptions {
  * （時刻後の保存を DAILY に戻すと、翌日分の DATE と重なって二重通知になるため）。
  * 文言は日別に出し分ける: 1日目=引用または実streak値、2〜7日目=復帰文言
  */
-export const cancelTodayReminderAndReschedule = async (
+export const cancelTodayReminderAndReschedule = (
   options: RescheduleOptions = {}
-): Promise<void> => {
+): Promise<void> => serializeReminder(async () => {
   try {
     const settings = await loadReminderSettings();
     if (!settings.enabled) return;
@@ -354,7 +388,7 @@ export const cancelTodayReminderAndReschedule = async (
     const hasPermission = await checkNotificationPermissions();
     if (!hasPermission) return;
 
-    await cancelDailyReminder();
+    await cancelDaily();
 
     // 引用が使えない場合のみ streak を算出する（保存のたびの全件読み込みを避ける）
     const tomorrowText = settings.quoteTomorrow ? options.tomorrowText?.trim() : undefined;
@@ -369,36 +403,14 @@ export const cancelTodayReminderAndReschedule = async (
 
     // DATE trigger は1回限りのため、アプリを開かない期間をカバーするために
     // 翌日〜7日後の DATE trigger を個別にスケジュールする
+    const language = generationLanguage();
     let hasPersonalized = false;
     for (let i = 1; i <= BACKUP_DAYS; i++) {
       const targetDate = new Date();
       targetDate.setDate(targetDate.getDate() + i);
       targetDate.setHours(settings.hour, settings.minute, 0, 0);
 
-      const { message, personalized, weekend } = getScheduledReminderMessage(i, targetDate, {
-        tomorrowText,
-        streakDays,
-      });
-      if (personalized) hasPersonalized = true;
-
-      const identifier = i === 1
-        ? DAILY_REMINDER_IDENTIFIER
-        : `${DAILY_REMINDER_BACKUP_PREFIX}${i}`;
-
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: message.title,
-          body: message.body,
-          // weekend: 日曜の週末版。タップ時はホーム（週末のふりかえりカード）に着地させる
-          data: { type: 'daily_reminder', personalized: personalized ? 1 : 0, weekend: weekend ? 1 : 0 },
-          badge: 1,
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: targetDate,
-        },
-        identifier,
-      });
+      if (await scheduleOneTime(i, targetDate, language, tomorrowText, streakDays)) hasPersonalized = true;
     }
 
     logAnalyticsEvent('reminder_scheduled', { personalized: hasPersonalized ? 1 : 0 });
@@ -406,7 +418,7 @@ export const cancelTodayReminderAndReschedule = async (
   } catch (error) {
     console.error('リマインダーの再スケジュールに失敗:', error);
   }
-};
+});
 
 /**
  * アプリバッジ数を設定

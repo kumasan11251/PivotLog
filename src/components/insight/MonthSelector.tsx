@@ -1,3 +1,5 @@
+import { periodLabel, monthYear } from '../../i18n/dates';
+import { useCopy } from '../../i18n';
 /**
  * MonthSelector - 月選択ナビゲーションコンポーネント
  *
@@ -53,9 +55,13 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
   onNext,
   canGoNext,
 }) => {
+  const { english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
-  const { yearMonth, dateRange } = formatMonthDisplay(monthInfo);
+  const { yearMonth, dateRange } = english ? {
+    yearMonth: monthYear(monthInfo.year, monthInfo.month, locale),
+    dateRange: periodLabel(monthInfo.startDate, monthInfo.endDate, locale),
+  } : formatMonthDisplay(monthInfo);
 
   return (
     <View style={[styles.container, { borderBottomColor: themeColors.border }]}>

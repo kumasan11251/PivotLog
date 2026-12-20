@@ -1,3 +1,4 @@
+import { EnglishLegalPage } from './pages/legal/EnglishLegalPage';
 import { LandingPage } from './components/landing/LandingPage';
 import { PrivacyPage, TermsPage, TokushohoPage, AccountDeletionPage } from './pages/legal';
 import { LifeCountdownToolPage } from './pages/tools/LifeCountdownToolPage';
@@ -28,6 +29,10 @@ export default function App({ path }: AppProps) {
   }
 
   switch (path) {
+    case SITE_PATHS.privacyEn:
+    case SITE_PATHS.termsEn:
+    case SITE_PATHS.accountDeletionEn:
+      return <EnglishLegalPage path={path} />;
     case SITE_PATHS.privacy:
       return <PrivacyPage />;
     case SITE_PATHS.terms:

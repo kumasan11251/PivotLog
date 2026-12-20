@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, Animated, StyleSheet } from 'react-native';
 import { fonts, spacing, textBase, getColors } from '../../theme';
@@ -33,6 +34,7 @@ const HabitListHeader: React.FC<HabitListHeaderProps> = ({
   hintAnim,
   trailing,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const accent = highlight ? themeColors.primary : themeColors.text.secondary;
@@ -45,7 +47,7 @@ const HabitListHeader: React.FC<HabitListHeaderProps> = ({
             <Animated.Text
               style={[styles.countLabel, { color: accent }, countScale && { transform: [{ scale: countScale }] }]}
             >
-              {count.completed} / {count.total} 完了
+              {count.completed} / {count.total} {t('habitCompleted')}
             </Animated.Text>
           )}
           {trailing}

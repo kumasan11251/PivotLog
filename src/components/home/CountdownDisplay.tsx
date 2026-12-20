@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { getColors, fonts, spacing, textBase } from '../../theme';
@@ -12,6 +13,7 @@ interface CountdownDisplayProps {
 }
 
 const CountdownDisplay: React.FC<CountdownDisplayProps> = ({ timeLeft, mode }) => {
+  const { t, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -29,12 +31,12 @@ const CountdownDisplay: React.FC<CountdownDisplayProps> = ({ timeLeft, mode }) =
         </View>
         {/* ラベルの行 */}
         <View style={styles.labelsRow}>
-          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>年</Text>
-          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>月</Text>
-          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>日</Text>
-          <Text style={[styles.timeLabelSmall, { color: themeColors.text.secondary }]}>時</Text>
-          <Text style={[styles.timeLabelSmall, { color: themeColors.text.secondary }]}>分</Text>
-          <Text style={[styles.timeLabelSmall, { color: themeColors.text.secondary }]}>秒</Text>
+          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('yr')}</Text>
+          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('mo')}</Text>
+          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('d')}</Text>
+          <Text style={[styles.timeLabelSmall, { color: themeColors.text.secondary }]}>{t('hr')}</Text>
+          <Text style={[styles.timeLabelSmall, { color: themeColors.text.secondary }]}>{t('min')}</Text>
+          <Text style={[styles.timeLabelSmall, { color: themeColors.text.secondary }]}>{t('sec')}</Text>
         </View>
       </View>
     );
@@ -50,7 +52,7 @@ const CountdownDisplay: React.FC<CountdownDisplayProps> = ({ timeLeft, mode }) =
               {(timeLeft.totalYears % 1).toFixed(8).substring(1)}
             </Text>
           </Text>
-          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>年</Text>
+          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('yr')}</Text>
         </View>
       </View>
     );
@@ -61,12 +63,12 @@ const CountdownDisplay: React.FC<CountdownDisplayProps> = ({ timeLeft, mode }) =
       <View style={styles.countdownContainer}>
         <View style={styles.timeBlock}>
           <Text style={[styles.timeValue, { color: themeColors.text.primary }]}>
-            {Math.floor(timeLeft.totalWeeks).toLocaleString('ja-JP')}
+            {Math.floor(timeLeft.totalWeeks).toLocaleString(locale)}
             <Text style={[styles.decimalPart, { color: themeColors.text.secondary }]}>
               {(timeLeft.totalWeeks % 1).toFixed(6).substring(1)}
             </Text>
           </Text>
-          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>週</Text>
+          <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('wk')}</Text>
         </View>
       </View>
     );
@@ -77,12 +79,12 @@ const CountdownDisplay: React.FC<CountdownDisplayProps> = ({ timeLeft, mode }) =
     <View style={styles.countdownContainer}>
       <View style={styles.timeBlock}>
         <Text style={[styles.timeValue, { color: themeColors.text.primary }]}>
-          {Math.floor(timeLeft.totalDays).toLocaleString('ja-JP')}
+          {Math.floor(timeLeft.totalDays).toLocaleString(locale)}
           <Text style={[styles.decimalPart, { color: themeColors.text.secondary }]}>
             {(timeLeft.totalDays % 1).toFixed(5).substring(1)}
           </Text>
         </Text>
-        <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>日</Text>
+        <Text style={[styles.timeLabel, { color: themeColors.text.secondary }]}>{t('d')}</Text>
       </View>
     </View>
   );

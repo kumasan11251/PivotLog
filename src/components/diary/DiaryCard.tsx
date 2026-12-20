@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/refs */
 'use no memo';
+import { useCopy } from '../../i18n';
 import React, { useMemo, useRef } from 'react';
 import {
   View,
@@ -37,19 +38,20 @@ interface DiaryCardProps {
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
-export const formatDateParts = (dateString: string): DateParts => {
+export const formatDateParts = (dateString: string, locale = 'ja-JP'): DateParts => {
   const [year, month, day] = dateString.split('-').map(Number);
   const date = new Date(year, month - 1, day);
   const dayOfWeek = date.getDay();
   return {
     day: String(day),
-    weekday: WEEKDAYS[dayOfWeek],
+    weekday: locale.startsWith('en') ? date.toLocaleDateString(locale, { weekday: 'short' }) : WEEKDAYS[dayOfWeek],
     dayOfWeek,
   };
 };
 
 export const getFilledQuestions = (
-  entry: DiaryEntry
+  entry: DiaryEntry,
+  translate?: (key: keyof typeof DIARY_QUESTIONS) => string
 ): { label: string; content: string }[] => {
   const questions: { label: string; content: string }[] = [];
   const questionKeys: (keyof typeof DIARY_QUESTIONS)[] = [
@@ -62,7 +64,7 @@ export const getFilledQuestions = (
     const content = entry[key];
     if (content && content.trim()) {
       questions.push({
-        label: DIARY_QUESTIONS[key].label,
+        label: translate?.(key) ?? DIARY_QUESTIONS[key].label,
         content: content.trim(),
       });
     }
@@ -72,10 +74,11 @@ export const getFilledQuestions = (
 };
 
 const DiaryCard: React.FC<DiaryCardProps> = ({ entry, onPress, onDelete }) => {
+  const { t, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
-  const dateParts = formatDateParts(entry.date);
-  const filledQuestions = getFilledQuestions(entry);
+  const dateParts = formatDateParts(entry.date, locale);
+  const filledQuestions = getFilledQuestions(entry, t);
 
   // スワイプ用のアニメーション値（useMemoで安定化）
   const swipeAnim = useMemo(() => new Animated.Value(0), []);
@@ -169,11 +172,11 @@ const DiaryCard: React.FC<DiaryCardProps> = ({ entry, onPress, onDelete }) => {
   // 削除確認ダイアログ
   const handleDeletePress = () => {
     Alert.alert(
-      '記録を削除',
-      'この記録を削除しますか？\nこの操作は取り消せません。',
+      t('deleteTitle'),
+      t('deletePrompt'),
       [
         {
-          text: 'キャンセル',
+          text: t('cancel'),
           style: 'cancel',
           onPress: () => {
             // スワイプを閉じる
@@ -187,7 +190,7 @@ const DiaryCard: React.FC<DiaryCardProps> = ({ entry, onPress, onDelete }) => {
           },
         },
         {
-          text: '削除',
+          text: t('deleteEntry'),
           style: 'destructive',
           onPress: async () => {
             try {
@@ -196,7 +199,7 @@ const DiaryCard: React.FC<DiaryCardProps> = ({ entry, onPress, onDelete }) => {
               onDelete?.(entry.id);
             } catch (error) {
               console.error('日記の削除に失敗しました:', error);
-              Alert.alert('エラー', '削除に失敗しました。もう一度お試しください。');
+              Alert.alert(t('genericError'), t('deleteFailed'));
             }
           },
         },
@@ -244,7 +247,7 @@ const DiaryCard: React.FC<DiaryCardProps> = ({ entry, onPress, onDelete }) => {
         activeOpacity={0.8}
       >
         <Ionicons name="trash-outline" size={24} color={themeColors.text.inverse} />
-        <Text style={[styles.deleteButtonText, { color: themeColors.text.inverse }]}>削除</Text>
+        <Text style={[styles.deleteButtonText, { color: themeColors.text.inverse }]}>{t('deleteEntry')}</Text>
       </TouchableOpacity>
 
       {/* カード本体（スワイプ対象） */}
@@ -273,7 +276,7 @@ const DiaryCard: React.FC<DiaryCardProps> = ({ entry, onPress, onDelete }) => {
                 ))
               ) : (
                 <Text style={[styles.emptyContent, { color: themeColors.text.secondary }]}>
-                  {entry.photo ? '写真だけ残した日' : '内容がありません'}
+                  {entry.photo ? t('photoOnly') : t('emptyEntry')}
                 </Text>
               )}
             </View>

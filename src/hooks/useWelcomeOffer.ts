@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 /**
  * 「年額・はじめの1年半額」（ウェルカムオファー）の表示判定
  *
@@ -20,7 +21,7 @@ import {
   shouldShowWelcomeOfferCard,
 } from '../utils/welcomeOffer';
 import type { WelcomeOfferState } from '../utils/welcomeOffer';
-import type { PaidIntroOffer } from '../utils/paywall';
+import { welcomeTerms, type PaidIntroOffer } from '../utils/paywall';
 
 /** ホームで待つ上限（ストアの応答が遅いときはカードを出さないだけ） */
 const AVAILABILITY_TIMEOUT_MS = 10000;
@@ -37,6 +38,7 @@ interface UseWelcomeOfferParams {
 }
 
 export const useWelcomeOffer = ({ enabled, source, totalDays = 0, hasTodayEntry = false }: UseWelcomeOfferParams) => {
+  const { english } = useCopy();
   const { user } = useAuth();
   const { isPremium, isRevenueCatReady, isLoading: isSubscriptionLoading } = useSubscription();
   const [state, setState] = useState<WelcomeOfferState | null>(null);
@@ -99,7 +101,7 @@ export const useWelcomeOffer = ({ enabled, source, totalDays = 0, hasTodayEntry 
     shouldAutoOpen: visible && justStarted,
     markAutoOpened,
     daysBeforeToday,
-    paidIntro,
-    remainingLabel: formatWelcomeOfferRemaining(state, now),
+    paidIntro: welcomeTerms(paidIntro, english),
+    remainingLabel: formatWelcomeOfferRemaining(state, now, english),
   };
 };

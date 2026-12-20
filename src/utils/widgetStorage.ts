@@ -1,3 +1,5 @@
+import { generationLanguage } from '../i18n';
+import { localizePerspective } from '../i18n/perspectives';
 /**
  * ウィジェット用ストレージユーティリティ
  * React Native アプリからウィジェットデータを保存・読み込み
@@ -186,8 +188,9 @@ export const syncWidgetSettingsFromCloud = async (): Promise<void> => {
  * 今日の日付ラベルを生成
  * @returns "2月4日(火)" 形式
  */
-const generateTodayDateLabel = (): string => {
-  const today = new Date();
+const generateTodayDateLabel = (date: string, english: boolean): string => {
+  const today = new Date(date + 'T12:00:00');
+  if (english) return today.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
   const month = today.getMonth() + 1;
   const day = today.getDate();
   const weekday = WEEKDAYS[today.getDay()];
@@ -331,7 +334,9 @@ export const generateWidgetData = async (): Promise<WidgetData | null> => {
       streakDays,
       hasTodayEntry,
     });
-    const formattedPerspective = formatPerspectiveMessage(perspectiveMessage, {
+    const language = generationLanguage();
+    const english = language === 'en';
+    const formattedPerspective = formatPerspectiveMessage(localizePerspective(perspectiveMessage, english), {
       remainingYears: timeLeft.totalYears,
       remainingDays: timeLeft.totalDays,
       remainingWeeks: timeLeft.totalWeeks,
@@ -354,19 +359,20 @@ export const generateWidgetData = async (): Promise<WidgetData | null> => {
     }
 
     // 日替わりメッセージ
-    const dailyMessage = getTodayDailyMessage();
+    const dailyMessage = english ? formattedPerspective.mainText : getTodayDailyMessage();
 
     // ストリーク絵文字
     const streakEmoji = getStreakEmoji(streakDays);
 
     // 日付ラベル
-    const todayDateLabel = generateTodayDateLabel();
+    const todayDateLabel = generateTodayDateLabel(todayStrForRecent, english);
 
     // カウントダウンモード解決
     const countdownMode = resolveCountdownMode(widgetSettings.countdownMode);
     const messageSource = resolveMessageSource(widgetSettings.messageSource);
 
     return {
+      language,
       birthday: userSettings.birthday,
       targetLifespan: userSettings.targetLifespan,
       lifeProgress,

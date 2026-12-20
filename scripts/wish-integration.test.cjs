@@ -15,7 +15,7 @@ function fixture() {
     './firebase/functions': { suggestWishStepViaCloudFunctions: async input => {
       state.calls.push(input);
       if (state.limit) throw { details: { code: 'DAILY_LIMIT_REACHED' } };
-      return state.uid + input.currentAge;
+      return state.response ?? state.uid + input.currentAge;
     } },
     '../utils/storage': { loadAIConsent: async () => state.consent },
     '../utils/dateUtils': { formatDateToString: () => '2026-12-17' },
@@ -196,4 +196,82 @@ test('AI生成開始後のログアウト・別アカウントで保存前の確
   assert.throws(check, /ログイン状態/);
   currentUser = { uid: 'B' };
   assert.throws(check, /ログイン状態/);
+});
+
+test('提案は表示言語ごとに再利用し、利用上限は共有する。原文と過去の一歩は変更しない', async () => {
+  const f = fixture();
+  const original = { ...input, recentSteps: ['地図を買う'] };
+  const english = { ...original, locale: 'en' };
+  f.response = '経路を調べる';
+  await f.fetchWishStepSuggestion(original);
+  f.response = 'Check train times';
+  assert.equal(await f.fetchWishStepSuggestion(english), 'Check train times');
+  assert.equal(await f.fetchWishStepSuggestion({ ...original, locale: 'ja' }), '経路を調べる');
+  assert.deepEqual(f.calls.map(c => c.locale), ['ja', 'en']);
+  assert.deepEqual(f.calls[1].recentSteps, ['地図を買う']);
+  assert.equal(f.calls[1].title, '旅行');
+  f.limit = true;
+  await f.fetchWishStepSuggestion(english, true);
+  await f.fetchWishStepSuggestion(original, true);
+  assert.equal(f.calls.length, 3);
+  assert.equal(f.wishStepQuotaDay(Date.parse('2026-12-31T14:59:59Z')), '2026-12-31');
+  assert.equal(f.wishStepQuotaDay(Date.parse('2026-12-31T15:00:00Z')), '2027-01-01');
+});
+
+test('英語の提案は39・40文字をそのまま保存でき、41文字は採用もキャッシュもしない', async () => {
+  const f = fixture();
+  for (const n of [39, 40, 41]) {
+    const request = { ...input, title: 'Wish ' + n, locale: 'en' };
+    f.response = 'a'.repeat(n);
+    const result = await f.fetchWishStepSuggestion(request);
+    if (n <= 40) {
+      assert.equal(result, f.response);
+      const stored = JSON.stringify(f.withWishPlan(f.note, result, []));
+      assert.equal(JSON.parse(stored).nextStep, result);
+    } else {
+      assert.equal(result, null);
+      f.response = 'Read a guidebook';
+      assert.equal(await f.fetchWishStepSuggestion(request), f.response);
+    }
+  }
+});
+
+test('次の一歩のCallableは英語指定だけを英語にし、未指定・不正値は従来の日本語にする', async () => {
+  const requests = [];
+  const db = {
+    collection: () => db, doc: () => db,
+    runTransaction: fn => fn({ get: async () => ({ exists: false }), set: () => {} }),
+  };
+  const mocks = {
+    'firebase-functions/v2/https': { onCall: (_, fn) => fn },
+    'firebase-functions/params': { defineSecret: () => ({ value: () => '' }) },
+    'firebase-admin/firestore': { getFirestore: () => db, FieldValue: { serverTimestamp: () => 0 } },
+    'firebase-admin/app': { getApps: () => [{}] },
+    './llm': { hasLlmApiKey: () => true, generateJson: async req => {
+      requests.push(req);
+      return { content: req.systemPrompt === server.WISH_STEP_SYSTEM_PROMPT
+        ? '{"step":"ガイドブックを読む"}'
+        : JSON.stringify({ steps: ['x'.repeat(41), 'Read a guidebook', 'Set a budget'] }) };
+    } },
+  };
+  const server = {};
+  const code = fs.readFileSync(path.join(__dirname, '../functions/src/wishStep.ts'), 'utf8');
+  new Function('exports', 'require', ts.transpile(code, {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
+  }))(server, key => mocks[key]);
+  for (const locale of [undefined, 'ja', 'fr', 'en-US', {}, 'en']) {
+    const result = await server.suggestWishStep({ auth: { uid: 'A' }, data: { ...input, locale } });
+    // 英語は3案のうち40字に収まる最初のものを返す
+    assert.equal(result.step, locale === 'en' ? 'Read a guidebook' : 'ガイドブックを読む');
+  }
+  for (const req of requests.slice(0, -1)) assert.equal(req.systemPrompt, server.WISH_STEP_SYSTEM_PROMPT);
+  const en = requests.at(-1);
+  assert.match(en.systemPrompt, /Write in English/);
+  assert.match(en.schema.properties.steps.items.description, /40 characters/);
+  assert.equal(JSON.parse(en.userPrompt).title, input.title);
+  assert.equal(server.pickSuggestedStep([undefined, 3, '', 'x'.repeat(41)]), null);
+  for (const n of [39, 40, 41]) {
+    const text = 'a'.repeat(n);
+    assert.equal(server.normalizeSuggestedStep(text), n <= 40 ? text : null);
+  }
 });

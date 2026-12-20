@@ -23,8 +23,10 @@ export interface AppVersionConfig {
   android?: PlatformVersionConfig;
   /** 任意アップデート時の追加メッセージ */
   message?: string;
+  messageEn?: string;
   /** 強制アップデート時の追加メッセージ */
   forcedMessage?: string;
+  forcedMessageEn?: string;
   updatedAt?: string;
 }
 
@@ -42,4 +44,5 @@ export interface UpdateCheckResult {
   latestVersion: string;
   storeUrl?: string;
   message?: string;
+  messageEn?: string;
 }

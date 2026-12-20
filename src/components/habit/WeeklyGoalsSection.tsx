@@ -1,3 +1,5 @@
+import { periodLabel } from '../../i18n/dates';
+import { useCopy } from '../../i18n';
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, LayoutAnimation } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -50,6 +52,7 @@ const newId = () => `${Date.now()}_${Math.random().toString(36).slice(2)}`;
  */
 const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
   ({ uid, week, today, isActive, onInputFocus, onInputBlur, onRevealView, expandRequest = 0 }, ref) => {
+    const { t, english, locale } = useCopy();
     const { isDark } = useTheme();
     const themeColors = useMemo(() => getColors(isDark), [isDark]);
     const reduceMotion = useReduceMotion();
@@ -84,11 +87,11 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
     const allCompleted = current.goals.length > 0 && completedCount === current.goals.length;
     const isNextWeek = weeklyGoalKey(addDaysToDateString(today, 7)) === week;
     // 週末のふりかえりから来週の目標を決めに来る導線があるので、来週だけは「来週」と呼ぶ
-    const weekLabel = isCurrentWeek ? '今週' : isNextWeek ? '来週' : 'この週';
+    const weekLabel = isCurrentWeek ? t('thisWeek') : isNextWeek ? t('upcomingWeek') : t('selectedWeek');
     // 候補の出どころ（表示中の週のひとつ前）。日次の「前日／9月7日」と同じく、今週を見ているときだけ「先週」
-    const prevWeekLabel = isCurrentWeek ? '先週' : '前の週';
-    const title = `${weekLabel}、やりとげたいこと`;
-    const rangeLabel = `${formatJapaneseMonthDay(week)}〜${formatJapaneseMonthDay(addDaysToDateString(week, 6))}`;
+    const prevWeekLabel = isCurrentWeek ? t('weekBefore') : t('previousWeek');
+    const title = (english ? `${weekLabel} · Goals` : `${weekLabel}、やりとげたいこと`);
+    const rangeLabel = english ? periodLabel(week, addDaysToDateString(week, 6), locale) : `${formatJapaneseMonthDay(week)}〜${formatJapaneseMonthDay(addDaysToDateString(week, 6))}`;
 
     useImperativeHandle(ref, () => ({
       commitPending: () => listRef.current?.commitPending(),
@@ -188,9 +191,9 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
           if (!changed) return;
           if (fromInsight) logAnalyticsEvent('weekly_insight_goal_resolved', { action: choice === 'end' ? 'dismiss' : 'adopt', from: 'habit' });
           if (choice === 'end') {
-            setNotice(fromInsight ? '選びませんでした。ふりかえりの内容はそのまま残ります。' : `${weekLabel}には引き継ぎません。${prevWeekLabel}の記録は残ります。`);
+            setNotice(fromInsight ? t('skipCandidate') : (english ? `Goal left in the previous week. Your record is unchanged.` : `${weekLabel}には引き継ぎません。${prevWeekLabel}の記録は残ります。`));
           } else {
-            setNotice(`${weekLabel}の目標に追加しました。`);
+            setNotice((english ? `Added to weekly goals.` : `${weekLabel}の目標に追加しました。`));
           }
         }
       );
@@ -198,25 +201,25 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
 
     // 開いているときの補足文（編集の手がかりを含める）
     const expandedHint = (() => {
-      if (loading) return '読み込み中…';
+      if (loading) return t('weeklyLoading');
       if (notice) return notice;
       if (isFutureWeek) {
         return current.goals.length === 0
-          ? `${rangeLabel} · 予定として＋から${MAX_WEEKLY_GOALS}つまで書けます。`
-          : `${rangeLabel} · チェックは週に入ってからできます。`;
+          ? (english ? `${rangeLabel} · Tap + to plan up to ${MAX_WEEKLY_GOALS} goals.` : `${rangeLabel} · 予定として＋から${MAX_WEEKLY_GOALS}つまで書けます。`)
+          : (english ? `${rangeLabel} · Check off goals once the week starts.` : `${rangeLabel} · チェックは週に入ってからできます。`);
       }
-      if (current.goals.length === 0) return `${rangeLabel} · 任意で${MAX_WEEKLY_GOALS}つまで。ひとつからでも。`;
-      if (allCompleted) return `${weekLabel}のやりとげたいこと、すべて完了しました。`;
-      return `${rangeLabel} · 任意で${MAX_WEEKLY_GOALS}つまで`;
+      if (current.goals.length === 0) return (english ? `${rangeLabel} · Start with one goal or add up to ${MAX_WEEKLY_GOALS}.` : `${rangeLabel} · 任意で${MAX_WEEKLY_GOALS}つまで。ひとつからでも。`);
+      if (allCompleted) return (english ? `All weekly goals complete!` : `${weekLabel}のやりとげたいこと、すべて完了しました。`);
+      return (english ? `${rangeLabel} · Up to ${MAX_WEEKLY_GOALS} optional goals` : `${rangeLabel} · 任意で${MAX_WEEKLY_GOALS}つまで`);
     })();
 
     // 閉じているときの補足文（短く。先週からの候補があるときはそれを知らせる）
     const collapsedHint = (() => {
-      if (loading || expanded === null) return '読み込み中…';
+      if (loading || expanded === null) return t('weeklyLoading');
       if (notice) return notice;
-      if (allCompleted) return `${weekLabel}のやりとげたいこと、すべて完了しました。`;
-      if (isCurrentWeek && candidateCount > 0) return `${rangeLabel} · ${prevWeekLabel}から${candidateCount}つの候補`;
-      if (current.goals.length === 0) return `${rangeLabel} · タップして決める。ひとつからでも。`;
+      if (allCompleted) return (english ? `All weekly goals complete!` : `${weekLabel}のやりとげたいこと、すべて完了しました。`);
+      if (isCurrentWeek && candidateCount > 0) return (english ? `${rangeLabel} · Suggestions from last week: ${candidateCount}` : `${rangeLabel} · ${prevWeekLabel}から${candidateCount}つの候補`);
+      if (current.goals.length === 0) return (english ? `${rangeLabel} · Tap to set a goal.` : `${rangeLabel} · タップして決める。ひとつからでも。`);
       return rangeLabel;
     })();
 
@@ -229,10 +232,10 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
         {!!error && (
           <View style={styles.errorRow}>
             <Text accessibilityRole="alert" style={[styles.note, { color: themeColors.text.secondary }]}>
-              {error}
+              {t(error)}
             </Text>
-            <Pressable onPress={refresh} hitSlop={8} accessibilityRole="button" accessibilityLabel="再読み込み">
-              <Text style={[styles.retry, { color: themeColors.primary }]}>再読み込み</Text>
+            <Pressable onPress={refresh} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('weeklyReload')}>
+              <Text style={[styles.retry, { color: themeColors.primary }]}>{t('weeklyReload')}</Text>
             </Pressable>
           </View>
         )}
@@ -252,8 +255,8 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
               pressed && styles.pressed,
             ]}
             accessibilityRole="button"
-            accessibilityLabel={`${title}を開く`}
-            accessibilityHint={`開くと目標の追加・編集と、${prevWeekLabel}の目標やふりかえりからの引き継ぎができます`}
+            accessibilityLabel={(english ? `Expand ${title}` : `${title}を開く`)}
+            accessibilityHint={(english ? `Add or edit goals, or carry over goals and suggestions from the previous week.` : `開くと目標の追加・編集と、${prevWeekLabel}の目標やふりかえりからの引き継ぎができます`)}
           >
             <CardTint />
             <HabitListHeader
@@ -298,8 +301,8 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
       // 一覧では完了済みに「（完了）」を足して見せているので、保存には元の候補を使う
       const source = [...candidates, ...insightCandidates].find((item) => item.id === goal.id) ?? goal;
       const fromInsight = isInsightCandidateId(goal.id);
-      const keepLabel = fromInsight ? '追加する' : '続ける';
-      const endLabel = fromInsight ? '選ばない' : '終える';
+      const keepLabel = fromInsight ? t('addGoal') : t('keepGoal');
+      const endLabel = fromInsight ? t('skipGoal') : t('endGoal');
       const keepDisabled = saving || !canAdd;
       return (
         <View
@@ -311,7 +314,7 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
             onPress={() => setSelectedCandidateId(null)}
             style={({ pressed }) => [styles.choiceCardHeader, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={`「${goal.title}」の選択肢を閉じる`}
+            accessibilityLabel={(english ? `Close options for “${goal.title}”` : `「${goal.title}」の選択肢を閉じる`)}
           >
             <Ionicons name="chevron-up" size={16} color={themeColors.primary} />
             <Text style={[styles.choiceCardTitle, { color: themeColors.text.primary }]}>{goal.title}</Text>
@@ -327,7 +330,7 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
                 (pressed || keepDisabled) && styles.pressed,
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`「${goal.title}」を${weekLabel}は${keepLabel}`}
+              accessibilityLabel={(english ? `${keepLabel} “${goal.title}”` : `「${goal.title}」を${weekLabel}は${keepLabel}`)}
               accessibilityState={{ disabled: keepDisabled }}
             >
               <Text style={[styles.choiceButtonText, { color: themeColors.text.inverse }]}>{keepLabel}</Text>
@@ -337,7 +340,7 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
               disabled={saving}
               style={({ pressed }) => [styles.choiceButton, (pressed || saving) && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={`「${goal.title}」を${weekLabel}は${endLabel}`}
+              accessibilityLabel={(english ? `${endLabel} “${goal.title}”` : `「${goal.title}」を${weekLabel}は${endLabel}`)}
               accessibilityState={{ disabled: saving }}
             >
               <Text style={[styles.choiceButtonText, { color: themeColors.text.secondary }]}>{endLabel}</Text>
@@ -345,7 +348,7 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
           </View>
           {!canAdd && (
             <Text style={[styles.note, { color: themeColors.text.secondary }]}>
-              週の目標は{MAX_WEEKLY_GOALS}つまでです。引き継ぐ場合は先に目標を整理してください。
+              {t('weekFull', { n: MAX_WEEKLY_GOALS })}
             </Text>
           )}
         </View>
@@ -357,8 +360,8 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
       <Pressable
         onPress={toggleExpanded}
         accessibilityRole="button"
-        accessibilityLabel={`${title}を閉じる`}
-        accessibilityHint="閉じると書いた目標だけが表示されます"
+        accessibilityLabel={(english ? `Collapse ${title}` : `${title}を閉じる`)}
+        accessibilityHint={t('collapseGoals')}
       >
         <HabitListHeader
           title={title}
@@ -375,20 +378,20 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
       !loading && candidateCount > 0 ? (
         <>
           <HabitSuggestions
-            label={`${prevWeekLabel}の目標から`}
-            items={candidates.map((goal) => (goal.completed ? { ...goal, title: `${goal.title}（完了）` } : goal))}
+            label={(english ? `${prevWeekLabel} · Goals` : `${prevWeekLabel}の目標から`)}
+            items={candidates.map((goal) => (goal.completed ? { ...goal, title: (english ? `${goal.title} (done)` : `${goal.title}（完了）`) } : goal))}
             selectedId={selectedCandidateId}
             onPressItem={(goal) => setSelectedCandidateId((prev) => (prev === goal.id ? null : goal.id))}
-            itemAccessibilityLabel={(goal) => `${goal.title}の扱いを選ぶ`}
+            itemAccessibilityLabel={(goal) => (english ? `Choose what to do with “${goal.title}”` : `${goal.title}の扱いを選ぶ`)}
             itemIcon={() => 'chevron-down'}
             renderSelected={renderChoiceCard}
           />
           <HabitSuggestions
-            label={`${prevWeekLabel}のふりかえりから`}
+            label={(english ? `${prevWeekLabel} · Reflection` : `${prevWeekLabel}のふりかえりから`)}
             items={insightCandidates}
             selectedId={selectedCandidateId}
             onPressItem={(goal) => setSelectedCandidateId((prev) => (prev === goal.id ? null : goal.id))}
-            itemAccessibilityLabel={(goal) => `${goal.title}の扱いを選ぶ`}
+            itemAccessibilityLabel={(goal) => (english ? `Choose what to do with “${goal.title}”` : `${goal.title}の扱いを選ぶ`)}
             itemIcon={() => 'sparkles-outline'}
             renderSelected={renderChoiceCard}
           />
@@ -406,8 +409,8 @@ const WeeklyGoalsSection = forwardRef<WeeklyGoalsSectionHandle, Props>(
           canAdd={canAdd}
           maxCount={MAX_WEEKLY_GOALS}
           canToggle={!isFutureWeek && !saving}
-          itemNoun="やりとげたいこと"
-          removeContextLabel={`${weekLabel}のやりとげたいこと`}
+          itemNoun={t('habitGoal')}
+          removeContextLabel={(english ? `${weekLabel} · Goals` : `${weekLabel}のやりとげたいこと`)}
           onAdd={handleAdd}
           onToggle={handleToggle}
           onUpdateTitle={handleUpdateTitle}

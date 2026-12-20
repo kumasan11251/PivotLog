@@ -1,3 +1,5 @@
+import { reflectionErrorCode } from '../utils/reflectionErrorCode';
+import { generationLanguage } from '../i18n';
 /**
  * WeeklyInsightContext
  * 週次インサイトの生成をバックグラウンドで管理するContext
@@ -90,15 +92,13 @@ const collectHabitContext = async (
  * 週のインサイトを Cloud Functions で生成し、Firestore に保存して返す。
  * 記録不足や設定なしは Error として投げる（呼び出し側でメッセージにする）
  */
-const generateAndSaveInsight = async (weekKey: string): Promise<WeeklyInsightDataV3> => {
+const generateAndSaveInsight = async (weekKey: string, locale: 'ja' | 'en'): Promise<WeeklyInsightDataV3> => {
   const checkAccount = accountGuard();
   const weekInfo = getWeekInfoFromKey(weekKey);
 
   const entries = await getDiariesByDateRangeFromFirestore(weekInfo.startDate, weekInfo.endDate);
   if (entries.length < MIN_ENTRIES_FOR_INSIGHT) {
-    throw new Error(
-      `週次インサイトの生成には${MIN_ENTRIES_FOR_INSIGHT}日以上の記録が必要です。この週は${entries.length}日分の記録でした。`
-    );
+    throw new Error('INSUFFICIENT_DATA');
   }
 
   const settings = await loadUserSettings();
@@ -111,6 +111,7 @@ const generateAndSaveInsight = async (weekKey: string): Promise<WeeklyInsightDat
   const habitContext = await collectHabitContext(weekInfo.startDate);
 
   const request: GenerateWeeklyInsightV3Request = {
+    locale,
     entries: entries.map((e) => ({
       date: e.date,
       goodTime: e.goodTime,
@@ -190,6 +191,7 @@ export const WeeklyInsightProvider: React.FC<WeeklyInsightProviderProps> = ({ ch
    * useCache=true ならまず Firestore のキャッシュを見て、あれば生成せずに返す（再生成では無視する）
    */
   const runGeneration = useCallback(async (weekKey: string, useCache: boolean): Promise<void> => {
+    const locale = generationLanguage();
     // 既に生成中の場合は、そのPromiseを待つ
     const activeGeneration = activeGenerationsRef.current.get(weekKey);
     if (activeGeneration) {
@@ -213,12 +215,12 @@ export const WeeklyInsightProvider: React.FC<WeeklyInsightProviderProps> = ({ ch
         }
 
         checkAccount();
-        const newInsight = await generateAndSaveInsight(weekKey);
+        const newInsight = await generateAndSaveInsight(weekKey, locale);
         updateTask(weekKey, { status: 'completed', completedAt: Date.now() });
         notifyCompletion(weekKey, newInsight);
         return newInsight;
       } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : '週次インサイトの生成に失敗しました';
+        const errorMsg = reflectionErrorCode(err);
         console.error('週次インサイトの生成に失敗:', err);
         updateTask(weekKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
         notifyCompletion(weekKey, null, errorMsg);

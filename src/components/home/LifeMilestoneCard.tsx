@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useCopy } from '../../i18n';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { getColors, fonts, spacing, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -29,10 +30,11 @@ const COUNT_UP_DURATION_MS = 1100;
  * 2回目以降は静かに表示だけ残す。
  */
 const LifeMilestoneCard: React.FC<LifeMilestoneCardProps> = ({ milestone, date }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const reduceMotion = useReduceMotion();
-  const copy = useMemo(() => getLifeMilestoneCopy(milestone), [milestone]);
+  const copy = useMemo(() => getLifeMilestoneCopy(milestone, english), [milestone, english]);
 
   const [phase, setPhase] = useState<Phase>('loading');
   const [displayNumber, setDisplayNumber] = useState(copy.number);
@@ -113,7 +115,7 @@ const LifeMilestoneCard: React.FC<LifeMilestoneCardProps> = ({ milestone, date }
   }, [phase, reduceMotion, copy.number, milestone.value, opacityAnim, scaleAnim, countAnim]);
 
   const nextText = milestone.daysUntilNext !== null
-    ? `次の節目は ${formatMilestoneNumber(milestone.daysUntilNext)} 日後`
+    ? t('milestoneNext', { count: milestone.daysUntilNext, n: formatMilestoneNumber(milestone.daysUntilNext) })
     : null;
 
   return (
@@ -137,7 +139,7 @@ const LifeMilestoneCard: React.FC<LifeMilestoneCardProps> = ({ milestone, date }
               color={themeColors.primaryDark}
             />
           </View>
-          <Text style={[styles.headerText, { color: themeColors.primaryDark }]}>今日の節目</Text>
+          <Text style={[styles.headerText, { color: themeColors.primaryDark }]}>{t('milestoneTitle')}</Text>
         </View>
       </View>
 

@@ -108,6 +108,7 @@ export const useMonthlyInsight = (
 
   // Contextからバックグラウンド生成機能を取得
   const {
+    generationTasks,
     getGenerationStatus,
     startGeneration,
     regenerateGeneration,
@@ -188,7 +189,7 @@ export const useMonthlyInsight = (
           setState('loaded');
         } else if (err) {
           setError(err);
-          if (err.includes('記録が必要')) {
+          if (err === 'INSUFFICIENT_DATA') {
             setState('insufficient_data');
           } else {
             setState('error');
@@ -526,11 +527,13 @@ export const useMonthlyInsight = (
     loadLastMonthCount();
   }, [lastMonthInfo]);
 
+  const task = generationTasks.get(currentMonthKey);
+  const taskError = state === 'error' && task?.status === 'error' ? task.error : undefined;
   return {
     insight,
     recentInsights,
-    state,
-    error,
+    state: taskError === 'INSUFFICIENT_DATA' ? 'insufficient_data' : state,
+    error: taskError ?? error,
     currentMonthEntryCount,
     canGenerateInsight,
     loadOrGenerateCurrentMonthInsight,

@@ -247,12 +247,21 @@ export type WishTimeLeft =
 export const getWishTimeLeft = (
   birthday: string,
   targetAge: number,
-  referenceDate: Date
+  referenceDate: Date,
+  english = false
 ): WishTimeLeft => {
   if (calculateTargetDate(birthday, targetAge).getTime() <= referenceDate.getTime()) {
     return { status: 'passed' };
   }
   const left = calculateTimeLeftAt(birthday, targetAge, referenceDate);
+  if (english) {
+    const unit = (n: number, name: string) => `${n} ${name}${n === 1 ? '' : 's'}`;
+    const parts = [];
+    if (left.years) parts.push(unit(left.years, 'year'));
+    if (left.months) parts.push(unit(left.months, 'month'));
+    if (!parts.length) parts.push(unit(Math.max(1, left.days), 'day'));
+    return { status: 'remaining', label: `${parts.join(' ')} left` };
+  }
   if (left.years > 0) {
     return { status: 'remaining', label: left.months > 0 ? `あと${left.years}年${left.months}ヶ月` : `あと${left.years}年` };
   }
@@ -265,8 +274,13 @@ export const getWishTimeLeft = (
 // =============== できた日 ===============
 
 /** できた日の表示。今年なら「12月10日」、ほかの年なら「2025年12月10日」 */
-export const formatWishDoneDate = (doneAt: string, referenceDate: Date): string => {
+export const formatWishDoneDate = (doneAt: string, referenceDate: Date, english = false): string => {
   const [year, month, day] = doneAt.split('-').map(Number);
+  if (english) {
+    return new Date(year, month - 1, day, 12).toLocaleDateString('en', {
+      month: 'short', day: 'numeric', year: year === referenceDate.getFullYear() ? undefined : 'numeric',
+    });
+  }
   const base = `${month}月${day}日`;
   return year === referenceDate.getFullYear() ? base : `${year}年${base}`;
 };

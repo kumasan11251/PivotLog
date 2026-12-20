@@ -9,10 +9,11 @@
 import { getCurrentUser } from './firebase/auth';
 import { suggestWishStepViaCloudFunctions } from './firebase/functions';
 import { loadAIConsent } from '../utils/storage';
-import { formatDateToString } from '../utils/dateUtils';
+import { MAX_WISH_STEP_LENGTH } from '../types/note';
 import { CURRENT_CONSENT_VERSION } from '../types/aiConsent';
 
 export interface WishStepSuggestionInput {
+  locale?: 'ja' | 'en';
   title: string;
   targetAge: number | null;
   currentAge: number | null;
@@ -22,7 +23,7 @@ export interface WishStepSuggestionInput {
 
 const cache = new Map<string, string>();
 const keyOf = (uid: string, input: WishStepSuggestionInput) =>
-  JSON.stringify([uid, input.currentAge, input.title.trim(), input.targetAge, input.recentSteps.slice(-5)]);
+  JSON.stringify([uid, input.locale ?? 'ja', input.currentAge, input.title.trim(), input.targetAge, input.recentSteps.slice(-5)]);
 
 export type WishStepAccess = 'allowed' | 'signedOut' | 'needsConsent' | 'outdated' | 'disabled' | 'unavailable';
 
@@ -41,10 +42,12 @@ export const getWishStepAccess = async (): Promise<WishStepAccess> => {
 };
 
 /** 1日の上限に当たった日（YYYY-MM-DD）。日付が変われば、また呼べる */
+// Match the callable's JST quota day, independent of display language and device time zone.
+export const wishStepQuotaDay = (now = Date.now()) => new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const limitReachedOn = new Map<string, string>();
 
 /** 今日はもう案を出せない（1日の上限に当たった）か */
-export const isWishStepLimitReached = (): boolean => limitReachedOn.get(getCurrentUser()?.uid ?? '') === formatDateToString(new Date());
+export const isWishStepLimitReached = (): boolean => limitReachedOn.get(getCurrentUser()?.uid ?? '') === wishStepQuotaDay();
 
 /** 同じ入力ですでに見せた案（「別の案」で重ならないように Function に渡す） */
 const shown = new Map<string, string[]>();
@@ -62,13 +65,14 @@ export const fetchWishStepSuggestion = async (
   if (isWishStepLimitReached()) return null;
   try {
     const step = await suggestWishStepViaCloudFunctions({
+      locale: input.locale ?? 'ja',
       title: input.title.trim(),
       targetAge: input.targetAge,
       currentAge: input.currentAge,
       recentSteps: input.recentSteps.slice(-5),
       avoid: refresh ? (shown.get(key) ?? []).slice(-5) : [],
     });
-    if (!step || getCurrentUser()?.uid !== uid) return null;
+    if (typeof step !== 'string' || !step.trim() || step.length > MAX_WISH_STEP_LENGTH || getCurrentUser()?.uid !== uid) return null;
     cache.set(key, step);
     shown.set(key, [...(shown.get(key) ?? []).filter((s) => s !== step), step]);
     return step;
@@ -76,7 +80,8 @@ export const fetchWishStepSuggestion = async (
     // サーバーが返す details.code で上限を見分ける
     const code = (error as { details?: { code?: string } }).details?.code;
     if (code === 'DAILY_LIMIT_REACHED') {
-      limitReachedOn.set(uid, formatDateToString(new Date()));
+      const day = (error as { details?: { day?: unknown } }).details?.day;
+      limitReachedOn.set(uid, typeof day === 'string' ? day : wishStepQuotaDay());
       return null;
     }
     console.warn('[wishStepSuggestion] failed:', error);

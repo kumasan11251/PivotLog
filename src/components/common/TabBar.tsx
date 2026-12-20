@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React from 'react';
 import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,17 +10,16 @@ type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 interface TabDefinition {
   key: MainTabType;
-  label: string;
   activeIcon: IoniconName;
   inactiveIcon: IoniconName;
 }
 
 // タブ定義（表示順もこの配列の順序に従う）
 const TABS: TabDefinition[] = [
-  { key: 'home', label: 'ホーム', activeIcon: 'home', inactiveIcon: 'home-outline' },
-  { key: 'diaryList', label: '記録一覧', activeIcon: 'list', inactiveIcon: 'list-outline' },
-  { key: 'habit', label: '習慣', activeIcon: 'checkmark-circle', inactiveIcon: 'checkmark-circle-outline' },
-  { key: 'notes', label: '人生ノート', activeIcon: 'book', inactiveIcon: 'book-outline' },
+  { key: 'home', activeIcon: 'home', inactiveIcon: 'home-outline' },
+  { key: 'diaryList', activeIcon: 'list', inactiveIcon: 'list-outline' },
+  { key: 'habit', activeIcon: 'checkmark-circle', inactiveIcon: 'checkmark-circle-outline' },
+  { key: 'notes', activeIcon: 'book', inactiveIcon: 'book-outline' },
 ];
 
 interface TabBarProps {
@@ -28,6 +28,7 @@ interface TabBarProps {
 }
 
 export default function TabBar({ activeTab, onTabChange }: TabBarProps) {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
@@ -50,7 +51,7 @@ export default function TabBar({ activeTab, onTabChange }: TabBarProps) {
               />
             </View>
             <Text style={[styles.label, { color: themeColors.text.secondary }, isActive && { color: themeColors.primary }]}>
-              {tab.label}
+              {t(tab.key)}
             </Text>
           </TouchableOpacity>
         );

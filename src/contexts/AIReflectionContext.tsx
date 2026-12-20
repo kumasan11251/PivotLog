@@ -1,3 +1,4 @@
+import { generationLanguage } from '../i18n';
 /**
  * AIReflectionContext
  * AIリフレクションの生成をバックグラウンドで管理するContext
@@ -140,6 +141,7 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
   // リフレクション生成を開始
   const startGeneration = useCallback(async (params: StartGenerationParams): Promise<void> => {
     const { dateString, formState } = params;
+    const locale = generationLanguage();
 
     // 既に生成中の場合は、そのPromiseを待つ
     const activeGeneration = activeGenerationsRef.current.get(dateString);
@@ -193,6 +195,7 @@ export const AIReflectionProvider: React.FC<AIReflectionProviderProps> = ({ chil
         // AIサービスを使ってリフレクションを生成
         checkAccount();
         const newReflection = await generateReflection({
+          locale,
           goodTime: formState.goodTime,
           wastedTime: formState.wastedTime,
           tomorrow: formState.tomorrow,

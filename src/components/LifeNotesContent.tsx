@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 /**
  * LifeNotesContent - 人生ノートタブのTOP（設計: plans/notes-feature-design.md）
  *
@@ -16,7 +17,7 @@ import ScreenHeader from './common/ScreenHeader';
 import { useTheme } from '../contexts/ThemeContext';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 import { loadNoteKindOrder, saveNoteKindOrder, syncNoteKindOrder } from '../utils/notesLayoutStorage';
-import { NOTE_KIND_ICONS, NOTE_KIND_LABELS } from '../constants/lifeNotes';
+import { NOTE_KIND_ICONS } from '../constants/lifeNotes';
 import type { HomeScreenNavigationProp } from '../types/navigation';
 import type { NoteKind } from '../types/note';
 import { getColors, fonts, spacing, textBase } from '../theme';
@@ -28,6 +29,7 @@ interface LifeNotesContentProps {
 
 const LifeNotesContent: React.FC<LifeNotesContentProps> = ({ isActive }) => {
   const navigation = useNavigation<HomeScreenNavigationProp>();
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const [order, setOrder] = useState<NoteKind[] | null>(null);
@@ -79,7 +81,7 @@ const LifeNotesContent: React.FC<LifeNotesContentProps> = ({ isActive }) => {
   return (
     <View style={[styles.container, { backgroundColor: themeColors.background }]}>
       <ScreenHeader
-        title="人生ノート"
+        title={t('notes')}
         rightAction={{ type: 'settings', onPress: () => navigation.navigate('Settings') }}
       />
 
@@ -102,7 +104,7 @@ const LifeNotesContent: React.FC<LifeNotesContentProps> = ({ isActive }) => {
               onDragEnd={handleDragEnd}
             />
             <Text style={[styles.reorderHint, { color: themeColors.text.placeholder }]}>
-              長押しで並び替えできます
+              {t('reorderNotes')}
             </Text>
           </>
         )}
@@ -120,7 +122,8 @@ interface NoteKindCardProps {
 }
 
 const NoteKindCard: React.FC<NoteKindCardProps> = ({ kind, themeColors, onPress }) => {
-  const label = NOTE_KIND_LABELS[kind];
+  const { t } = useCopy();
+  const label = t(kind === 'wish' ? 'noteWishes' : 'noteInsights');
   return (
     // 長押しはドラッグに使うので、タップは Sortable.Touchable で受ける（TouchableOpacity だとドラッグと取り合う）
     <Sortable.Touchable
@@ -128,7 +131,7 @@ const NoteKindCard: React.FC<NoteKindCardProps> = ({ kind, themeColors, onPress 
       style={[styles.card, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint="長押しで並び替えできます"
+      accessibilityHint={t('reorderNotes')}
     >
       <View style={[styles.iconCircle, { backgroundColor: `${themeColors.primary}20` }]}>
         <Ionicons name={NOTE_KIND_ICONS[kind]} size={22} color={themeColors.primary} />

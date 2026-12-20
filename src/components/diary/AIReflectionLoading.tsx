@@ -1,13 +1,14 @@
+import { useCopy } from '../../i18n';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { getColors, fonts, spacing, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 
 const PROGRESSIVE_MESSAGES = [
-  { delay: 0, message: 'あなたの記録を読んでいます...' },
-  { delay: 2000, message: 'じっくり考えています...' },
-  { delay: 4000, message: 'もう少しお待ちください...' },
-];
+  { delay: 0, message: 'reading' },
+  { delay: 2000, message: 'thinking' },
+  { delay: 4000, message: 'almost' },
+] as const;
 
 /**
  * AIリフレクション読み込み中の表示
@@ -15,6 +16,7 @@ const PROGRESSIVE_MESSAGES = [
  * 時間経過に応じてメッセージを段階的に切り替え
  */
 const AIReflectionLoading: React.FC = () => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const [messageIndex, setMessageIndex] = useState(0);
@@ -90,7 +92,7 @@ const AIReflectionLoading: React.FC = () => {
     ]}>
       <Text style={styles.icon}>✨</Text>
       <Text style={[styles.message, { color: themeColors.text.primary }]}>
-        {PROGRESSIVE_MESSAGES[messageIndex].message}
+        {t(PROGRESSIVE_MESSAGES[messageIndex].message)}
       </Text>
 
       {/* ローディングドット */}
@@ -100,7 +102,7 @@ const AIReflectionLoading: React.FC = () => {
         <Animated.View style={[styles.dot, { opacity: dot3Anim, backgroundColor: themeColors.primary }]} />
       </View>
 
-      <Text style={[styles.subMessage, { color: themeColors.text.secondary }]}>少々お待ちください</Text>
+      <Text style={[styles.subMessage, { color: themeColors.text.secondary }]}>{t('waitAI')}</Text>
     </View>
   );
 };

@@ -1,3 +1,5 @@
+import { periodLabel, EN_WEEKDAYS } from '../../i18n/dates';
+import { useCopy } from '../../i18n';
 /**
  * WeekSelector - 週選択ナビゲーションコンポーネント
  *
@@ -83,13 +85,14 @@ export const WeekSelector: React.FC<WeekSelectorProps> = ({
   canGoToNextWeek,
   badgeLabel = null,
 }) => {
+  const { t, locale, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
   const today = todayDate ?? formatDateString(new Date());
   const weekDates = useMemo(() => getWeekDateStrings(startDate), [startDate]);
   const entrySet = useMemo(() => new Set(entryDates), [entryDates]);
-  const monthLabel = formatMonthLabel(startDate, endDate);
+  const monthLabel = english ? periodLabel(startDate, endDate, locale) : formatMonthLabel(startDate, endDate);
   const entryCount = weekDates.filter((d) => entrySet.has(d)).length;
 
   const containerBgStyle = { backgroundColor: isDark ? '#1A1A1A' : '#F5F5F5' };
@@ -104,7 +107,7 @@ export const WeekSelector: React.FC<WeekSelectorProps> = ({
           onPress={onPreviousWeek}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="前の週"
+          accessibilityLabel={t('previousWeek')}
         >
           <Ionicons name="chevron-back" size={20} color={themeColors.text.primary} />
         </TouchableOpacity>
@@ -130,7 +133,7 @@ export const WeekSelector: React.FC<WeekSelectorProps> = ({
           disabled={!canGoToNextWeek}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="次の週"
+          accessibilityLabel={t('nextWeek')}
           accessibilityState={{ disabled: !canGoToNextWeek }}
         >
           <Ionicons
@@ -145,7 +148,7 @@ export const WeekSelector: React.FC<WeekSelectorProps> = ({
       <View
         style={styles.stripRow}
         accessible
-        accessibilityLabel={`${formatRangeForAccessibility(startDate, endDate)}、記録${entryCount}日分`}
+        accessibilityLabel={english ? `${monthLabel}, ${t('entryDays', { count: entryCount })}` : `${formatRangeForAccessibility(startDate, endDate)}、記録${entryCount}日分`}
       >
         {weekDates.map((dateString, index) => {
           const date = parseLocalDateString(dateString);
@@ -162,7 +165,7 @@ export const WeekSelector: React.FC<WeekSelectorProps> = ({
                   { color: weekdayLabelColor(index, themeColors.text.secondary) },
                 ]}
               >
-                {WEEKDAY_LABELS_FROM_MONDAY[index]}
+                {(english ? EN_WEEKDAYS : WEEKDAY_LABELS_FROM_MONDAY)[index]}
               </Text>
               <View
                 style={[

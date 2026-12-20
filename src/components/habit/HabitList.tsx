@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useState, useEffect, useMemo, useRef, forwardRef, useImperativeHandle } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, Alert, Keyboard, Animated, Easing } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
@@ -86,6 +87,7 @@ const HabitListInner = <T extends HabitListItem>(
   }: HabitListProps<T>,
   ref: React.ForwardedRef<HabitListHandle>
 ) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const reduceMotion = useReduceMotion();
@@ -274,10 +276,10 @@ const HabitListInner = <T extends HabitListItem>(
     // 先に編集を確定して（blur で保存・編集終了）キーボードを閉じてから確認を出す
     editInputRef.current?.blur();
     Keyboard.dismiss();
-    Alert.alert('削除しますか？', `「${item.title}」を${removeContextLabel}から削除します。`, [
-      { text: 'キャンセル', style: 'cancel' },
+    Alert.alert(t('removeHabit'), (english ? `Remove “${item.title}” from ${removeContextLabel}?` : `「${item.title}」を${removeContextLabel}から削除します。`), [
+      { text: t('cancel'), style: 'cancel' },
       {
-        text: '削除',
+        text: t('deleteEntry'),
         style: 'destructive',
         onPress: () => {
           closeEditing();
@@ -334,7 +336,7 @@ const HabitListInner = <T extends HabitListItem>(
         hitSlop={8}
         style={styles.iconButton}
         accessibilityRole="button"
-        accessibilityLabel="削除"
+        accessibilityLabel={t('deleteEntry')}
       >
         <Ionicons name="trash-outline" size={20} color={themeColors.text.secondary} />
       </Pressable>
@@ -379,7 +381,7 @@ const HabitListInner = <T extends HabitListItem>(
           hitSlop={12}
           style={styles.iconButton}
           accessibilityRole="button"
-          accessibilityLabel="編集"
+          accessibilityLabel={t('editHabit')}
         >
           <Feather name="edit-3" size={17} color={themeColors.text.secondary} />
         </Pressable>
@@ -408,7 +410,7 @@ const HabitListInner = <T extends HabitListItem>(
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${itemNoun}を追加`}
+      accessibilityLabel={(english ? `Add goal` : `${itemNoun}を追加`)}
     >
       <Ionicons name="add" size={20} color={themeColors.primary} />
     </Pressable>
@@ -445,7 +447,7 @@ const HabitListInner = <T extends HabitListItem>(
               style={[styles.editInput, { color: themeColors.text.primary }]}
               value={draft}
               onChangeText={updateDraft}
-              placeholder={`${itemNoun}（${items.length + 1}/${maxCount}）`}
+              placeholder={(english ? `${itemNoun} (${items.length + 1}/${maxCount})` : `${itemNoun}（${items.length + 1}/${maxCount}）`)}
               placeholderTextColor={themeColors.text.placeholder}
               maxLength={MAX_HABIT_TITLE_LENGTH}
               returnKeyType="done"
@@ -467,14 +469,14 @@ const HabitListInner = <T extends HabitListItem>(
               pressed && styles.pressed,
             ]}
             accessibilityRole="button"
-            accessibilityLabel={`${itemNoun}を追加`}
+            accessibilityLabel={(english ? `Add goal` : `${itemNoun}を追加`)}
           >
             {/*
               項目の行と見間違えないよう、区切り線ではなく点線の枠で「空いている場所」として見せる。
               残り数は「埋めなければ」と感じさせるので出さない（書くのは任意。ひとつからでいい）
             */}
             <Ionicons name="add" size={20} color={themeColors.primary} />
-            <Text style={[styles.addButtonLabel, { color: themeColors.primary }]}>追加する</Text>
+            <Text style={[styles.addButtonLabel, { color: themeColors.primary }]}>{t('addGoal')}</Text>
           </Pressable>
         )}
 

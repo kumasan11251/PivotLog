@@ -1,3 +1,5 @@
+import { LanguagePicker, useCopy } from '../i18n';
+import { EN_MONTHS } from '../i18n/dates';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   View,
@@ -57,24 +59,9 @@ interface StepConfig {
   icon: 'hourglass' | 'sparkle';
 }
 
-const STEPS: StepConfig[] = [
-  {
-    id: 'birthday',
-    title: 'あなたのことを教えてください',
-    subtitle: '誕生日はいつですか？',
-    icon: 'hourglass',
-  },
-  {
-    id: 'lifespan',
-    title: '何歳まで生きたいですか？',
-    subtitle: 'この目標に向かって、一日を大切に',
-    icon: 'sparkle',
-  },
-];
-
 // ピッカーアイテムコンポーネント
 interface PickerItemProps {
-  value: number;
+  value: number | string;
   isSelected: boolean;
   onPress: () => void;
   suffix: string;
@@ -109,6 +96,21 @@ const renderStepIcon = (iconType: StepConfig['icon'], isActive: boolean) => {
 };
 
 const InitialSetupScreen: React.FC = () => {
+  const { t, english, locale } = useCopy();
+  const STEPS: StepConfig[] = [
+    {
+      id: 'birthday',
+      title: t('about'),
+      subtitle: t('birthday'),
+      icon: 'hourglass',
+    },
+    {
+      id: 'lifespan',
+      title: t('ageGoal'),
+      subtitle: t('goalHint'),
+      icon: 'sparkle',
+    },
+  ];
   const navigation = useNavigation<InitialSetupScreenNavigationProp>();
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
 
@@ -264,7 +266,7 @@ const InitialSetupScreen: React.FC = () => {
     // 誕生日ステップで未来の日付が選択されている場合はエラー
     if (currentStep.id === 'birthday' && isFutureDate) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('エラー', '誕生日は今日より前の日付を選択してください');
+      Alert.alert(t('error'), t('invalid'));
       return;
     }
 
@@ -328,7 +330,7 @@ const InitialSetupScreen: React.FC = () => {
       }, 500);
     } catch {
       setIsSaving(false);
-      // エラーハンドリングは省略（実際にはAlertなどで通知）
+      Alert.alert(t('saveError'), t('retrySetup'));
     }
   };
 
@@ -343,7 +345,7 @@ const InitialSetupScreen: React.FC = () => {
     >
       {/* 年選択 */}
       <View style={styles.pickerSection}>
-        <Text style={styles.pickerLabel}>年</Text>
+        <Text style={styles.pickerLabel}>{t('year')}</Text>
         <ScrollView
           ref={yearScrollRef}
           horizontal
@@ -356,7 +358,7 @@ const InitialSetupScreen: React.FC = () => {
               value={year}
               isSelected={selectedYear === year}
               onPress={() => handleYearSelect(year)}
-              suffix="年"
+              suffix={english ? '' : '年'}
             />
           ))}
         </ScrollView>
@@ -364,15 +366,15 @@ const InitialSetupScreen: React.FC = () => {
 
       {/* 月選択 */}
       <View style={styles.pickerSection}>
-        <Text style={styles.pickerLabel}>月</Text>
+        <Text style={styles.pickerLabel}>{t('month')}</Text>
         <View style={styles.pickerGrid}>
           {MONTHS.map((month) => (
             <PickerItem
               key={month}
-              value={month}
+              value={english ? EN_MONTHS[month - 1] : month}
               isSelected={selectedMonth === month}
               onPress={() => handleMonthSelect(month)}
-              suffix="月"
+              suffix={english ? '' : '月'}
             />
           ))}
         </View>
@@ -380,7 +382,7 @@ const InitialSetupScreen: React.FC = () => {
 
       {/* 日選択 */}
       <View style={styles.pickerSection}>
-        <Text style={styles.pickerLabel}>日</Text>
+        <Text style={styles.pickerLabel}>{t('day')}</Text>
         <View style={styles.pickerGrid}>
           {DAYS.map((day) => (
             <PickerItem
@@ -388,7 +390,7 @@ const InitialSetupScreen: React.FC = () => {
               value={day}
               isSelected={adjustedDay === day}
               onPress={() => handleDaySelect(day)}
-              suffix="日"
+              suffix={english ? '' : '日'}
             />
           ))}
         </View>
@@ -396,14 +398,14 @@ const InitialSetupScreen: React.FC = () => {
 
       {/* 選択結果表示 */}
       <View style={[styles.selectedDateContainer, isFutureDate && styles.selectedDateContainerError]}>
-        <Text style={styles.selectedDateLabel}>選択中：</Text>
+        <Text style={styles.selectedDateLabel}>{t('selected')}</Text>
         <Text style={[styles.selectedDateValue, isFutureDate && styles.errorText]}>
-          {selectedYear}年{selectedMonth}月{adjustedDay}日
+          {english ? new Date(selectedYear, selectedMonth - 1, adjustedDay).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' }) : `${selectedYear}年${selectedMonth}月${adjustedDay}日`}
         </Text>
         {isFutureDate ? (
-          <Text style={styles.errorText}>（未来の日付です）</Text>
+          <Text style={styles.errorText}>{t('future')}</Text>
         ) : (
-          <Text style={styles.ageText}>（{currentAge}歳）</Text>
+          <Text style={styles.ageText}>{t('age', { age: currentAge })}</Text>
         )}
       </View>
     </ScrollView>
@@ -428,7 +430,7 @@ const InitialSetupScreen: React.FC = () => {
 
         <View style={styles.motivationContainer}>
           <Text style={styles.motivationText}>
-            この{adjustedLifespan - currentAge}年を、最高の時間にしよう
+            {t('motivate', { count: adjustedLifespan - currentAge })}
           </Text>
         </View>
       </Animated.View>
@@ -437,6 +439,7 @@ const InitialSetupScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <LanguagePicker />
       <KeyboardAvoidingView
         style={styles.keyboardAvoid}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -483,7 +486,7 @@ const InitialSetupScreen: React.FC = () => {
         <View style={styles.buttonContainer}>
           {currentStepIndex > 0 && (
             <TouchableOpacity style={styles.backButton} onPress={handleBack}>
-              <Text style={styles.backButtonText}>戻る</Text>
+              <Text style={styles.backButtonText}>{t('back')}</Text>
             </TouchableOpacity>
           )}
 
@@ -494,7 +497,7 @@ const InitialSetupScreen: React.FC = () => {
               disabled={isSaving}
             >
               <Text style={styles.completeButtonText}>
-                {isSaving ? '保存中...' : 'はじめる'}
+                {isSaving ? t('saving') : t('start')}
               </Text>
             </TouchableOpacity>
           ) : (
@@ -502,7 +505,7 @@ const InitialSetupScreen: React.FC = () => {
               style={[styles.nextButton, currentStepIndex === 0 && styles.buttonFull]}
               onPress={handleNext}
             >
-              <Text style={styles.nextButtonText}>次へ</Text>
+              <Text style={styles.nextButtonText}>{t('next')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -645,6 +648,7 @@ const styles = StyleSheet.create({
     color: colors.text.inverse,
   },
   selectedDateContainer: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

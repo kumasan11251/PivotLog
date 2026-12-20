@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 /**
  * MonthlyInsightScreen - 月次インサイト詳細画面
  *
@@ -26,6 +27,7 @@ type MonthlyInsightScreenRouteProp = RouteProp<RootStackParamList, 'MonthlyInsig
 const MonthlyInsightScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<MonthlyInsightScreenRouteProp>();
+  const { t, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const { isPremium } = useSubscription();
@@ -108,8 +110,8 @@ const MonthlyInsightScreen: React.FC = () => {
 
   // 履歴アイテムを変換
   const historyItems = useMemo(
-    () => recentInsights.map(monthlyToHistoryItem),
-    [recentInsights]
+    () => recentInsights.map(doc => monthlyToHistoryItem(doc, locale)),
+    [recentInsights, locale]
   );
 
   // 履歴から月を選択
@@ -135,14 +137,14 @@ const MonthlyInsightScreen: React.FC = () => {
           <ActivityIndicator size="large" color={themeColors.primary} />
           <Text style={[styles.loadingText, { color: themeColors.text.secondary }]}>
             {isRegeneration
-              ? 'ふりかえりを再生成中...'
+              ? t('regenerating')
               : isLoadingFromCache
-                ? '保存されたふりかえりを読み込み中...'
-                : 'AIが1ヶ月の記録を分析しています...'}
+                ? t('loadingReflection')
+                : t('analyzeMonth')}
           </Text>
           {!isRegeneration && !isLoadingFromCache && (
             <Text style={[styles.loadingSubtext, { color: themeColors.text.secondary }]}>
-              月間のパターンと成長を発見中
+              {t('monthLoading')}
             </Text>
           )}
         </View>
@@ -155,10 +157,13 @@ const MonthlyInsightScreen: React.FC = () => {
         <View style={styles.centerContainer}>
           <Ionicons name="alert-circle" size={48} color={themeColors.error} />
           <Text style={[styles.errorText, { color: themeColors.text.primary }]}>
-            ふりかえりの生成に失敗しました
+            {t('reflectionFailed')}
           </Text>
           <Text style={[styles.errorSubtext, { color: themeColors.text.secondary }]}>
-            {error}
+            {error === 'MONTHLY_LIMIT_REACHED' ? t('aiMonthLimit')
+              : error === 'REGENERATE_NOT_ALLOWED' ? t('aiRegenerate')
+              : error === 'DAILY_LIMIT_REACHED' ? t('aiDayLimit')
+              : error === 'MODEL_SAFETY_BLOCKED' ? t('aiSafety') : t('noteNetwork')}
           </Text>
           <TouchableOpacity
             style={[styles.retryButton, { backgroundColor: themeColors.primary }, isCheckingConsent && styles.buttonDisabled]}
@@ -166,7 +171,7 @@ const MonthlyInsightScreen: React.FC = () => {
             disabled={isCheckingConsent}
           >
             <Text style={[styles.retryButtonText, { color: themeColors.text.inverse }]}>
-              再試行
+              {t('retryAI')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -179,14 +184,13 @@ const MonthlyInsightScreen: React.FC = () => {
         <View style={styles.centerContainer}>
           <Ionicons name="calendar-outline" size={48} color={themeColors.text.secondary} />
           <Text style={[styles.emptyTitle, { color: themeColors.text.primary }]}>
-            記録が足りません
+            {t('needEntries')}
           </Text>
           <Text style={[styles.emptyText, { color: themeColors.text.secondary }]}>
-            月間ふりかえりを生成するには、{'\n'}
-            1ヶ月に最低{MIN_ENTRIES_FOR_MONTHLY_INSIGHT}日分の記録が必要です。
+            {t('needMonth', { n: MIN_ENTRIES_FOR_MONTHLY_INSIGHT })}
           </Text>
           <Text style={[styles.emptySubtext, { color: themeColors.text.secondary }]}>
-            この月の記録: {currentMonthEntryCount}日分
+            {t('recordedMonth', { n: currentMonthEntryCount })}
           </Text>
 
           {recentInsights.length > 0 && (
@@ -196,7 +200,7 @@ const MonthlyInsightScreen: React.FC = () => {
             >
               <Ionicons name="time-outline" size={18} color={themeColors.primary} />
               <Text style={[styles.historyButtonText, { color: themeColors.primary }]}>
-                履歴から選ぶ
+                {t('pickHistory')}
               </Text>
             </TouchableOpacity>
           )}
@@ -226,14 +230,13 @@ const MonthlyInsightScreen: React.FC = () => {
             <Ionicons name="sparkles" size={40} color={themeColors.primary} />
           </View>
           <Text style={[styles.readyTitle, { color: themeColors.text.primary }]}>
-            月間ふりかえりを生成
+            {t('createMonthly')}
           </Text>
           <Text style={[styles.readyText, { color: themeColors.text.secondary }]}>
             {currentMonthInfo.startDate.replace(/-/g, '/')} 〜 {currentMonthInfo.endDate.replace(/-/g, '/')}
           </Text>
           <Text style={[styles.readySubtext, { color: themeColors.text.secondary }]}>
-            {currentMonthEntryCount}日分の記録をAIが分析し、{'\n'}
-            1ヶ月の傾向と成長をレポートします
+            {t('introMonth', { n: currentMonthEntryCount })}
           </Text>
           <TouchableOpacity
             style={[styles.generateButton, { backgroundColor: themeColors.primary }, isCheckingConsent && styles.buttonDisabled]}
@@ -242,7 +245,7 @@ const MonthlyInsightScreen: React.FC = () => {
           >
             <Ionicons name="analytics" size={20} color={themeColors.text.inverse} />
             <Text style={[styles.generateButtonText, { color: themeColors.text.inverse }]}>
-              ふりかえりを生成
+              {t('createReflection')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -254,14 +257,13 @@ const MonthlyInsightScreen: React.FC = () => {
       <View style={styles.centerContainer}>
         <Ionicons name="analytics-outline" size={48} color={themeColors.text.secondary} />
         <Text style={[styles.emptyTitle, { color: themeColors.text.primary }]}>
-          この月のふりかえりはありません
+          {t('noMonthly')}
         </Text>
         <Text style={[styles.emptyText, { color: themeColors.text.secondary }]}>
-          ふりかえりを生成するには{'\n'}
-          {MIN_ENTRIES_FOR_MONTHLY_INSIGHT}日以上の記録が必要です
+          {t('minDays', { n: MIN_ENTRIES_FOR_MONTHLY_INSIGHT })}
         </Text>
         <Text style={[styles.emptySubtext, { color: themeColors.text.secondary }]}>
-          この月の記録: {currentMonthEntryCount}日分
+          {t('recordedMonth', { n: currentMonthEntryCount })}
         </Text>
 
         {recentInsights.length > 0 && (
@@ -271,7 +273,7 @@ const MonthlyInsightScreen: React.FC = () => {
           >
             <Ionicons name="time-outline" size={18} color={themeColors.primary} />
             <Text style={[styles.historyButtonText, { color: themeColors.primary }]}>
-              履歴から選ぶ
+              {t('pickHistory')}
             </Text>
           </TouchableOpacity>
         )}
@@ -284,7 +286,7 @@ const MonthlyInsightScreen: React.FC = () => {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top']}>
         <ScreenHeader
-          title="月間ふりかえり"
+          title={t('monthlyTitle')}
           leftAction={{ type: 'backIcon', onPress: handleClose }}
         />
         <InsightTeaserCard
@@ -299,7 +301,7 @@ const MonthlyInsightScreen: React.FC = () => {
     <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top']}>
       {/* ヘッダー（他画面と同じ戻るボタン） */}
       <ScreenHeader
-        title="月間ふりかえり"
+        title={t('monthlyTitle')}
         leftAction={{ type: 'backIcon', onPress: handleClose }}
         rightAction={{ type: 'icon', iconName: 'time-outline', onPress: handleOpenHistory }}
       />
@@ -326,7 +328,7 @@ const MonthlyInsightScreen: React.FC = () => {
         items={historyItems}
         onSelectItem={handleSelectFromHistory}
         currentKey={currentMonthInfo.monthKey}
-        emptyDescription={'月間ふりかえりを生成すると\nここに表示されます'}
+        emptyDescription={t('monthlyEmpty')}
         emptyIconName="calendar-outline"
       />
       {consentModal}

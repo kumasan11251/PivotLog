@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * 叶えたいことの表紙の写真（編集シートの上に横長に出す）
  *
@@ -36,6 +37,7 @@ const NoteCover: React.FC<NoteCoverProps> = ({
   onFocusChange,
   onFinishAdjust,
 }) => {
+  const { t } = useCopy();
   const uriState = useDiaryPhotoUri(cover, false, 'noteCover');
   const uri = uriState.status === 'ready' ? uriState.uri : null;
   const source = useMemo(() => (uri ? { uri } : null), [uri]);
@@ -108,7 +110,7 @@ const NoteCover: React.FC<NoteCoverProps> = ({
             style={[StyleSheet.absoluteFill, styles.adjustFrame, { borderColor: themeColors.primary }]}
             accessible
             accessibilityRole="adjustable"
-            accessibilityLabel="表紙の見せる位置"
+            accessibilityLabel={t('noteCoverPosition')}
             accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
             onAccessibilityAction={({ nativeEvent }) => nudge(nativeEvent.actionName === 'increment' ? 1 : -1)}
           />
@@ -118,7 +120,7 @@ const NoteCover: React.FC<NoteCoverProps> = ({
             disabled={processing}
             style={StyleSheet.absoluteFill}
             accessibilityRole="imagebutton"
-            accessibilityLabel="表紙の写真。位置の調整・変える・外す"
+            accessibilityLabel={t('noteCoverOptions')}
           />
         )}
         {processing && (
@@ -129,7 +131,7 @@ const NoteCover: React.FC<NoteCoverProps> = ({
       </View>
       {adjusting && (
         <View style={styles.adjustRow}>
-          <Text style={[styles.adjustHint, { color: themeColors.text.secondary }]}>写真を指で動かして、位置を決めます</Text>
+          <Text style={[styles.adjustHint, { color: themeColors.text.secondary }]}>{t('noteCoverMove')}</Text>
           <TouchableOpacity
             onPress={onFinishAdjust}
             style={[styles.adjustButton, { backgroundColor: themeColors.primary }]}
@@ -137,7 +139,7 @@ const NoteCover: React.FC<NoteCoverProps> = ({
             accessibilityRole="button"
             activeOpacity={0.7}
           >
-            <Text style={[styles.adjustButtonText, { color: themeColors.text.inverse }]}>決定</Text>
+            <Text style={[styles.adjustButtonText, { color: themeColors.text.inverse }]}>{t('noteCoverDone')}</Text>
           </TouchableOpacity>
         </View>
       )}

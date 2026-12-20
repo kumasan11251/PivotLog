@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React from 'react';
 import {
   View,
@@ -11,7 +12,7 @@ import {
 import { useMemo } from 'react';
 import { getColors, fonts, spacing, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
-import { LEGAL_URLS } from '../../constants/legal';
+import { getLegalUrls } from '../../constants/legal';
 
 interface AIConsentModalProps {
   visible: boolean;
@@ -39,12 +40,13 @@ const AIConsentModal: React.FC<AIConsentModalProps> = ({
 export const AIConsentOverlay = ({
   onConsent, onCancel, saving = false, wish = false,
 }: Omit<AIConsentModalProps, 'visible'> & { saving?: boolean; wish?: boolean }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
   const handlePrivacyPolicy = () => {
     // プライバシーポリシーのURLを開く
-    Linking.openURL(LEGAL_URLS.PRIVACY);
+    Linking.openURL(getLegalUrls(english).PRIVACY);
   };
 
   return (
@@ -54,45 +56,45 @@ export const AIConsentOverlay = ({
           {/* ヘッダー */}
           <View style={styles.header}>
             <Text style={[styles.title, { color: themeColors.text.primary }]}>
-              AI機能の利用について
+              {t('aiConsent')}
             </Text>
           </View>
 
           {/* 説明文 */}
           <View style={styles.content}>
             <Text style={[styles.description, { color: themeColors.text.primary }]}>
-              同意は「次の一歩」の提案と、日記・週・月の振り返りに共通です。AI（Anthropic の Claude）に以下の情報を送信します。
+              {t('aiScope')}
             </Text>
 
             <View style={[styles.infoBox, { backgroundColor: `${themeColors.primary}10` }]}>
               <Text style={[styles.infoTitle, { color: themeColors.primary }]}>
-                データの取り扱いについて
+                {t('aiData')}
               </Text>
               <View style={styles.infoList}>
                 <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
-                  「次の一歩」の自動提案には、叶えたいことのタイトル、現在の年齢、目標年齢、直近の一歩（最大5件）を使います。
+                  {t('aiWish')}
                 </Text>
                 <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
-                  振り返りには、日記や習慣、週の目標と、年齢・目標寿命を使います。
+                  {t('aiDiary')}
                 </Text>
                 <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
-                  AIの学習目的には使用されません。
+                  {t('aiTraining')}
                 </Text>
                 <Text style={[styles.infoItem, { color: themeColors.text.primary }]}>
-                  生成された内容は参考情報であり、専門家のアドバイスではありません。
+                  {t('aiAdvice')}
                 </Text>
               </View>
             </View>
 
             <TouchableOpacity onPress={handlePrivacyPolicy} style={styles.privacyLink}>
               <Text style={[styles.privacyLinkText, { color: themeColors.primary }]}>
-                プライバシーポリシーを確認
+                {t('readPrivacy')}
               </Text>
             </TouchableOpacity>
           </View>
 
           {/* ボタン */}
-          <View style={[styles.buttons, wish && { flexDirection: 'column-reverse' }]}>
+          <View style={[styles.buttons, (wish || english) && { flexDirection: 'column-reverse' }]}>
             <TouchableOpacity
               disabled={saving}
               accessibilityRole="button"
@@ -100,7 +102,7 @@ export const AIConsentOverlay = ({
               style={[styles.button, styles.cancelButton]}
             >
               <Text style={[styles.buttonText, { color: themeColors.text.secondary }]}>
-                キャンセル
+                {t('cancel')}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -110,7 +112,7 @@ export const AIConsentOverlay = ({
               style={[styles.button, styles.consentButton, { backgroundColor: themeColors.primary }]}
             >
               <Text style={[styles.buttonText, { color: '#FFFFFF' }]}>
-                {saving ? '保存中…' : wish ? '同意して提案を見る' : '同意して利用'}
+                {saving ? t('savingChoice') : wish ? t('agreeSuggest') : t('agreeUse')}
               </Text>
             </TouchableOpacity>
           </View>

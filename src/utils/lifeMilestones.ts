@@ -148,11 +148,52 @@ export interface LifeMilestoneCopy {
   subtext: string;
 }
 
+const getEnglishMilestoneCopy = (milestone: LifeMilestone): LifeMilestoneCopy => {
+  const number = formatMilestoneNumber(milestone.value);
+  switch (milestone.kind) {
+    case 'progress_percent':
+      return {
+        emoji: '🌗',
+        lead: 'Today you passed',
+        number,
+        unit: '% of the way',
+        subtext: milestone.value === 50
+          ? 'This is the halfway point to your target age. What would you like to carry into the second half?'
+          : 'A marker on the way to your target age. Take another look at your progress today.',
+      };
+    case 'remaining_days':
+      return {
+        emoji: '⏳',
+        lead: 'To your target age',
+        number,
+        unit: 'days',
+        subtext: 'The countdown reached a round number today. What would you like to use these days for?',
+      };
+    case 'lived_days':
+      return {
+        emoji: '🌱',
+        lead: 'Since you were born',
+        number,
+        unit: 'days',
+        subtext: 'Each of them helped shape who you are. Today is one of them too.',
+      };
+    case 'remaining_weeks':
+      return {
+        emoji: '📅',
+        lead: 'To your target age',
+        number,
+        unit: 'weeks',
+        subtext: 'The countdown reached a round number of weeks today.',
+      };
+  }
+};
+
 /**
  * 節目カードの文言を組み立てる。
  * お祝い調ではなく、静かに立ち止まってもらう先輩トーンで書く。
  */
-export const getLifeMilestoneCopy = (milestone: LifeMilestone): LifeMilestoneCopy => {
+export const getLifeMilestoneCopy = (milestone: LifeMilestone, english = false): LifeMilestoneCopy => {
+  if (english) return getEnglishMilestoneCopy(milestone);
   switch (milestone.kind) {
     case 'progress_percent':
       if (milestone.value === 50) {

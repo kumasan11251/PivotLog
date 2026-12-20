@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -29,7 +30,7 @@ import {
 import type { PaywallOffers, PaywallOffersFailureReason } from '../services/revenueCat/paywallOffers';
 import { loadLocalWelcomeOfferState, resolveWelcomeOffer } from '../services/welcomeOffer';
 import { DEFAULT_AI_USAGE_LIMITS } from '../types/subscription';
-import { LEGAL_URLS } from '../constants/legal';
+import { getLegalUrls } from '../constants/legal';
 import { LifeNotePreview } from '../components/paywall/LifeNotePreview';
 import { FeaturePreview } from '../components/paywall/FeaturePreview';
 import { getLifeNotePreviewKind, getPaywallFeature, getPaywallHeroCopy } from '../constants/paywall';
@@ -37,6 +38,7 @@ import { PremiumComparisonTable } from '../components/paywall/PremiumComparisonT
 import { PlanCard } from '../components/paywall/PlanCard';
 import { WelcomeOfferPlan, WelcomeOfferTimerBand } from '../components/paywall/WelcomeOfferPlan';
 import {
+  welcomeTerms,
   resolveTrialLabel,
   samePurchaseTerms,
   getDiscountPercent,
@@ -73,6 +75,7 @@ const getEligibilityFor = (
 export default function PaywallScreen() {
   const navigation = useNavigation<PaywallScreenNavigationProp>();
   const route = useRoute<RouteProp<RootStackParamList, 'Paywall'>>();
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   // paywall_plans_shown の elapsed_ms 用（画面を開いた時刻）
   const openedAtRef = useRef(Date.now());
@@ -100,7 +103,7 @@ export default function PaywallScreen() {
   const [offersError, setOffersError] = useState<PaywallOffersFailureReason | null>(null);
   // ウェルカムオファー（年額・はじめの1年半額）。期限内の人だけ welcome_half の年額を出す
   const [welcomeState, setWelcomeState] = useState<WelcomeOfferState | null>(null);
-  const [welcomeIntro, setWelcomeIntro] = useState<PaidIntroOffer | null>(null);
+  const [rawWelcomeIntro, setWelcomeIntro] = useState<PaidIntroOffer | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // 半額案内中は年額だけを見せ、月額はリンクを押したときだけ並べる
   const [showAllPlans, setShowAllPlans] = useState(false);
@@ -226,9 +229,9 @@ export default function PaywallScreen() {
 
   const refreshPrices = useCallback((expired: boolean) => {
     void loadOffers(true);
-    Alert.alert(expired ? '初年度半額の期間が終了しました' : 'プランを再確認してください',
-      '購入は行われていません。最新の料金をご確認のうえ、もう一度お選びください。');
-  }, [loadOffers]);
+    Alert.alert(expired ? t('payExpired') : t('payCheck'),
+      t('payChanged'));
+  }, [loadOffers, t]);
 
   // 期限ちょうど・バックグラウンド復帰時の両方で再判定する。
   useEffect(() => {
@@ -250,19 +253,20 @@ export default function PaywallScreen() {
 
   const monthlyPackage = offers?.monthly ?? null;
   const annualPackage = offers?.annual ?? null;
-  const welcomeRemainingLabel = welcomeIntro ? formatWelcomeOfferRemaining(welcomeState, now) : null;
+  const welcomeIntro = welcomeTerms(rawWelcomeIntro, english);
+  const welcomeRemainingLabel = welcomeIntro ? formatWelcomeOfferRemaining(welcomeState, now, english) : null;
 
   // 無料トライアル表示（ストア側でIntro Offerを設定すると自動で反映される）
   // iOSではユーザー単位の資格が 'eligible' の場合のみ表示する
   // （トライアル利用済みユーザーへの「7日間無料」誤表示を防ぐ。迷ったら非表示）
   const monthlyTrialLabel = monthlyPackage
-    ? resolveTrialLabel(monthlyPackage.product.introPrice, getEligibilityFor(offers, monthlyPackage))
+    ? resolveTrialLabel(monthlyPackage.product.introPrice, getEligibilityFor(offers, monthlyPackage), english)
     : null;
   const annualTrialLabel = annualPackage
-    ? resolveTrialLabel(annualPackage.product.introPrice, getEligibilityFor(offers, annualPackage))
+    ? resolveTrialLabel(annualPackage.product.introPrice, getEligibilityFor(offers, annualPackage), english)
     : null;
-  const discountPercent = getDiscountPercent(monthlyPackage?.product.price, annualPackage?.product.price);
-  const annualPerDayLabel = getAnnualPerDayLabel(
+  const discountPercent = monthlyPackage?.product.currencyCode !== annualPackage?.product.currencyCode ? null : getDiscountPercent(monthlyPackage?.product.price, annualPackage?.product.price);
+  const annualPerDayLabel = english ? null : getAnnualPerDayLabel(
     welcomeIntro ? annualPackage?.product.introPrice?.price : annualPackage?.product.price,
     annualPackage?.product.currencyCode,
   );
@@ -276,20 +280,21 @@ export default function PaywallScreen() {
     priceString: selectedPackage?.product.priceString ?? null,
     plan: selectedPlan,
     paidIntro: selectedPaidIntro,
+    english,
   });
 
-  const monthlyNotes = monthlyTrialLabel ? [`${monthlyTrialLabel}無料トライアル付き`] : [];
+  const monthlyNotes = monthlyTrialLabel ? [(english ? `Free for ${monthlyTrialLabel}` : `${monthlyTrialLabel}無料トライアル付き`)] : [];
   const annualNotes = welcomeIntro
     ? [
-        [welcomeIntro.discountLabel, welcomeRemainingLabel ? `この案内は${welcomeRemainingLabel}` : null]
+        [welcomeIntro.discountLabel, welcomeRemainingLabel ? (english ? `Ends in ${welcomeRemainingLabel}` : `この案内は${welcomeRemainingLabel}`) : null]
           .filter(Boolean)
-          .join('・'),
+          .join(english ? ' · ' : '・'),
         ...(annualPerDayLabel ? [`${welcomeIntro.periodLabel}は${annualPerDayLabel}`] : []),
       ].filter((note) => note.length > 0)
     : [
-        ...(annualTrialLabel ? [`${annualTrialLabel}無料トライアル付き`] : []),
+        ...(annualTrialLabel ? [(english ? `Free for ${annualTrialLabel}` : `${annualTrialLabel}無料トライアル付き`)] : []),
         ...(discountPercent !== null
-          ? [`${discountPercent}%お得${annualPerDayLabel ? `・${annualPerDayLabel}` : ''}`]
+          ? [(english ? `Save ${discountPercent}%` : `${discountPercent}%お得${annualPerDayLabel ? `・${annualPerDayLabel}` : ''}`)]
           : []),
       ];
   // 半額案内中は年額に絞った見せ方にする（月額を選びたい人はリンクから全プランへ）
@@ -297,10 +302,10 @@ export default function PaywallScreen() {
   const source = route.params?.source;
   const previewKind = getLifeNotePreviewKind(source);
   const feature = getPaywallFeature(source);
-  const hero = getPaywallHeroCopy(source, !!welcomeIntro && !!annualPackage);
+  const hero = getPaywallHeroCopy(source, !!welcomeIntro && !!annualPackage, english);
   const purchaseColor = isDark ? themeColors.primary : '#47654F';
   const footerNote =
-    selectedPaidIntro && welcomeRemainingLabel ? `半額は${welcomeRemainingLabel}。${renewalNote}` : renewalNote;
+    selectedPaidIntro && welcomeRemainingLabel ? (english ? `Offer ends in ${welcomeRemainingLabel}. ${renewalNote}` : `半額は${welcomeRemainingLabel}。${renewalNote}`) : renewalNote;
 
   // 計測用：ウェルカムオファーの価格で買おうとしているか
   const offerParam = selectedPaidIntro ? ({ offer: 'welcome_half' } as const) : {};
@@ -338,18 +343,18 @@ export default function PaywallScreen() {
         case 'pending':
           logAnalyticsEvent('purchase_pending', { plan: selectedPlan, ...offerParam });
           Alert.alert(
-            '処理中',
-            '購入は完了しましたが、プレミアム機能の反映に時間がかかっています。「購入を復元」ボタンをお試しください。',
+            t('payPending'),
+            t('payDelayed'),
             [
-              { text: '購入を復元', onPress: handleRestore },
+              { text: t('payRestore'), onPress: handleRestore },
               { text: 'OK', onPress: () => navigation.goBack() },
             ],
           );
           break;
         case 'restored':
           Alert.alert(
-            '復元完了',
-            '以前のサブスクリプションが復元されました。',
+            t('payRestored'),
+            t('payRestoredBody'),
             [{ text: 'OK', onPress: () => navigation.goBack() }],
           );
           break;
@@ -359,7 +364,7 @@ export default function PaywallScreen() {
       }
     } catch (error) {
       if (error instanceof PaywallOffersError) {
-        if (isMountedRef.current) Alert.alert('料金を確認できませんでした', '購入は行われていません。通信環境を確認して、もう一度お試しください。');
+        if (isMountedRef.current) Alert.alert(t('payMissing'), t('payVerify'));
         return;
       }
       logAnalyticsEvent('purchase_failed', {
@@ -368,8 +373,8 @@ export default function PaywallScreen() {
         ...offerParam,
       });
       Alert.alert(
-        '購入エラー',
-        '購入処理中にエラーが発生しました。しばらくしてから再度お試しください。',
+        t('payError'),
+        t('payErrorBody'),
       );
     } finally {
       purchaseLock.current = false;
@@ -385,20 +390,20 @@ export default function PaywallScreen() {
         break;
       case 'not_found':
         Alert.alert(
-          '復元結果',
-          '復元できるサブスクリプションが見つかりませんでした。',
+          t('payRestoreResult'),
+          t('payRestoreNone'),
         );
         break;
       case 'transfer_blocked':
         Alert.alert(
-          '別のアカウントに紐付いています',
-          'このサブスクリプションは別のアカウントで購入されています。購入時に使用したアカウントでログインし直してください。',
+          t('payAnother'),
+          t('paySignIn'),
         );
         break;
       case 'unavailable':
         Alert.alert(
-          '復元エラー',
-          '現在サブスクリプションの確認ができません。しばらくしてから再度お試しください。',
+          t('payRestoreError'),
+          t('payTryLater'),
         );
         break;
     }
@@ -428,7 +433,7 @@ export default function PaywallScreen() {
           style={styles.closeButton}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           accessibilityRole="button"
-          accessibilityLabel="閉じる"
+          accessibilityLabel={t('close')}
         >
           <Ionicons name="close" size={28} color={themeColors.text.primary} />
         </TouchableOpacity>
@@ -467,22 +472,22 @@ export default function PaywallScreen() {
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={themeColors.primary} />
             <Text style={[styles.loadingText, { color: themeColors.text.secondary }, textBase]}>
-              プランを読み込み中...
+              {t('payLoading')}
             </Text>
           </View>
         ) : offersError ? (
           <View style={styles.errorContainer}>
             <Text style={[styles.errorText, { color: themeColors.text.secondary }, textBase]}>
               {offersError === 'billing_unavailable'
-                ? 'この端末ではストアの課金が利用できないため、プランを表示できません。'
+                ? t('payDevice')
                 : offersError === 'sdk_not_ready'
-                  ? 'ストアとの接続に失敗しました。'
-                  : 'プランの読み込みに失敗しました。'}
-              {'\n'}再度お試しください。
+                  ? t('payConnection')
+                  : t('payLoadError')}
+              {'\n'}{t('payRetry')}
             </Text>
             {__DEV__ && (
               <Text style={[styles.errorText, { color: themeColors.text.placeholder, fontSize: 11 }, textBase]}>
-                SDK初期化: {isRevenueCatReady ? 'OK' : 'NG'}
+                {t('paySDK')} {isRevenueCatReady ? 'OK' : 'NG'}
               </Text>
             )}
             <TouchableOpacity
@@ -491,7 +496,7 @@ export default function PaywallScreen() {
               accessibilityRole="button"
             >
               <Text style={[styles.retryButtonText, { color: themeColors.primary }, textBase]}>
-                再試行
+                {t('retryAI')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -499,9 +504,9 @@ export default function PaywallScreen() {
           <WelcomeOfferPlan
             discountLabel={welcomeIntro.discountLabel}
             introPriceString={welcomeIntro.priceString}
-            regularPriceLabel={formatPlanPrice(annualPackage.product.priceString, 'annual')}
+            regularPriceLabel={formatPlanPrice(annualPackage.product.priceString, 'annual', english)}
             perDayLabel={annualPerDayLabel}
-            monthlyPriceLabel={monthlyPackage ? formatPlanPrice(monthlyPackage.product.priceString, 'monthly') : null}
+            monthlyPriceLabel={monthlyPackage ? formatPlanPrice(monthlyPackage.product.priceString, 'monthly', english) : null}
             onShowMonthly={() => {
               logAnalyticsEvent('welcome_offer_monthly_link_tapped');
               setShowAllPlans(true);
@@ -512,8 +517,8 @@ export default function PaywallScreen() {
           <View style={styles.planContainer} accessibilityRole="radiogroup">
             {monthlyPackage && (
               <PlanCard
-                name="月額プラン"
-                priceLabel={formatPlanPrice(monthlyPackage.product.priceString, 'monthly')}
+                name={t('payMonthly')}
+                priceLabel={formatPlanPrice(monthlyPackage.product.priceString, 'monthly', english)}
                 notes={monthlyNotes}
                 selected={selectedPlan === 'monthly'}
                 disabled={isProcessing}
@@ -522,14 +527,14 @@ export default function PaywallScreen() {
             )}
             {annualPackage && (
               <PlanCard
-                name="年額プラン"
+                name={t('payAnnual')}
                 priceLabel={
                   welcomeIntro
                     ? `${welcomeIntro.periodLabel} ${welcomeIntro.priceString}`
-                    : formatPlanPrice(annualPackage.product.priceString, 'annual')
+                    : formatPlanPrice(annualPackage.product.priceString, 'annual', english)
                 }
                 originalPriceLabel={
-                  welcomeIntro ? formatPlanPrice(annualPackage.product.priceString, 'annual') : null
+                  welcomeIntro ? formatPlanPrice(annualPackage.product.priceString, 'annual', english) : null
                 }
                 notes={annualNotes}
                 selected={selectedPlan === 'annual'}
@@ -543,15 +548,15 @@ export default function PaywallScreen() {
         <View style={styles.details}>
           {previewKind && (
             <Text style={[styles.notesReassurance, textBase, { color: themeColors.text.secondary }]}>
-              無料プランに戻っても、書いたノートは読み返したり、編集したりできます。
+              {t('payReassure')}
             </Text>
           )}
           <Text accessibilityRole="header" style={[styles.detailTitle, textBase, { color: themeColors.text.primary }]}>
-            無料とプレミアムの違い
+            {t('payCompare')}
           </Text>
           <PremiumComparisonTable feature={feature} />
           <Text style={[styles.notesReassurance, textBase, { color: themeColors.text.secondary }]}>
-            「今日の気づき」は再生成を含めて1日{DEFAULT_AI_USAGE_LIMITS.premiumDailyLimit}回まで利用できます。
+            {t('payDaily', { n: DEFAULT_AI_USAGE_LIMITS.premiumDailyLimit })}
           </Text>
         </View>
 
@@ -567,27 +572,27 @@ export default function PaywallScreen() {
             <ActivityIndicator size="small" color={themeColors.text.secondary} />
           ) : (
             <Text style={[styles.restoreText, { color: themeColors.text.secondary }, textBase]}>
-              購入を復元する
+              {t('payRestoreLink')}
             </Text>
           )}
         </TouchableOpacity>
 
         <View style={styles.legalContainer}>
-          <TouchableOpacity onPress={() => Linking.openURL(LEGAL_URLS.TERMS)} accessibilityRole="link">
+          <TouchableOpacity onPress={() => Linking.openURL(getLegalUrls(english).TERMS)} accessibilityRole="link">
             <Text style={[styles.legalText, { color: themeColors.text.placeholder }, textBase]}>
-              利用規約
+              {t('payTerms')}
             </Text>
           </TouchableOpacity>
           <Text style={[styles.legalSeparator, { color: themeColors.text.placeholder }]}>・</Text>
-          <TouchableOpacity onPress={() => Linking.openURL(LEGAL_URLS.PRIVACY)} accessibilityRole="link">
+          <TouchableOpacity onPress={() => Linking.openURL(getLegalUrls(english).PRIVACY)} accessibilityRole="link">
             <Text style={[styles.legalText, { color: themeColors.text.placeholder }, textBase]}>
-              プライバシーポリシー
+              {t('payPrivacy')}
             </Text>
           </TouchableOpacity>
           <Text style={[styles.legalSeparator, { color: themeColors.text.placeholder }]}>・</Text>
-          <TouchableOpacity onPress={() => Linking.openURL(LEGAL_URLS.TOKUSHOHO)} accessibilityRole="link">
+          <TouchableOpacity onPress={() => Linking.openURL(getLegalUrls(english).TOKUSHOHO)} accessibilityRole="link">
             <Text style={[styles.legalText, { color: themeColors.text.placeholder }, textBase]}>
-              特定商取引法に基づく表記
+              {t('payCommerce')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -615,7 +620,7 @@ export default function PaywallScreen() {
             <ActivityIndicator size="small" color={themeColors.text.inverse} />
           ) : (
             <Text style={[styles.purchaseButtonText, { color: themeColors.text.inverse }, textBase]}>
-              {getPurchaseButtonLabel(selectedTrialLabel, selectedPaidIntro)}
+              {getPurchaseButtonLabel(selectedTrialLabel, selectedPaidIntro, english)}
             </Text>
           )}
         </TouchableOpacity>

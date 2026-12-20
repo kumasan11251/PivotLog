@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React from 'react';
 import PeriodSelectorBar, { type PeriodSelectorSegment } from '../common/PeriodSelectorBar';
 
@@ -14,11 +15,6 @@ interface MonthSelectorProps {
   onMonthPress?: () => void;
 }
 
-const SEGMENTS: PeriodSelectorSegment<ViewMode>[] = [
-  { value: 'list', icon: 'list', accessibilityLabel: 'リスト表示' },
-  { value: 'calendar', icon: 'calendar', accessibilityLabel: 'カレンダー表示' },
-];
-
 /**
  * 記録一覧のヘッダー下バー（月ナビ ＋ リスト/カレンダー切り替え）
  * 見た目は習慣タブと共通の PeriodSelectorBar に委ねる
@@ -32,18 +28,25 @@ const MonthSelector: React.FC<MonthSelectorProps> = ({
   onNextMonth,
   onViewModeChange,
   onMonthPress,
-}) => (
-  <PeriodSelectorBar
-    selectedYear={selectedYear}
-    selectedMonth={selectedMonth}
-    isNextDisabled={isNextDisabled}
-    onPrevious={onPreviousMonth}
-    onNext={onNextMonth}
-    onMonthPress={onMonthPress}
-    segments={SEGMENTS}
-    value={viewMode}
-    onChange={onViewModeChange}
-  />
-);
+}) => {
+  const { t } = useCopy();
+  const SEGMENTS: PeriodSelectorSegment<ViewMode>[] = [
+    { value: 'list', icon: 'list', accessibilityLabel: t('listMode') },
+    { value: 'calendar', icon: 'calendar', accessibilityLabel: t('calendarMode') },
+  ];
+  return (
+    <PeriodSelectorBar
+      selectedYear={selectedYear}
+      selectedMonth={selectedMonth}
+      isNextDisabled={isNextDisabled}
+      onPrevious={onPreviousMonth}
+      onNext={onNextMonth}
+      onMonthPress={onMonthPress}
+      segments={SEGMENTS}
+      value={viewMode}
+      onChange={onViewModeChange}
+    />
+  );
+};
 
 export default MonthSelector;

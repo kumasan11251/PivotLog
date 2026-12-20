@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useState, useMemo } from 'react';
 import {
   View,
@@ -36,6 +37,7 @@ const UpdateModal: React.FC<UpdateModalProps> = ({
   message,
   onLater,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   // Linking.openURL の多重起動防止
@@ -84,7 +86,7 @@ const UpdateModal: React.FC<UpdateModalProps> = ({
           {/* ヘッダー */}
           <View style={styles.header}>
             <Text style={[styles.title, { color: themeColors.text.primary }]}>
-              {isForced ? 'アップデートが必要です' : '新しいバージョンがあります'}
+              {isForced ? t('requiresUpdate') : t('newVersion')}
             </Text>
           </View>
 
@@ -92,8 +94,8 @@ const UpdateModal: React.FC<UpdateModalProps> = ({
           <View style={styles.content}>
             <Text style={[styles.description, { color: themeColors.text.primary }]}>
               {isForced
-                ? 'このバージョンはご利用いただけなくなりました。お手数ですが、最新バージョンへのアップデートをお願いします。'
-                : `PivotLog ${latestVersion} が利用可能です。新機能や改善が含まれています。`}
+                ? t('forceUpdate')
+                : t('optionalUpdate', { version: latestVersion })}
             </Text>
             {message ? (
               <Text style={[styles.message, { color: themeColors.text.secondary }]}>
@@ -110,7 +112,7 @@ const UpdateModal: React.FC<UpdateModalProps> = ({
                 style={[styles.button, styles.laterButton]}
               >
                 <Text style={[styles.buttonText, { color: themeColors.text.secondary }]}>
-                  あとで
+                  {t('updateLater')}
                 </Text>
               </TouchableOpacity>
             )}
@@ -125,7 +127,7 @@ const UpdateModal: React.FC<UpdateModalProps> = ({
               ]}
             >
               <Text style={[styles.buttonText, { color: '#FFFFFF' }]}>
-                アップデート
+                {t('updateNow')}
               </Text>
             </TouchableOpacity>
           </View>

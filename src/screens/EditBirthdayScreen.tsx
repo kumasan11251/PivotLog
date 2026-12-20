@@ -1,3 +1,5 @@
+import { useCopy } from '../i18n';
+import { EN_MONTHS } from '../i18n/dates';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
@@ -40,7 +42,7 @@ const MONTHS = generateMonths();
 
 // ピッカーアイテムコンポーネント
 interface PickerItemProps {
-  value: number;
+  value: number | string;
   isSelected: boolean;
   onPress: () => void;
   suffix: string;
@@ -80,6 +82,7 @@ const YEAR_ITEM_GAP = 4; // spacing.xs
 
 const EditBirthdayScreen: React.FC = () => {
   const navigation = useNavigation<EditBirthdayScreenNavigationProp>();
+  const { t, english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const [isLoading, setIsLoading] = useState(true);
@@ -192,14 +195,14 @@ const EditBirthdayScreen: React.FC = () => {
   const handleSave = async () => {
     if (isFutureDate) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('エラー', '誕生日は今日より前の日付を選択してください');
+      Alert.alert(t('genericError'), t('invalid'));
       return;
     }
 
     // 現在の年齢が目標寿命を超えていないかチェック
     if (targetLifespan <= currentAge) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('エラー', `目標寿命（${targetLifespan}歳）は現在の年齢（${currentAge}歳）より大きい必要があります`);
+      Alert.alert(t('genericError'), t('targetInvalid', { target: targetLifespan, age: currentAge }));
       return;
     }
 
@@ -219,7 +222,7 @@ const EditBirthdayScreen: React.FC = () => {
 
       navigation.goBack();
     } catch {
-      Alert.alert('エラー', '設定の保存に失敗しました。もう一度お試しください。');
+      Alert.alert(t('genericError'), t('retrySetup'));
     } finally {
       setIsSaving(false);
     }
@@ -229,14 +232,14 @@ const EditBirthdayScreen: React.FC = () => {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]}>
         <ScreenHeader
-          title="誕生日"
+          title={t('dob')}
           leftAction={{
             type: 'backIcon',
             onPress: () => navigation.goBack(),
           }}
         />
         <View style={styles.loadingContainer}>
-          <Text style={[styles.loadingText, { color: themeColors.text.secondary }]}>読み込み中...</Text>
+          <Text style={[styles.loadingText, { color: themeColors.text.secondary }]}>{t('loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -245,14 +248,14 @@ const EditBirthdayScreen: React.FC = () => {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]}>
       <ScreenHeader
-        title="誕生日"
+        title={t('dob')}
         leftAction={{
           type: 'backIcon',
           onPress: () => navigation.goBack(),
         }}
         rightAction={{
           type: 'text',
-          label: isSaving ? '保存中...' : '保存',
+          label: isSaving ? t('saving') : t('save'),
           onPress: handleSave,
           color: isFutureDate ? themeColors.text.secondary : themeColors.primary,
         }}
@@ -265,7 +268,7 @@ const EditBirthdayScreen: React.FC = () => {
       >
         {/* 年選択 */}
         <View style={styles.pickerSection}>
-          <Text style={[styles.pickerLabel, { color: themeColors.text.secondary }]}>年</Text>
+          <Text style={[styles.pickerLabel, { color: themeColors.text.secondary }]}>{t('year')}</Text>
           <ScrollView
             ref={yearScrollRef}
             horizontal
@@ -278,7 +281,7 @@ const EditBirthdayScreen: React.FC = () => {
                 value={year}
                 isSelected={selectedYear === year}
                 onPress={() => handleYearSelect(year)}
-                suffix="年"
+                suffix={english ? '' : '年'}
                 themeColors={themeColors}
               />
             ))}
@@ -287,15 +290,15 @@ const EditBirthdayScreen: React.FC = () => {
 
         {/* 月選択 */}
         <View style={styles.pickerSection}>
-          <Text style={[styles.pickerLabel, { color: themeColors.text.secondary }]}>月</Text>
+          <Text style={[styles.pickerLabel, { color: themeColors.text.secondary }]}>{t('month')}</Text>
           <View style={styles.pickerGrid}>
             {MONTHS.map((month) => (
               <PickerItem
                 key={month}
-                value={month}
+                value={english ? EN_MONTHS[month - 1] : month}
                 isSelected={selectedMonth === month}
                 onPress={() => handleMonthSelect(month)}
-                suffix="月"
+                suffix={english ? '' : '月'}
                 themeColors={themeColors}
               />
             ))}
@@ -304,7 +307,7 @@ const EditBirthdayScreen: React.FC = () => {
 
         {/* 日選択 */}
         <View style={styles.pickerSection}>
-          <Text style={[styles.pickerLabel, { color: themeColors.text.secondary }]}>日</Text>
+          <Text style={[styles.pickerLabel, { color: themeColors.text.secondary }]}>{t('day')}</Text>
           <View style={styles.pickerGrid}>
             {DAYS.map((day) => (
               <PickerItem
@@ -312,7 +315,7 @@ const EditBirthdayScreen: React.FC = () => {
                 value={day}
                 isSelected={adjustedDay === day}
                 onPress={() => handleDaySelect(day)}
-                suffix="日"
+                suffix={english ? '' : '日'}
                 themeColors={themeColors}
               />
             ))}
@@ -325,18 +328,18 @@ const EditBirthdayScreen: React.FC = () => {
           { backgroundColor: `${themeColors.primary}10` },
           isFutureDate && styles.selectedDateContainerError,
         ]}>
-          <Text style={[styles.selectedDateLabel, { color: themeColors.text.secondary }]}>選択中：</Text>
+          <Text style={[styles.selectedDateLabel, { color: themeColors.text.secondary }]}>{t('selected')}</Text>
           <Text style={[
             styles.selectedDateValue,
             { color: themeColors.text.primary },
             isFutureDate && styles.errorText,
           ]}>
-            {selectedYear}年{selectedMonth}月{adjustedDay}日
+            {english ? new Date(selectedYear, selectedMonth - 1, adjustedDay).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' }) : `${selectedYear}年${selectedMonth}月${adjustedDay}日`}
           </Text>
           {isFutureDate ? (
-            <Text style={styles.errorText}>（未来の日付です）</Text>
+            <Text style={styles.errorText}>{t('future')}</Text>
           ) : (
-            <Text style={[styles.ageText, { color: themeColors.primary }]}>（{currentAge}歳）</Text>
+            <Text style={[styles.ageText, { color: themeColors.primary }]}>{t('age', { age: currentAge })}</Text>
           )}
         </View>
       </ScrollView>

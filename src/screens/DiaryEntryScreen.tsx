@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -32,6 +33,7 @@ type TransitionState = 'idle' | 'dragging' | 'settling' | 'recentering';
 const DiaryEntryScreen: React.FC = () => {
   const navigation = useNavigation<DiaryEntryScreenNavigationProp>();
   const route = useRoute<DiaryRoute>();
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const initialDate = route.params?.initialDate;
@@ -95,11 +97,11 @@ const DiaryEntryScreen: React.FC = () => {
     if (errorAlertVisibleRef.current) return;
     errorAlertVisibleRef.current = true;
     Alert.alert(
-      '保存できませんでした',
-      '入力内容を保存できなかったため、日付を切り替えませんでした。もう一度お試しください。',
+      t('saveError'),
+      t('retrySave'),
       [{ text: 'OK', onPress: () => { errorAlertVisibleRef.current = false; } }]
     );
-  }, []);
+  }, [t]);
 
   const flushCenter = useCallback(() => (
     pageRefs.current.get(1)?.flushPendingSave() ?? Promise.resolve(true)

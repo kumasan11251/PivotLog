@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../contexts/AuthContext';
@@ -188,6 +189,7 @@ export const useWeekendReview = ({ today, hasTodayEntry, isActive }: Options): W
 
   const isGenerating = !!reviewWeekKey && getGenerationStatus(reviewWeekKey) === 'generating';
 
+  const { t } = useCopy();
   const steps = useMemo(
     () =>
       buildWeekendReviewSteps({
@@ -197,8 +199,8 @@ export const useWeekendReview = ({ today, hasTodayEntry, isActive }: Options): W
         hasInsight: snapshot.hasInsight,
         nextWeek: snapshot.nextWeek,
         viewedSteps: record?.viewedSteps ?? [],
-      }),
-    [hasTodayEntry, snapshot, record]
+      }, t),
+    [hasTodayEntry, snapshot, record, t]
   );
 
   const generate = getGenerateAvailability({

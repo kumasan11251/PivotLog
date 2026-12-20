@@ -6,11 +6,9 @@
 import { useEffect, useMemo, useCallback, useRef } from 'react';
 import { Animated } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import {
-  CELEBRATION_MESSAGES,
-  MILESTONE_MESSAGES,
-  TOTAL_MILESTONE_MESSAGES,
-} from '../constants/home';
+import { CELEBRATION_MESSAGES } from '../constants/home';
+import { useCopy } from '../i18n';
+import { localizeCelebration, milestoneMessageFor } from '../i18n/celebrations';
 import { getRandomCelebration, getRandomRestartMessage } from '../utils/homeHelpers';
 import { logAnalyticsEvent } from '../services/firebase';
 
@@ -94,6 +92,7 @@ export const useHomeAnimations = ({
   toggleProgressMode,
   onMilestoneCelebrationComplete,
 }: UseHomeAnimationsParams): UseHomeAnimationsReturn => {
+  const { english } = useCopy();
   // アニメーション値（useMemoで安定した参照を維持）
   const celebrationAnim = useMemo(() => new Animated.Value(0), []);
   const milestoneAnim = useMemo(() => new Animated.Value(0), []);
@@ -103,7 +102,7 @@ export const useHomeAnimations = ({
   const progressFadeAnim = useMemo(() => new Animated.Value(0), []);
 
   // justCompletedがtrueになった時にメッセージを生成（再開時は励ましメッセージ）
-  const celebrationMessage = useMemo(() => {
+  const drawnMessage = useMemo<CelebrationMessage>(() => {
     if (justCompleted) {
       if (isRestarting) {
         return getRandomRestartMessage();
@@ -112,14 +111,15 @@ export const useHomeAnimations = ({
     }
     return CELEBRATION_MESSAGES[0]; // デフォルト値
   }, [justCompleted, isRestarting]);
+  const celebrationMessage = localizeCelebration(drawnMessage, english);
 
   // マイルストーン情報
   const activeMilestone = achievedMilestone || achievedTotalMilestone;
-  const milestoneMessage = achievedMilestone
-    ? MILESTONE_MESSAGES[achievedMilestone]
-    : achievedTotalMilestone
-      ? TOTAL_MILESTONE_MESSAGES[achievedTotalMilestone]
-      : null;
+  // 言語が変わらない限り同じ参照を返す（下の演出 effect を再実行させない）
+  const milestoneMessage = useMemo(
+    () => milestoneMessageFor(achievedMilestone, achievedTotalMilestone, english),
+    [achievedMilestone, achievedTotalMilestone, english]
+  );
 
   // 記録完了時の祝福アニメーション（マイルストーン達成時は別演出）
   useEffect(() => {

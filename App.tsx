@@ -1,3 +1,4 @@
+import { useLanguageReady, useCopy } from './src/i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, ActivityIndicator, Text } from 'react-native';
@@ -80,6 +81,7 @@ const linking = {
 
 // メインナビゲーション（認証済みユーザー用）
 function MainNavigator() {
+  const { t, english } = useCopy();
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isMigrating, setIsMigrating] = useState<boolean>(false);
   const [isSetupComplete, setIsSetupComplete] = useState<boolean>(false);
@@ -89,23 +91,25 @@ function MainNavigator() {
 
   // ウィジェット同期: 初期化・移行完了 + 設定完了後にだけ走らせる
   const widgetSyncReady = !isLoading && !isMigrating && isSetupComplete;
-  const didInitialWidgetSyncRef = useRef(false);
+  const syncedWidgetLanguage = useRef<boolean | null>(null);
   useWidgetAppStateSync(widgetSyncReady);
   useWidgetInsightSync(widgetSyncReady);
 
   useEffect(() => {
-    if (!widgetSyncReady || didInitialWidgetSyncRef.current) return;
+    if (!widgetSyncReady || syncedWidgetLanguage.current === english) return;
+    syncedWidgetLanguage.current = null;
     let cancelled = false;
     const retryDelays = [0, 1000, 3000];
     const timers: ReturnType<typeof setTimeout>[] = [];
 
     const run = (index: number) => {
       const timer = setTimeout(async () => {
-        if (cancelled || didInitialWidgetSyncRef.current) return;
+        if (cancelled || syncedWidgetLanguage.current === english) return;
         try {
           const success = await syncWidgetData();
+          if (cancelled) return;
           if (success) {
-            didInitialWidgetSyncRef.current = true;
+            syncedWidgetLanguage.current = english;
           } else if (index + 1 < retryDelays.length) {
             run(index + 1);
           }
@@ -125,7 +129,7 @@ function MainNavigator() {
       cancelled = true;
       timers.forEach(clearTimeout);
     };
-  }, [widgetSyncReady]);
+  }, [widgetSyncReady, english]);
 
   useEffect(() => {
     const initializeApp = async () => {
@@ -174,14 +178,7 @@ function MainNavigator() {
           setIsSetupComplete(false);
         }
 
-        // 4. リマインダー通知初期化
-        try {
-          await initializeReminder();
-        } catch (reminderError) {
-          console.error('[Init] リマインダー初期化エラー:', reminderError);
-        }
-
-        // 5. 起動時バッジクリア
+        // 4. 起動時バッジクリア
         try {
           await clearBadge();
         } catch (badgeError) {
@@ -199,12 +196,17 @@ function MainNavigator() {
     initializeApp();
   }, []);
 
+  useEffect(() => {
+    if (isLoading || isMigrating) return;
+    void initializeReminder().catch(error => console.warn('[Init] Reminder scheduling failed', error));
+  }, [english, isLoading, isMigrating]);
+
   if (isLoading || isMigrating) {
     return (
       <View style={[styles.container, { backgroundColor: themeColors.background }]}>
         <ActivityIndicator size="large" color={themeColors.primary} />
         {isMigrating && (
-          <Text style={[styles.migratingText, { color: themeColors.text.secondary }]}>データを同期中...</Text>
+          <Text style={[styles.migratingText, { color: themeColors.text.secondary }]}>{t('syncApp')}</Text>
         )}
       </View>
     );
@@ -332,6 +334,7 @@ function ThemedNavigationContainer({ children }: { children: React.ReactNode }) 
 // ナビゲーションツリー外（NavigationContainer の兄弟）に置くことで、
 // 認証前の AuthScreen 含む全画面に被せる。ThemeContext のみに依存する
 function UpdateModalHost() {
+  const { english } = useCopy();
   const { result, dismissOptional } = useUpdateCheck();
 
   if (!result) {
@@ -344,7 +347,7 @@ function UpdateModalHost() {
       mode={result.status}
       latestVersion={result.latestVersion}
       storeUrl={result.storeUrl}
-      message={result.message}
+      message={english ? result.messageEn : result.message}
       onLater={dismissOptional}
     />
   );
@@ -367,6 +370,7 @@ function AccountNavigation() {
 }
 
 export default function App() {
+  const languageReady = useLanguageReady();
   const [fontsLoaded] = useFonts({
     NotoSansJP_400Regular,
     NotoSansJP_700Bold,
@@ -455,12 +459,12 @@ export default function App() {
 
   // フォント読み込み完了でスプラッシュを閉じる
   useEffect(() => {
-    if (fontsLoaded) {
+    if (fontsLoaded && languageReady) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded]);
+  }, [fontsLoaded, languageReady]);
 
-  if (!fontsLoaded) {
+  if (!fontsLoaded || !languageReady) {
     // スプラッシュ表示中のため何も描画しない
     return null;
   }

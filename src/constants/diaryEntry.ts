@@ -134,3 +134,110 @@ export const formatDateWithWeekday = (dateString: string): string => {
   const weekday = weekdays[date.getDay()];
   return `${year}年${month}月${day}日（${weekday}）`;
 };
+
+// Matched to the Japanese prompts by index so a language change keeps the same example.
+export const ENGLISH_PLACEHOLDERS = {
+  goodTime: [
+    'We talked about our day over dinner.',
+    'I caught up with an old friend.',
+    'I let my child finish telling the story.',
+    'I said thank you.',
+    'I noticed the seasons changing on my walk.',
+    'I read a few pages of a book I’d been looking forward to.',
+    'I felt useful to someone.',
+    'I took a moment to look up at the sky.',
+    'I slowed down and enjoyed my meal.',
+    'I woke up early and enjoyed the quiet.',
+    'I made time for my favorite music.',
+    'I greeted someone with a smile.',
+    'I tried something new.',
+    'I gave myself credit for something I did.',
+    'I helped someone who needed a hand.',
+    'I took my time cleaning up.',
+    'I paused to take a deep breath.',
+    'I looked through some old photos.',
+    'I laughed with a friend.',
+    'I spent some time outdoors.',
+  ],
+  wastedTime: [
+    'I said something I wish I’d kept to myself.',
+    'I put something off and never got to it.',
+    'I felt discouraged after comparing myself to others.',
+    'I put off spending time with someone I care about.',
+    'I missed a chance to say thank you.',
+    'I found it hard to focus on what was in front of me.',
+    'I got annoyed over something small.',
+    'I didn’t get to something I’d planned.',
+    'I spent too much time scrolling.',
+    'I didn’t take care of myself today.',
+    'I complained more than I meant to.',
+    'I put off replying to a message.',
+    'I stayed up too late.',
+    'I ate past the point of feeling full.',
+    'I didn’t keep a promise.',
+    'I overlooked how someone else might feel.',
+    'I made an excuse.',
+    'I held back what I really wanted to say.',
+    'I lost track of time.',
+    'I spent a lot of time worrying.',
+  ],
+  tomorrow: [
+    'Thank someone I care about.',
+    'Listen without interrupting.',
+    'Make a little time for myself.',
+    'Give one thing my full attention.',
+    'Reach out to someone I miss.',
+    'Do one small kindness.',
+    'Go easy on myself.',
+    'Notice something I usually take for granted.',
+    'Greet someone with a smile.',
+    'Go to bed a little earlier.',
+    'Make time to move around.',
+    'Slow down and enjoy a meal.',
+    'Try something new.',
+    'Give someone a compliment.',
+    'Tidy up my desk.',
+    'Take a breath before I react.',
+    'Spend time on something I love.',
+    'Pause when I feel upset.',
+    'Offer a sincere apology.',
+    'Take my time with everyday tasks.',
+  ],
+};
+
+export const ENGLISH_ENCOURAGEMENT = [
+  ['Time to reflect', 'How was your day?'],
+  ['Save a moment', 'Even a small detail is worth keeping.'],
+  ['A moment for you', 'What’s changing, little by little?'],
+  ['Take a pause', 'What comes to mind from today?'],
+  ['Today’s page', 'What part of your story belongs here?'],
+  ['Looking back', 'Did today give you an idea for tomorrow?'],
+  ['Give yourself credit', 'What took effort today?'],
+  ['As the day winds down', 'Take a quiet moment to look back.'],
+  ['Take a breather', 'What’s on your mind?'],
+  ['One step forward', 'What felt a little different today?'],
+  ['Check in with yourself', 'What did you notice?'],
+  ['A little quiet', 'How are you feeling right now?'],
+  ['What did you learn?', 'Think of something you tried today.'],
+  ['A moment of gratitude', 'What are you glad happened today?'],
+  ['Time to write', 'A few words are enough.'],
+  ['Looking ahead', 'What would you like to carry into tomorrow?'],
+  ['Tune in', 'What’s been on your mind today?'],
+  ['A bright spot', 'What made you smile?'],
+  ['A quiet moment', 'Give yourself time to think.'],
+  ['A gift to yourself', 'What did you do for yourself today?'],
+].map(([title, subtitle], index) => ({ emoji: ENCOURAGEMENT_MESSAGES[index].emoji, title, subtitle }));
+
+export function getDiaryPrompts(date: Date, english: boolean) {
+  const examples: Record<keyof typeof PLACEHOLDERS, readonly string[]> = english ? ENGLISH_PLACEHOLDERS : PLACEHOLDERS;
+  return {
+    encouragement: english
+      ? getDailyElement(ENGLISH_ENCOURAGEMENT, date)
+      : getDailyElement(ENCOURAGEMENT_MESSAGES, date),
+    placeholders: {
+      goodTime: getDailyElement(examples.goodTime, date, 0),
+      wastedTime: getDailyElement(examples.wastedTime, date, 1),
+      tomorrow: getDailyElement(examples.tomorrow, date, 2),
+    },
+  };
+}

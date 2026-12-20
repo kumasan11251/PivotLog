@@ -8,6 +8,9 @@ const LEGAL_BASE_URL = SITE_URL;
 
 export const SITE_PATHS = {
   home: '/',
+  privacyEn: '/en/privacy',
+  termsEn: '/en/terms',
+  accountDeletionEn: '/en/account-deletion',
   privacy: '/privacy',
   terms: '/terms',
   tokushoho: '/tokushoho',

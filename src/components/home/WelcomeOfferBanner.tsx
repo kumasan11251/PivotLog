@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,27 +18,28 @@ interface WelcomeOfferBannerProps {
  * 全体がボタン。押すと半額のペイウォールが開く。期限内はずっと出す（閉じるボタンは置かない）
  */
 const WelcomeOfferBanner: React.FC<WelcomeOfferBannerProps> = ({ paidIntro, remainingLabel, onOpen }) => {
+  const { english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const background = isDark ? themeColors.primaryDark : themeColors.primary;
   const textColor = '#FFFFFF';
-  const discount = paidIntro.discountLabel ?? '特別価格';
+  const discount = paidIntro.discountLabel ?? (english ? 'Special offer' : '特別価格');
 
   return (
     <Pressable
       onPress={onOpen}
       style={({ pressed }) => [styles.banner, { backgroundColor: background }, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${paidIntro.periodLabel}が${discount}、${paidIntro.priceString}。${remainingLabel ? `${remainingLabel}で終わります。` : ''}くわしく見る`}
+      accessibilityLabel={(english ? `${discount} for the first year, ${paidIntro.priceString}. ${remainingLabel ? `Ends in ${remainingLabel}. ` : ''}See details` : `${paidIntro.periodLabel}が${discount}、${paidIntro.priceString}。${remainingLabel ? `${remainingLabel}で終わります。` : ''}くわしく見る`)}
     >
       <Ionicons name="gift" size={22} color={textColor} />
       <View style={styles.texts}>
-        <Text style={[styles.title, { color: textColor }]} numberOfLines={1}>
-          {paidIntro.periodLabel}が{discount} {paidIntro.priceString}
+        <Text style={[styles.title, { color: textColor }]} numberOfLines={english ? 2 : 1}>
+          {english ? `${discount} for the first year · ${paidIntro.priceString}` : `${paidIntro.periodLabel}が${discount} ${paidIntro.priceString}`}
         </Text>
         {remainingLabel && (
-          <Text style={[styles.remaining, { color: textColor }]} numberOfLines={1}>
-            {remainingLabel}で終わります
+          <Text style={[styles.remaining, { color: textColor }]} numberOfLines={english ? 2 : 1}>
+            {english ? `Ends in ${remainingLabel}` : `${remainingLabel}で終わります`}
           </Text>
         )}
       </View>

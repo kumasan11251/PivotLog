@@ -38,10 +38,16 @@ export const PLAN_PERIOD_SUFFIX: Record<PaywallPlan, string> = {
  * 無料トライアル期間のラベル（「7日間」）を返す。
  * ストア側で Intro Offer が未設定、または有料 Intro の場合は null
  */
-export const getFreeTrialLabel = (intro: IntroPriceLike | null | undefined): string | null => {
+export const getFreeTrialLabel = (intro: IntroPriceLike | null | undefined, english = false): string | null => {
   if (!intro || intro.price !== 0) return null;
   const units = intro.periodNumberOfUnits;
   if (!Number.isFinite(units) || units <= 0) return null;
+  if (english) {
+    const unit = intro.periodUnit;
+    if (!['DAY', 'WEEK', 'MONTH', 'YEAR'].includes(unit)) return null;
+    const count = unit === 'WEEK' ? units * 7 : units;
+    return `${count} ${unit === 'WEEK' ? 'day' : unit.toLowerCase()}${count === 1 ? '' : 's'}`;
+  }
   switch (intro.periodUnit) {
     case 'DAY':
       return `${units}日間`;
@@ -65,8 +71,9 @@ export const getFreeTrialLabel = (intro: IntroPriceLike | null | undefined): str
 export const resolveTrialLabel = (
   intro: IntroPriceLike | null | undefined,
   eligibility: TrialEligibilityLike,
+  english = false,
 ): string | null => {
-  const label = getFreeTrialLabel(intro);
+  const label = getFreeTrialLabel(intro, english);
   if (!label) return null;
   if (eligibility === null) return label;
   return eligibility === 'eligible' ? label : null;
@@ -134,14 +141,21 @@ export const getPaidIntroOffer = (
 };
 
 /** 「¥980/月」形式 */
-export const formatPlanPrice = (priceString: string, plan: PaywallPlan): string =>
+export const formatPlanPrice = (priceString: string, plan: PaywallPlan, english = false): string =>
+  english ? `${priceString}/${plan === 'annual' ? 'year' : 'month'}` :
   `${priceString}/${PLAN_PERIOD_SUFFIX[plan]}`;
 
 /** 購入ボタンの文言 */
 export const getPurchaseButtonLabel = (
   trialLabel: string | null,
   paidIntro: PaidIntroOffer | null = null,
+  english = false,
 ): string => {
+  if (english) {
+    if (trialLabel) return `Try free for ${trialLabel}`;
+    if (paidIntro) return `Start for ${paidIntro.priceString}`;
+    return 'Start Premium';
+  }
   if (trialLabel) return `まずは${trialLabel}無料で試す`;
   if (paidIntro) return `${paidIntro.periodLabel}を${paidIntro.priceString}で始める`;
   return 'プレミアムを始める';
@@ -157,8 +171,16 @@ export const getRenewalNote = (args: {
   priceString: string | null;
   plan: PaywallPlan;
   paidIntro?: PaidIntroOffer | null;
+  english?: boolean;
 }): string => {
   const { trialLabel, priceString, plan, paidIntro } = args;
+  if (args.english) {
+    if (!priceString) return 'Cancel anytime.';
+    const price = formatPlanPrice(priceString, plan, true);
+    const offer = trialLabel ? `Free for ${trialLabel}, then `
+      : paidIntro ? `${paidIntro.priceString} for the first year, then ` : '';
+    return `${offer}${price}. Renews automatically. Cancel anytime.`;
+  }
   const cancelNote = 'いつでも解約できます';
   if (!priceString) return cancelNote;
   const priceLabel = formatPlanPrice(priceString, plan);
@@ -187,3 +209,9 @@ export const samePurchaseTerms = (shown: PurchaseTerms, current: PurchaseTerms):
     a?.price === b?.price && a?.priceString === b?.priceString && a?.cycles === b?.cycles &&
     a?.periodUnit === b?.periodUnit && a?.periodNumberOfUnits === b?.periodNumberOfUnits;
 };
+
+// Called only for the verified single-cycle, half-price annual welcome offer.
+// Keep RevenueCat’s localized price, including currency and decimal separators.
+export function welcomeTerms(offer: PaidIntroOffer | null, english: boolean): PaidIntroOffer | null {
+  return offer && english ? { ...offer, periodLabel: 'First year', discountLabel: '50% off' } : offer;
+}

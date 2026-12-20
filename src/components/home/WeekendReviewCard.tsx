@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -54,7 +55,11 @@ const WeekendReviewCard: React.FC<WeekendReviewCardProps> = ({
 }) => {
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
-  const rangeLabel = `${formatJapaneseMonthDay(reviewWeekStart)}〜${formatJapaneseMonthDay(addDaysToDateString(reviewWeekStart, 6))}`;
+  const { t, locale, english } = useCopy();
+  const shortDate = (day: string) => new Date(day + 'T12:00:00').toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+  const rangeLabel = english
+    ? `${shortDate(reviewWeekStart)} – ${shortDate(addDaysToDateString(reviewWeekStart, 6))}`
+    : `${formatJapaneseMonthDay(reviewWeekStart)}〜${formatJapaneseMonthDay(addDaysToDateString(reviewWeekStart, 6))}`;
 
   const cardStyle = [
     styles.card,
@@ -67,16 +72,16 @@ const WeekendReviewCard: React.FC<WeekendReviewCardProps> = ({
         <View style={styles.mondayRow}>
           <Ionicons name="sparkles-outline" size={18} color={themeColors.primary} />
           <View style={styles.mondayText}>
-            <Text style={[styles.mondayTitle, { color: themeColors.text.primary }]}>先週のふりかえり、まだです</Text>
-            <Text style={[styles.mondayHint, { color: themeColors.text.secondary }]}>{rangeLabel} · 月〜土のうちにいつでも</Text>
+            <Text style={[styles.mondayTitle, { color: themeColors.text.primary }]}>{t('lastWeek')}</Text>
+            <Text style={[styles.mondayHint, { color: themeColors.text.secondary }]}>{rangeLabel} · {t('weekHint')}</Text>
           </View>
           <Pressable
             onPress={() => onPressStep('generate')}
             style={({ pressed }) => [styles.smallButton, { backgroundColor: themeColors.primary }, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel="先週のふりかえりを生成する"
+            accessibilityLabel={t('reviewLast')}
           >
-            <Text style={[styles.smallButtonText, { color: themeColors.text.inverse }]}>ふりかえる</Text>
+            <Text style={[styles.smallButtonText, { color: themeColors.text.inverse }]}>{t('review')}</Text>
           </Pressable>
         </View>
       </View>
@@ -84,8 +89,8 @@ const WeekendReviewCard: React.FC<WeekendReviewCardProps> = ({
   }
 
   const subtitle = complete
-    ? '今週のふりかえり、ひと通り済みました。来週もよい1週間に。'
-    : '今週もおつかれさまでした。記録をそろえてから、1週間をふりかえりませんか。';
+    ? t('weekDone')
+    : t('weekStart');
 
   return (
     <View style={cardStyle} accessibilityRole="summary">
@@ -94,7 +99,7 @@ const WeekendReviewCard: React.FC<WeekendReviewCardProps> = ({
           <Ionicons name="calendar-outline" size={18} color={themeColors.primary} />
         </View>
         <View style={styles.headerText}>
-          <Text style={[styles.title, { color: themeColors.text.primary }]}>週末のふりかえり</Text>
+          <Text style={[styles.title, { color: themeColors.text.primary }]}>{t('weekTitle')}</Text>
           <Text style={[styles.range, { color: themeColors.text.secondary }]}>{rangeLabel}</Text>
         </View>
       </View>
@@ -108,7 +113,7 @@ const WeekendReviewCard: React.FC<WeekendReviewCardProps> = ({
         <View style={styles.steps}>
           {steps.map((step, index) => {
             // 生成の行は、右側の状態だけ生成の可否（生成中・記録不足・無料枠）で差し替える
-            const detail = step.key === 'generate' ? getGenerateStepDetail(generate, entryCount, MIN_ENTRIES_FOR_INSIGHT) : step.detail;
+            const detail = step.key === 'generate' ? getGenerateStepDetail(generate, entryCount, MIN_ENTRIES_FOR_INSIGHT, t) : step.detail;
             const iconColor =
               step.status === 'done' ? themeColors.primary : step.status === 'none' ? themeColors.text.placeholder : themeColors.text.secondary;
             const titleColor = step.status === 'none' ? themeColors.text.secondary : themeColors.text.primary;
@@ -118,7 +123,7 @@ const WeekendReviewCard: React.FC<WeekendReviewCardProps> = ({
                 onPress={() => onPressStep(step.key)}
                 style={({ pressed }) => [styles.stepRow, pressed && styles.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel={`${index + 1}. ${step.title}${detail ? `（${detail}）` : ''}`}
+                accessibilityLabel={`${index + 1}. ${step.title}${detail ? (english ? `, ${detail}` : `（${detail}）`) : ''}`}
               >
                 {generate === 'generating' && step.key === 'generate' ? (
                   <ActivityIndicator size="small" color={themeColors.primary} style={styles.stepSpinner} />

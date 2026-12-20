@@ -398,3 +398,12 @@ test('今日の視点の気づき: ホームとウィジェットが同時に選
   await setInsightPerspectiveEnabled(false);
   assert.equal(await resolveTodayInsight('2026-12-30'), null);
 });
+
+test('人生ノートの英語表示は達成日の年を必要なときだけ表示し、期限を変えない', () => {
+  const now = new Date(2026, 11, 11, 12);
+  assert.equal(formatWishDoneDate('2026-01-01', now, true), 'Jan 1');
+  assert.equal(formatWishDoneDate('2024-02-29', now, true), 'Feb 29, 2024');
+  assert.equal(getWishTimeLeft('1990-03-01', 40, now, true).label, '3 years 2 months left');
+  assert.equal(getWishTimeLeft('1990-12-13', 36, now, true).label, '1 day left');
+  assert.deepEqual(getWishTimeLeft('1990-12-11', 36, now, true), { status: 'passed' });
+});

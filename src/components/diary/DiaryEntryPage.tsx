@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import {
   Keyboard,
@@ -6,7 +7,6 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { DIARY_QUESTIONS } from '../../constants/diary';
 import { useDiaryEntry, DiaryFieldKey, DiaryFormState } from '../../hooks/useDiaryEntry';
 import { spacing } from '../../theme';
 import DiaryInputField, { DiaryInputFieldRef } from './DiaryInputField';
@@ -65,6 +65,7 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
   onOpenDatePicker,
   onNavigateToPaywall,
 }, ref) => {
+  const { t } = useCopy();
   const cacheFormState = useCallback(
     (nextFormState: DiaryFormState) => onFormStateChange(dateString, nextFormState),
     [dateString, onFormStateChange]
@@ -212,7 +213,7 @@ const DiaryEntryPage = forwardRef<DiaryEntryPageHandle, Props>(({
             <View key={field.key} ref={field.container}>
               <DiaryInputField
                 ref={field.ref}
-                label={DIARY_QUESTIONS[field.key].label}
+                label={t(field.key)}
                 value={formState[field.key]}
                 placeholder={placeholders[field.key]}
                 onChangeText={text => setFieldValue(field.key, text)}

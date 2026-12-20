@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * ActionSuggestionCard - 来週へのアクション提案を表示
  */
@@ -17,6 +18,7 @@ interface ActionSuggestionCardProps {
 export const ActionSuggestionCard: React.FC<ActionSuggestionCardProps> = ({
   actionSuggestion,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
@@ -53,7 +55,7 @@ export const ActionSuggestionCard: React.FC<ActionSuggestionCardProps> = ({
               <Ionicons name="checkmark-circle" size={18} color={keepDoingColor} />
             </View>
             <Text style={[styles.title, { color: themeColors.text.primary }]}>
-              続けたいこと
+              {t('keepDoing')}
             </Text>
           </View>
           <SelectableText style={[styles.keepDoingText, { color: themeColors.text.primary }]}>

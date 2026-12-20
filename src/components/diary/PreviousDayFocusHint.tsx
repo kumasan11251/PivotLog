@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useState, useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import type { NativeSyntheticEvent, TextLayoutEventData } from 'react-native';
@@ -18,9 +19,9 @@ interface PreviousDayFocusHintProps {
   onAppend: () => void;
 }
 
-const RESULT_OPTIONS: { value: PreviousFocusResult; label: string }[] = [
-  { value: 'done', label: 'できた' },
-  { value: 'carried', label: 'また明日' },
+const RESULT_OPTIONS: { value: PreviousFocusResult; label: 'focusDone' | 'focusCarry' }[] = [
+  { value: 'done', label: 'focusDone' },
+  { value: 'carried', label: 'focusCarry' },
 ];
 
 // 折りたたみ時に見せる最大行数。これを超える長文のときだけタップで全文表示できる
@@ -46,6 +47,7 @@ const PreviousDayFocusHint: React.FC<PreviousDayFocusHintProps> = ({
   onSelect,
   onAppend,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   // 展開状態・計測結果はテキストに紐づけて持つ。別日付へ移動して text が変わると
@@ -76,13 +78,13 @@ const PreviousDayFocusHint: React.FC<PreviousDayFocusHintProps> = ({
         onPress={() => setExpandedFor(expanded ? null : text)}
         disabled={!isTruncatable}
         accessibilityRole={isTruncatable ? 'button' : 'text'}
-        accessibilityLabel={`昨日のあなたの言葉。${text}`}
+        accessibilityLabel={t('yesterdayLabel', { text })}
         accessibilityHint={
-          isTruncatable ? (expanded ? 'タップで折りたたむ' : 'タップで全文を表示') : undefined
+          isTruncatable ? (expanded ? t('collapse') : t('expand')) : undefined
         }
       >
         <Text style={[styles.label, { color: themeColors.text.secondary }]}>
-          昨日のあなたの言葉
+          {t('yesterday')}
         </Text>
         <View style={styles.bodyWrapper}>
           <Text
@@ -103,7 +105,7 @@ const PreviousDayFocusHint: React.FC<PreviousDayFocusHintProps> = ({
         </View>
         {isTruncatable && (
           <Text style={[styles.more, { color: themeColors.primaryDark }]}>
-            {expanded ? '閉じる' : 'つづきを読む'}
+            {expanded ? t('close') : t('readMore')}
           </Text>
         )}
       </Pressable>
@@ -122,7 +124,7 @@ const PreviousDayFocusHint: React.FC<PreviousDayFocusHintProps> = ({
               hitSlop={6}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              accessibilityHint={selected ? 'もう一度押すと取り消します' : undefined}
+              accessibilityHint={selected ? t('undoChoice') : undefined}
             >
               <Text
                 style={[
@@ -130,7 +132,7 @@ const PreviousDayFocusHint: React.FC<PreviousDayFocusHintProps> = ({
                   { color: selected ? themeColors.text.inverse : themeColors.primaryDark },
                 ]}
               >
-                {option.label}
+                {t(option.label)}
               </Text>
             </Pressable>
           );
@@ -138,39 +140,39 @@ const PreviousDayFocusHint: React.FC<PreviousDayFocusHintProps> = ({
       </View>
       {result === 'done' && (isCarriedIn ? (
         <Text style={[styles.note, { color: themeColors.text.secondary }]}>
-          昨日の言葉が、今日につながりましたね。明日の欄にも入っています
+          {t('continued')}
         </Text>
       ) : (
         <View style={styles.appendRow}>
           <Text style={[styles.note, styles.appendText, { color: themeColors.text.secondary }]}>
-            昨日の言葉が、今日につながりましたね
+            {t('followed')}
           </Text>
           <Pressable
             onPress={onAppend}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="昨日の言葉を、明日も続ける"
+            accessibilityLabel={t('continueLabel')}
           >
-            <Text style={[styles.appendAction, { color: themeColors.primaryDark }]}>明日も続ける</Text>
+            <Text style={[styles.appendAction, { color: themeColors.primaryDark }]}>{t('keepGoing')}</Text>
           </Pressable>
         </View>
       ))}
       {result === 'carried' && (isCarriedIn ? (
         <Text style={[styles.note, { color: themeColors.text.secondary }]}>
-          今日の「明日、大切にしたいこと」に入れておきました
+          {t('added')}
         </Text>
       ) : (
         <View style={styles.appendRow}>
           <Text style={[styles.note, styles.appendText, { color: themeColors.text.secondary }]}>
-            今日の欄には、もう書いてあります
+            {t('already')}
           </Text>
           <Pressable
             onPress={onAppend}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="昨日の言葉を、今日の欄に足す"
+            accessibilityLabel={t('appendLabel')}
           >
-            <Text style={[styles.appendAction, { color: themeColors.primaryDark }]}>足す</Text>
+            <Text style={[styles.appendAction, { color: themeColors.primaryDark }]}>{t('append')}</Text>
           </Pressable>
         </View>
       ))}

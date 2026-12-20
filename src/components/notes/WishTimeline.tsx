@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * WishTimeline - やりたいことを「◯歳までに」ごとの年表で見せる
  *
@@ -57,6 +58,7 @@ const WishTimeline: React.FC<WishTimelineProps> = ({
   onReorder,
   scrollableRef,
 }) => {
+  const { t } = useCopy();
   const now = new Date();
   const sections = useMemo(() => groupWishesForTimeline(notes), [notes]);
   const ageSections = useMemo(
@@ -135,13 +137,13 @@ const WishTimeline: React.FC<WishTimelineProps> = ({
               )}
             </View>
             <Text style={[styles.ageText, { color: isRemaining ? themeColors.text.primary : themeColors.text.secondary }]}>
-              {item.age}歳
+              {t('noteAge', { age: item.age })}
             </Text>
           </View>
         </Sortable.Handle>
       );
     },
-    [profile, themeColors, onPressNote, lastAge]
+    [profile, themeColors, onPressNote, lastAge, t]
   );
 
   const renderCards = (list: Note[], showTargetAge: boolean) => (
@@ -172,7 +174,7 @@ const WishTimeline: React.FC<WishTimelineProps> = ({
                 <View style={[styles.nowDot, { backgroundColor: themeColors.primary }]} />
               </View>
               <Text style={[styles.nowText, { color: themeColors.primary }]}>
-                今 {getFullAge(profile.birthday, now)}歳
+                {t('noteAgeNow', { age: getFullAge(profile.birthday, now) })}
               </Text>
             </View>
           )}
@@ -201,7 +203,7 @@ const WishTimeline: React.FC<WishTimelineProps> = ({
 
       {somedaySection && (
         <View style={[styles.doneSection, ageSections.length > 0 && styles.doneSectionSpaced]}>
-          <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>いつか</Text>
+          <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>{t('noteSomeday')}</Text>
           {renderCards(somedaySection.notes, false)}
         </View>
       )}
@@ -210,7 +212,7 @@ const WishTimeline: React.FC<WishTimelineProps> = ({
         <View style={[styles.doneSection, (ageSections.length > 0 || !!somedaySection) && styles.doneSectionSpaced]}>
           <View style={styles.doneHeader}>
             <Ionicons name="checkmark-circle" size={16} color={themeColors.primary} />
-            <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>叶えたこと</Text>
+            <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>{t('noteAchieved')}</Text>
           </View>
           {renderCards(doneSection.notes, true)}
         </View>

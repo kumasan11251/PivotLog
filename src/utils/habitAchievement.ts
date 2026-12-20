@@ -79,8 +79,14 @@ export const getHabitStreakStats = (byDate: Record<string, HabitDayCount>, today
  * - まだやりとげた日がなければ何も出さない（「0日」と数えない）
  * - 途切れているときも「0日」とは言わず、今日からつなげられることと、減らない累計を伝える
  */
-export const formatHabitStreakLine = (stats: HabitStreakStats): string | null => {
+export const formatHabitStreakLine = (stats: HabitStreakStats, english = false): string | null => {
   if (stats.totalAchievedDays <= 0) return null;
+  if (english) {
+    const total = `${stats.totalAchievedDays} ${stats.totalAchievedDays === 1 ? 'day' : 'days'} in total`;
+    if (!stats.current) return `Start again today · ${total}`;
+    const streak = `${stats.current}-day streak`;
+    return stats.current === stats.totalAchievedDays ? streak : `${streak} · ${total}`;
+  }
   const total = `これまで${stats.totalAchievedDays}日達成`;
   if (stats.current <= 0) return `今日からまたつなげられます ・ ${total}`;
   if (stats.current === stats.totalAchievedDays) return `${stats.current}日つづいています`;

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
+import { translate as t } from '../i18n';
 import AIConsentModal from '../components/common/AIConsentModal';
 import { CURRENT_CONSENT_VERSION } from '../types/aiConsent';
 import { loadAIConsent, recordAIConsent } from '../utils/storage';
@@ -40,7 +41,7 @@ export const useAIConsentGate = (scope: string) => {
     } catch {
       // 同意の状態はサーバーで確かめるので、通信できないと分からない（同意済みの人に聞き直さない）
       if (request === requestRef.current) {
-        Alert.alert('AI機能の利用設定を確認できませんでした', '通信環境を確認して、もう一度お試しください。');
+        Alert.alert(t('consentCheckFailed'), t('noteNetwork'));
       }
     } finally {
       if (request === requestRef.current) setIsCheckingConsent(false);
@@ -65,7 +66,7 @@ export const useAIConsentGate = (scope: string) => {
       setVisible(false);
       action?.();
     } catch {
-      Alert.alert('同意を保存できませんでした', '通信環境を確認して、もう一度お試しください。');
+      Alert.alert(t('consentSaveFailed'), t('noteNetwork'));
     } finally {
       savingRef.current = false;
     }

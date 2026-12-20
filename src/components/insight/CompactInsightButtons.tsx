@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * CompactInsightButtons - 週間・月間インサイトへのコンパクトなボタン
  * 横並びで表示してスペースを節約
@@ -41,6 +42,7 @@ export const CompactInsightButtons: React.FC<CompactInsightButtonsProps> = ({
   onMonthlyPress,
   isPremium,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
@@ -75,7 +77,7 @@ export const CompactInsightButtons: React.FC<CompactInsightButtonsProps> = ({
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="small" color={themeColors.primary} />
             <Text style={[styles.loadingText, { color: themeColors.primary }]}>
-              生成中
+              {t('working')}
             </Text>
           </View>
         ) : (
@@ -95,13 +97,13 @@ export const CompactInsightButtons: React.FC<CompactInsightButtonsProps> = ({
                 ]}
                 numberOfLines={1}
               >
-                週間
+                {t('weeklyShort')}
               </Text>
               <Text
                 style={[styles.subtitle, { color: themeColors.text.secondary }]}
                 numberOfLines={1}
               >
-                {hasWeeklyInsight ? '確認' : canGenerateWeekly ? `${weeklyEntryCount}日分` : '過去を見る'}
+                {hasWeeklyInsight ? t('reviewView') : canGenerateWeekly ? t('entryDays', { count: weeklyEntryCount }) : t('reviewHistory')}
               </Text>
             </View>
             {!isPremium && (
@@ -111,7 +113,7 @@ export const CompactInsightButtons: React.FC<CompactInsightButtonsProps> = ({
             )}
             {isPremium && showGenerateBadge && (
               <View style={[styles.badge, { backgroundColor: themeColors.primary }]}>
-                <Text style={[styles.badgeText, { color: themeColors.text.inverse }]}>生成</Text>
+                <Text style={[styles.badgeText, { color: themeColors.text.inverse }]}>{t('generateShort')}</Text>
               </View>
             )}
             {isPremium && !showGenerateBadge && (
@@ -154,7 +156,7 @@ export const CompactInsightButtons: React.FC<CompactInsightButtonsProps> = ({
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="small" color={themeColors.primary} />
             <Text style={[styles.loadingText, { color: themeColors.primary }]}>
-              生成中
+              {t('working')}
             </Text>
           </View>
         ) : (
@@ -174,13 +176,13 @@ export const CompactInsightButtons: React.FC<CompactInsightButtonsProps> = ({
                 ]}
                 numberOfLines={1}
               >
-                月間
+                {t('monthlyShort')}
               </Text>
               <Text
                 style={[styles.subtitle, { color: themeColors.text.secondary }]}
                 numberOfLines={1}
               >
-                {hasMonthlyInsight ? '確認' : canGenerateMonthly ? `${monthlyEntryCount}日分` : '過去を見る'}
+                {hasMonthlyInsight ? t('reviewView') : canGenerateMonthly ? t('entryDays', { count: monthlyEntryCount }) : t('reviewHistory')}
               </Text>
             </View>
             {!isPremium && (
@@ -190,7 +192,7 @@ export const CompactInsightButtons: React.FC<CompactInsightButtonsProps> = ({
             )}
             {isPremium && showGenerateBadge && (
               <View style={[styles.badge, { backgroundColor: themeColors.primary }]}>
-                <Text style={[styles.badgeText, { color: themeColors.text.inverse }]}>生成</Text>
+                <Text style={[styles.badgeText, { color: themeColors.text.inverse }]}>{t('generateShort')}</Text>
               </View>
             )}
             {isPremium && !showGenerateBadge && (

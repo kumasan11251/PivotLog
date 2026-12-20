@@ -256,9 +256,12 @@ internal fun updateAppWidget(
             .getString("widgetdata", "{}")
 
         val data = JSONObject(jsonData ?: "{}")
+        val english = if (data.length() == 0) Locale.getDefault().language != "ja"
+            else data.optString("language", "ja") == "en"
 
         // RemoteViewsを構築
         val views = RemoteViews(context.packageName, R.layout.pivot_log_widget)
+        views.setTextViewText(R.id.remaining_days_label, if (english) "d" else "日")
 
         // colorSchemeを取得してダークモードか判定
         val colorScheme = if (data.has("colorScheme")) data.getString("colorScheme") else "light"
@@ -284,7 +287,7 @@ internal fun updateAppWidget(
             val recentDiaryDates = WidgetDateHelpers.jsonArrayToStringList(data, "recentDiaryDates")
 
             val effectiveTodayDate = WidgetDateHelpers.effectiveToday(nowMillis, dayStartHour)
-            val computedTodayDateLabel = WidgetDateHelpers.todayDateLabel(nowMillis, dayStartHour)
+            val computedTodayDateLabel = WidgetDateHelpers.todayDateLabel(nowMillis, dayStartHour, english)
             val fallbackHasTodayEntry = data.optBoolean("hasTodayEntry", false)
             val computedHasTodayEntry = WidgetDateHelpers.hasTodayEntry(
                 recentDates = recentDiaryDates,
@@ -327,16 +330,25 @@ internal fun updateAppWidget(
             )
 
             val remainingYearsInt = computedRemainingYears.toInt()
+            val (detailedYears, detailedDays) = WidgetDateHelpers.computeRemainingYearsAndDays(
+                birthday,
+                targetLifespan,
+                nowMillis,
+                Pair(
+                    fallbackRemainingYears.toInt(),
+                    max(0, fallbackRemainingDays - (fallbackRemainingYears.toInt() * 365.25).toInt())
+                )
+            )
             val countdownMode = data.optString("countdownMode", "detailed")
             val numberFormat = NumberFormat.getNumberInstance()
 
-            Log.d(TAG, "Data found: remainingYears=$remainingYearsInt, remainingDays=$computedRemainingDays, lifeProgress=$computedLifeProgress, countdownMode=$countdownMode, dayStartHour=$dayStartHour")
+            Log.d(TAG, "Data found: remainingYears=$remainingYearsInt, remainingDays=$computedRemainingDays, detailed=${detailedYears}y${detailedDays}d, lifeProgress=$computedLifeProgress, countdownMode=$countdownMode, dayStartHour=$dayStartHour")
 
             when (countdownMode) {
                 "yearsOnly" -> {
                     views.setTextViewText(R.id.remaining_years_number, "$remainingYearsInt")
                     views.setTextColor(R.id.remaining_years_number, primaryColor)
-                    views.setTextViewText(R.id.remaining_years_label, "年")
+                    views.setTextViewText(R.id.remaining_years_label, if (english) "yr" else "年")
                     views.setTextColor(R.id.remaining_years_label, textPrimaryColor)
                     views.setViewVisibility(R.id.remaining_days_number, android.view.View.GONE)
                     views.setViewVisibility(R.id.remaining_days_label, android.view.View.GONE)
@@ -344,7 +356,7 @@ internal fun updateAppWidget(
                 "weeksOnly" -> {
                     views.setTextViewText(R.id.remaining_years_number, numberFormat.format(computedTotalWeeks.toLong()))
                     views.setTextColor(R.id.remaining_years_number, primaryColor)
-                    views.setTextViewText(R.id.remaining_years_label, "週")
+                    views.setTextViewText(R.id.remaining_years_label, if (english) "wk" else "週")
                     views.setTextColor(R.id.remaining_years_label, textPrimaryColor)
                     views.setViewVisibility(R.id.remaining_days_number, android.view.View.GONE)
                     views.setViewVisibility(R.id.remaining_days_label, android.view.View.GONE)
@@ -352,17 +364,17 @@ internal fun updateAppWidget(
                 "daysOnly" -> {
                     views.setTextViewText(R.id.remaining_years_number, numberFormat.format(computedRemainingDays.toLong()))
                     views.setTextColor(R.id.remaining_years_number, primaryColor)
-                    views.setTextViewText(R.id.remaining_years_label, "日")
+                    views.setTextViewText(R.id.remaining_years_label, if (english) "d" else "日")
                     views.setTextColor(R.id.remaining_years_label, textPrimaryColor)
                     views.setViewVisibility(R.id.remaining_days_number, android.view.View.GONE)
                     views.setViewVisibility(R.id.remaining_days_label, android.view.View.GONE)
                 }
                 else -> { // "detailed"
-                    views.setTextViewText(R.id.remaining_years_number, "$remainingYearsInt")
+                    views.setTextViewText(R.id.remaining_years_number, "$detailedYears")
                     views.setTextColor(R.id.remaining_years_number, primaryColor)
-                    views.setTextViewText(R.id.remaining_years_label, "年")
+                    views.setTextViewText(R.id.remaining_years_label, if (english) "yr" else "年")
                     views.setTextColor(R.id.remaining_years_label, textPrimaryColor)
-                    views.setTextViewText(R.id.remaining_days_number, "${computedRemainingDays % 365}")
+                    views.setTextViewText(R.id.remaining_days_number, "$detailedDays")
                     views.setTextColor(R.id.remaining_days_number, primaryColor)
                     views.setTextColor(R.id.remaining_days_label, textPrimaryColor)
                     views.setViewVisibility(R.id.remaining_days_number, android.view.View.VISIBLE)
@@ -426,6 +438,11 @@ internal fun updateAppWidget(
                         views.setImageViewResource(R.id.diary_status_icon, R.drawable.ic_diary_status_pending)
                         views.setInt(R.id.diary_status_icon, "setColorFilter", textSecondaryColor)
                     }
+                    views.setContentDescription(R.id.diary_status_icon, if (computedHasTodayEntry) {
+                        if (english) "Entry written" else "日記記入済み"
+                    } else {
+                        if (english) "No entry yet" else "日記未記入"
+                    })
                     views.setViewVisibility(R.id.diary_status_icon, android.view.View.VISIBLE)
                 } else {
                     views.setViewVisibility(R.id.diary_status_icon, android.view.View.GONE)
@@ -434,7 +451,7 @@ internal fun updateAppWidget(
                 // 連続記録（ヘッダー行内）
                 if (showStreak && computedStreakDays > 0) {
                     views.setTextViewText(R.id.streak_emoji, computedStreakEmoji)
-                    views.setTextViewText(R.id.streak_text, "${computedStreakDays}日連続")
+                    views.setTextViewText(R.id.streak_text, if (english) "$computedStreakDays-day streak" else "${computedStreakDays}日連続")
                     views.setTextColor(R.id.streak_text, textSecondaryColor)
                     views.setViewVisibility(R.id.streak_emoji, android.view.View.VISIBLE)
                     views.setViewVisibility(R.id.streak_text, android.view.View.VISIBLE)
@@ -482,7 +499,7 @@ internal fun updateAppWidget(
             // データがない場合はプレースホルダーを表示
             views.setTextViewText(R.id.remaining_years_number, "--")
             views.setTextColor(R.id.remaining_years_number, primaryColor)
-            views.setTextViewText(R.id.remaining_years_label, "年")
+            views.setTextViewText(R.id.remaining_years_label, if (english) "yr" else "年")
             views.setTextColor(R.id.remaining_years_label, textPrimaryColor)
             views.setTextViewText(R.id.remaining_days_number, "--")
             views.setTextColor(R.id.remaining_days_number, primaryColor)
@@ -492,7 +509,7 @@ internal fun updateAppWidget(
             views.setTextViewText(R.id.life_progress, "--%")
             views.setTextColor(R.id.life_progress, primaryColor)
             views.setProgressBar(R.id.progress_bar, 100, 0, false)
-            views.setTextViewText(R.id.custom_text, "アプリを開いて設定を完了してください")
+            views.setTextViewText(R.id.custom_text, if (english) "Open PivotLog to finish setup" else "アプリを開いて設定を完了してください")
             views.setTextColor(R.id.custom_text, textSecondaryColor)
             views.setViewVisibility(R.id.custom_text, android.view.View.VISIBLE)
 
@@ -542,7 +559,7 @@ object WidgetDateHelpers {
         return String.format(Locale.JAPAN, "%04d-%02d-%02d", y, m, d)
     }
 
-    fun todayDateLabel(referenceMillis: Long, dayStartHour: Int): String {
+    fun todayDateLabel(referenceMillis: Long, dayStartHour: Int, english: Boolean = false): String {
         val todayStr = effectiveToday(referenceMillis, dayStartHour)
         val parts = todayStr.split("-").mapNotNull { it.toIntOrNull() }
         if (parts.size != 3) return ""
@@ -550,6 +567,7 @@ object WidgetDateHelpers {
         cal.clear()
         cal.set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
         val weekday = cal.get(Calendar.DAY_OF_WEEK) // 1 = Sunday
+        if (english) return java.text.SimpleDateFormat("EEE, MMM d", Locale.US).format(cal.time)
         val idx = max(0, min(6, weekday - 1))
         return "${parts[1]}月${parts[2]}日(${weekdayLabels[idx]})"
     }
@@ -684,6 +702,36 @@ object WidgetDateHelpers {
         val diffMs = target - referenceMillis
         if (diffMs <= 0) return 0.0
         return diffMs.toDouble() / (1000.0 * 60 * 60 * 24 * 365.25)
+    }
+
+    /**
+     * 「◯年◯日」表示用。TS の `calculateTimeLeftAt(...)` と同じく暦で年を数え、残りを日数にする。
+     * 総日数 % 365 ではうるう年の分（約4年に1日）だけ日数が多く出るため使わない。
+     */
+    fun computeRemainingYearsAndDays(
+        birthday: String,
+        targetLifespan: Int,
+        referenceMillis: Long,
+        fallback: Pair<Int, Int>
+    ): Pair<Int, Int> {
+        if (birthday.isEmpty() || targetLifespan <= 0) return fallback
+        val target = computeTargetMillis(birthday, targetLifespan) ?: return fallback
+        if (target <= referenceMillis) return Pair(0, 0)
+
+        // 毎回 referenceMillis から直接足す（2/29 起点は月末の 2/28 に丸まる）
+        fun anchorMillis(years: Int): Long {
+            val cal = jaCalendar()
+            cal.timeInMillis = referenceMillis
+            cal.add(Calendar.YEAR, years)
+            return cal.timeInMillis
+        }
+
+        val targetYear = jaCalendar().apply { timeInMillis = target }.get(Calendar.YEAR)
+        val referenceYear = jaCalendar().apply { timeInMillis = referenceMillis }.get(Calendar.YEAR)
+        var years = targetYear - referenceYear
+        while (years > 0 && anchorMillis(years) > target) years--
+        val days = ((target - anchorMillis(years)) / (1000L * 60 * 60 * 24)).toInt()
+        return Pair(years, days)
     }
 
     fun computeLifeProgress(

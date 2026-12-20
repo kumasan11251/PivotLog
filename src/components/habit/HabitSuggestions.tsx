@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -116,6 +117,7 @@ function HabitSuggestions<T extends SuggestionItem>({
   itemIcon,
   renderSelected,
 }: HabitSuggestionsProps<T>) {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   if (items.length === 0) return null;
@@ -143,7 +145,7 @@ function HabitSuggestions<T extends SuggestionItem>({
               selected={selected}
               onPress={() => onPressItem(item)}
               subtle
-              accessibilityLabel={itemAccessibilityLabel ? itemAccessibilityLabel(item) : `${item.title}を追加`}
+              accessibilityLabel={itemAccessibilityLabel ? itemAccessibilityLabel(item) : (english ? `Add ${item.title}` : `${item.title}を追加`)}
             />
           );
         })}
@@ -155,9 +157,9 @@ function HabitSuggestions<T extends SuggestionItem>({
           hitSlop={8}
           style={styles.addAllButton}
           accessibilityRole="button"
-          accessibilityLabel="すべて追加"
+          accessibilityLabel={t('addAllGoals')}
         >
-          <Text style={[styles.addAll, { color: themeColors.text.secondary }]}>すべて追加</Text>
+          <Text style={[styles.addAll, { color: themeColors.text.secondary }]}>{t('addAllGoals')}</Text>
         </Pressable>
       )}
     </View>

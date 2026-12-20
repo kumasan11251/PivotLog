@@ -1,3 +1,7 @@
+import {
+  dailyEnglish, dailyEnglishSchema, dailyGuidance, weeklyEnglish, monthlyEnglish, reflectionSchema, journalFields,
+  englishWeekFallback, englishMonthFallback,
+} from './englishReflections';
 /**
  * Firebase Cloud Functions - AIリフレクションサービス
  *
@@ -899,6 +903,7 @@ async function buildRecentDiaryContext(
  * リクエストデータの型
  */
 interface GenerateReflectionRequest {
+  locale?: 'ja' | 'en';
   goodTime: string;
   wastedTime: string;
   tomorrow: string;
@@ -1072,6 +1077,19 @@ export function generateUserPrompt(
 ): string {
   const { goodTime, wastedTime, tomorrow, currentAge, remainingYears } = params;
   const previousFocus = sanitizePreviousFocus(params.previousFocus);
+
+  if (params.locale === 'en') {
+    return JSON.stringify({
+      diaryDate, currentAge, yearsUntilTargetAge: remainingYears, goodTime, wastedTime, tomorrow, previousFocus,
+      recentEntries: recentContext.map(({ date, goodTime, wastedTime, tomorrow, previousHint }) =>
+        ({ date, goodTime, wastedTime, tomorrow, previousHint })),
+      guidance: dailyGuidance({
+        wastedTime, tomorrow, diaryDate, previousResult: previousFocus?.result,
+        hasRecentEntries: recentContext.length > 0,
+        hasPreviousQuestion: recentContext.some((entry) => entry.previousHint),
+      }),
+    });
+  }
 
   const todayLabel = diaryDate ? `（${diaryDate}）` : '';
   let prompt = `【ユーザー情報】
@@ -1359,7 +1377,7 @@ export function composeTomorrowSection(insight: unknown): string | undefined {
  * - 問いが無ければきっかけも出さず、受け止めの1段だけにする
  * - 問いに疑問符が2つ以上あれば最初の1つで切る
  */
-export function composeReflectionText(receive: unknown, clue: unknown, question: unknown): string | undefined {
+export function composeReflectionText(receive: unknown, clue: unknown, question: unknown, locale?: string): string | undefined {
   const text = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
   // 受け止めは引用しない方針。モデルが「」を付けても記号だけ外して自然な文にする
   const receiveText = text(receive).replace(/[「」]/g, '');
@@ -1367,13 +1385,13 @@ export function composeReflectionText(receive: unknown, clue: unknown, question:
   const questionText = text(question) ? trimInsightToFirstQuestion(text(question)) : '';
   if (!questionText) return receiveText;
   const clueText = text(clue).includes('？') || text(clue).includes('?') ? '' : text(clue);
-  return `${receiveText}\n\n${clueText}${questionText}`;
+  return `${receiveText}\n\n${clueText}${locale === 'en' && clueText ? ' ' : ''}${questionText}`;
 }
 
 /**
  * AIのレスポンスをパース（V2: 動的セクション）
  */
-export function parseAIResponseV2(response: string): ParsedAIResponseV2 | null {
+export function parseAIResponseV2(response: string, locale?: string): ParsedAIResponseV2 | null {
   try {
     console.log('[parseAIResponseV2] Input length:', response.length);
 
@@ -1388,7 +1406,7 @@ export function parseAIResponseV2(response: string): ParsedAIResponseV2 | null {
     const parsed = JSON.parse(cleanedResponse);
 
     // 2026-12-06〜: receive＋clue＋question を1つの文章にして understanding に入れる（perspective・tomorrow は返さない）
-    const composed = parsed ? composeReflectionText(parsed.receive, parsed.clue, parsed.question) : undefined;
+    const composed = parsed ? composeReflectionText(parsed.receive, parsed.clue, parsed.question, locale) : undefined;
     if (composed) {
       console.log('[parseAIResponseV2] JSON.parse succeeded (receive/clue/question)');
       console.log('[parseAIResponseV2] has clue:', !!parsed.clue, 'has question:', !!parsed.question);
@@ -1652,9 +1670,11 @@ export const generateReflection = onCall(
         try {
           const generated = await generateJson({
             label: 'generateReflection',
-            systemPrompt: REFLECTION_SYSTEM_PROMPT_V2,
+            systemPrompt: data.locale === 'en' ? dailyEnglish : REFLECTION_SYSTEM_PROMPT_V2,
             userPrompt,
-            schema: REFLECTION_V2_RESPONSE_SCHEMA,
+            schema: data.locale === 'en'
+              ? dailyEnglishSchema(Boolean(data.wastedTime?.trim() || data.tomorrow?.trim()))
+              : REFLECTION_V2_RESPONSE_SCHEMA,
             temperature: 0.7,
             maxOutputTokens: 4096, // 思考トークンも枠を消費するため 2048 → 4096 に拡大
             timeoutMs: 40_000, // 関数のタイムアウト（60秒）内に収める
@@ -1691,7 +1711,7 @@ export const generateReflection = onCall(
           console.log('[generateReflection] Content length:', content.length);
 
           // V2用のパース関数を使用
-          const parsed = parseAIResponseV2(content);
+          const parsed = parseAIResponseV2(content, data.locale);
 
           if (!parsed) {
             console.error(`[generateReflection] Failed to parse V2 response (attempt ${attempt}):`, content.length);
@@ -3117,6 +3137,7 @@ interface WeeklyGoalInput {
 }
 
 interface GenerateWeeklyInsightV3Request extends GenerateWeeklyInsightRequest {
+  locale?: 'ja' | 'en';
   habits?: WeeklyHabitDayInput[];
   weeklyGoals?: WeeklyGoalInput[];
 }
@@ -3314,10 +3335,17 @@ async function loadWeeklyHabitContext(
  * 週次インサイトV3用ユーザープロンプトを生成
  */
 export function generateWeeklyInsightV3UserPrompt(
-  request: GenerateWeeklyInsightRequest,
+  request: GenerateWeeklyInsightV3Request,
   habitContext: WeeklyHabitContext
 ): string {
   const { entries, currentAge, remainingYears, remainingDays, weekStartDate, weekEndDate } = request;
+
+  if (request.locale === 'en') {
+    return JSON.stringify({
+      weekStartDate, weekEndDate, currentAge, yearsUntilTargetAge: remainingYears,
+      entries: journalFields(entries), habitContext,
+    });
+  }
 
   const entriesText = entries
     .map((entry) => {
@@ -3381,7 +3409,7 @@ ${goalLines}
 /**
  * 週次インサイトV3のレスポンスをパース（候補は最大3件・40字に切りそろえる）
  */
-export function parseWeeklyInsightV3Response(response: string): Omit<WeeklyInsightResponseV3, 'generatedAt' | 'modelVersion' | 'schemaVersion'> | null {
+export function parseWeeklyInsightV3Response(response: string, locale?: string): Omit<WeeklyInsightResponseV3, 'generatedAt' | 'modelVersion' | 'schemaVersion'> | null {
   try {
     const cleaned = response.replace(/```json\s*/gi, '').replace(/```\s*/gi, '').trim();
     const parsed = JSON.parse(cleaned);
@@ -3406,6 +3434,8 @@ export function parseWeeklyInsightV3Response(response: string): Omit<WeeklyInsig
 
     const seen = new Set<string>();
     const candidates: WeeklyGoalCandidateV3[] = (Array.isArray(parsed.nextWeek.candidates) ? parsed.nextWeek.candidates : [])
+      .filter((c: Record<string, unknown>) =>
+        locale !== 'en' || (typeof c?.title === 'string' && c.title.trim().length <= WEEKLY_GOAL_CANDIDATE_TITLE_MAX))
       .map((c: Record<string, unknown>) => ({
         title: String(c?.title || '').trim().slice(0, WEEKLY_GOAL_CANDIDATE_TITLE_MAX),
         reason: String(c?.reason || '').trim(),
@@ -3435,10 +3465,11 @@ export function parseWeeklyInsightV3Response(response: string): Omit<WeeklyInsig
  * V3フォールバック生成（AIが使えないときの最小限の内容。習慣の達成があれば good に添える）
  */
 function generateFallbackWeeklyInsightV3(
-  request: GenerateWeeklyInsightRequest,
+  request: GenerateWeeklyInsightV3Request,
   habitContext: WeeklyHabitContext
 ): WeeklyInsightResponseV3 {
   const { entries } = request;
+  if (request.locale === 'en') return englishWeekFallback(entries, WEEKLY_GOAL_CANDIDATE_TITLE_MAX);
   const bestEntry = entries.reduce((best, entry) =>
     entry.goodTime && entry.goodTime.length > (best.goodTime?.length || 0) ? entry : best, entries[0]);
   const regretEntry = entries.find((entry) => entry.wastedTime && entry.wastedTime.trim());
@@ -3560,7 +3591,7 @@ export const generateWeeklyInsightV3 = onCall(
 
       const generated = await generateJson({
         label: 'generateWeeklyInsightV3',
-        systemPrompt: WEEKLY_INSIGHT_SYSTEM_PROMPT_V3,
+        systemPrompt: data.locale === 'en' ? weeklyEnglish : WEEKLY_INSIGHT_SYSTEM_PROMPT_V3,
         userPrompt,
         schema: WEEKLY_INSIGHT_V3_RESPONSE_SCHEMA,
         temperature: 0.8,
@@ -3587,7 +3618,7 @@ export const generateWeeklyInsightV3 = onCall(
 
       console.log('[generateWeeklyInsightV3] Response length:', content.length, 'chars');
 
-      const parsed = parseWeeklyInsightV3Response(content);
+      const parsed = parseWeeklyInsightV3Response(content, data.locale);
       if (!parsed) {
         console.error('[generateWeeklyInsightV3] Failed to parse response:', content.length);
         await recordWeeklyInsightUsage(uid, weekKey, isRegenerate);
@@ -3876,6 +3907,7 @@ end: 「月末は『家族で過ごせた』『心に余裕があった』とい
  * 月次インサイト生成リクエストの型
  */
 interface GenerateMonthlyInsightRequest {
+  locale?: 'ja' | 'en';
   entries: Array<{
     date: string;
     goodTime: string;
@@ -3982,6 +4014,12 @@ const SEASON_INFO: Record<number, { season: string; atmosphere: string; keywords
  * 月次インサイト用ユーザープロンプトを生成
  */
 function generateMonthlyInsightUserPrompt(request: GenerateMonthlyInsightRequest): string {
+  if (request.locale === 'en') {
+    return JSON.stringify({
+      yearMonth: request.yearMonth, currentAge: request.currentAge, yearsUntilTargetAge: request.remainingYears,
+      entries: journalFields(request.entries),
+    });
+  }
   const { entries, currentAge, remainingYears, remainingDays, monthStartDate, monthEndDate, yearMonth } = request;
 
   // 月の名前を取得
@@ -4389,6 +4427,7 @@ function parseMonthlyInsightResponse(response: string): MonthlyInsightResponse |
  * フォールバック用の月次インサイトを生成（新構造対応）
  */
 function generateFallbackMonthlyInsight(request: GenerateMonthlyInsightRequest): MonthlyInsightResponse {
+  if (request.locale === 'en') return englishMonthFallback(request.entries, request.yearMonth);
   const { entries, remainingYears, yearMonth, monthStartDate, monthEndDate } = request;
   const [year, month] = yearMonth.split('-').map(Number);
   const monthName = `${year}年${month}月`;
@@ -4573,9 +4612,9 @@ export const generateMonthlyInsight = onCall(
 
       const generated = await generateJson({
         label: 'generateMonthlyInsight',
-        systemPrompt: MONTHLY_INSIGHT_SYSTEM_PROMPT,
+        systemPrompt: data.locale === 'en' ? monthlyEnglish : MONTHLY_INSIGHT_SYSTEM_PROMPT,
         userPrompt,
-        schema: {
+        schema: reflectionSchema({
           type: 'object',
           properties: {
             // セクション1: 人生の中のこの月
@@ -4708,7 +4747,7 @@ export const generateMonthlyInsight = onCall(
             },
           },
           required: ['lifeContextSummary', 'storyline', 'valueDiscovery', 'highlights', 'letterToFutureSelf', 'growth', 'question'],
-        },
+        }, data.locale),
         temperature: 0.8,
         maxOutputTokens: 16384,
         timeoutMs: 160_000, // 関数のタイムアウト（180秒）内に収める

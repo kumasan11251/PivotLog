@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -41,6 +42,7 @@ const ScreenHeader: React.FC<ScreenHeaderProps> = ({
   showBorder = true,
   transparent = false,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
@@ -54,7 +56,7 @@ const ScreenHeader: React.FC<ScreenHeaderProps> = ({
       case 'back':
         content = (
           <Text style={[styles.backText, { color: themeColors.primary }]}>
-            {leftAction.label ?? '← 戻る'}
+            {leftAction.label ?? t('backArrow')}
           </Text>
         );
         break;

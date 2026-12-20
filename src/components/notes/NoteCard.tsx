@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * NoteCard - 人生ノートの中身の画面に並べる1件のカード
  *
@@ -30,6 +31,7 @@ interface NoteCardProps {
 const COVER_THUMB_SIZE = 56;
 
 const NoteCard: React.FC<NoteCardProps> = ({ note, profile, themeColors, onPress, showTargetAge = true, sortable = false }) => {
+  const { t, english } = useCopy();
   const cardStyle = [styles.card, { backgroundColor: themeColors.surface, borderColor: themeColors.border }];
 
   if (note.kind === 'insight') {
@@ -47,7 +49,7 @@ const NoteCard: React.FC<NoteCardProps> = ({ note, profile, themeColors, onPress
         style={cardStyle}
         accessibilityRole="button"
         accessibilityLabel={note.body}
-        accessibilityHint="長押しで並び替えできます"
+        accessibilityHint={t('reorderNotes')}
       >
         {insightContent}
       </Sortable.Touchable>
@@ -61,13 +63,14 @@ const NoteCard: React.FC<NoteCardProps> = ({ note, profile, themeColors, onPress
   // やりたいこと
   const done = !!note.doneAt;
   const timeLeft =
-    !done && profile && note.targetAge !== undefined ? getWishTimeLeft(profile.birthday, note.targetAge, new Date()) : null;
+    !done && profile && note.targetAge !== undefined ? getWishTimeLeft(profile.birthday, note.targetAge, new Date(), english) : null;
   const ageLine = (() => {
-    if (done) return `${formatWishDoneDate(note.doneAt!, new Date())}に達成`;
+    if (done) return t('noteAchievedDate', { date: formatWishDoneDate(note.doneAt!, new Date(), english) });
     if (note.targetAge === undefined || !showTargetAge) return null;
     // 期限を過ぎても「期限切れ」とは言わない。年齢だけを落ち着いた色で出す
-    if (!timeLeft || timeLeft.status === 'passed') return `${note.targetAge}歳までに`;
-    return `${note.targetAge}歳までに・${timeLeft.label}`;
+    const age = t('noteByAge', { age: note.targetAge });
+    if (!timeLeft || timeLeft.status === 'passed') return age;
+    return `${age}${english ? ' · ' : '・'}${timeLeft.label}`;
   })();
   const ageColor = !done && timeLeft?.status === 'remaining' ? themeColors.primary : themeColors.text.secondary;
 
@@ -109,7 +112,7 @@ const NoteCard: React.FC<NoteCardProps> = ({ note, profile, themeColors, onPress
         style={cardStyle}
         accessibilityRole="button"
         accessibilityLabel={note.title}
-        accessibilityHint="長押しで並び替えできます"
+        accessibilityHint={t('reorderNotes')}
       >
         {content}
       </Sortable.Touchable>

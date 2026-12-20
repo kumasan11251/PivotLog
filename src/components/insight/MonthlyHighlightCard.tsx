@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * MonthlyHighlightCard - 月間ハイライト表示カード
  */
@@ -49,6 +50,7 @@ function formatDateDisplay(dateStr: string): string {
 }
 
 export const MonthlyHighlightCard: React.FC<MonthlyHighlightCardProps> = ({ highlight, isLast = false }) => {
+  const { english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const { icon, color, label } = getHighlightStyle(highlight.type, isDark);
@@ -65,14 +67,16 @@ export const MonthlyHighlightCard: React.FC<MonthlyHighlightCardProps> = ({ high
             <Ionicons name={icon} size={16} color={color} />
           </View>
           <View style={[styles.typeBadge, { backgroundColor: `${color}20` }]}>
-            <Text style={[styles.typeText, { color }]}>{label}</Text>
+            <Text style={[styles.typeText, { color }]}>{english ? ({
+              achievement: 'Achievement', connection: 'Connection', discovery: 'Discovery', turning_point: 'Turning point',
+            }[highlight.type] ?? 'Highlight') : label}</Text>
           </View>
         </View>
 
         <View style={styles.headingSection}>
           <View style={styles.headerRow}>
             <Text style={[styles.date, { color: themeColors.text.secondary }]}>
-              {formatDateDisplay(highlight.date)}
+              {english ? new Date(highlight.date + 'T12:00:00').toLocaleDateString(locale, { month: 'short', day: 'numeric' }) : formatDateDisplay(highlight.date)}
             </Text>
           </View>
           <SelectableText style={[styles.title, { color: themeColors.text.primary }]}>
@@ -87,7 +91,7 @@ export const MonthlyHighlightCard: React.FC<MonthlyHighlightCardProps> = ({ high
       {highlight.quote && (
         <View style={[styles.quoteContainer, isDark ? styles.quoteContainerDark : styles.quoteContainerLight]}>
           <SelectableText style={[styles.quoteText, { color: themeColors.text.primary }]}>
-            「{highlight.quote}」
+            {english ? `“${highlight.quote}”` : `「${highlight.quote}」`}
           </SelectableText>
         </View>
       )}

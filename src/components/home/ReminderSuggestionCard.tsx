@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +18,7 @@ interface ReminderSuggestionCardProps {
  * 最初の記録を書いたあとに一度だけ、OS の許可ダイアログの前にこのカードで意向を聞く
  */
 const ReminderSuggestionCard: React.FC<ReminderSuggestionCardProps> = ({ busy, onAccept, onDismiss }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -29,10 +31,10 @@ const ReminderSuggestionCard: React.FC<ReminderSuggestionCardProps> = ({ busy, o
         <View style={[styles.headerIcon, { backgroundColor: `${themeColors.primary}20` }]}>
           <Ionicons name="notifications-outline" size={18} color={themeColors.primary} />
         </View>
-        <Text style={[styles.title, { color: themeColors.text.primary }]}>毎晩21時に、そっとお知らせしますか？</Text>
+        <Text style={[styles.title, { color: themeColors.text.primary }]}>{t('inviteTime')}</Text>
       </View>
       <Text style={[styles.body, { color: themeColors.text.secondary }]}>
-        今日をふりかえる時間を、1日1回だけお知らせします。時刻はあとから設定で変えられます。
+        {t('inviteHelp')}
       </Text>
       <View style={styles.actions}>
         <Pressable
@@ -41,7 +43,7 @@ const ReminderSuggestionCard: React.FC<ReminderSuggestionCardProps> = ({ busy, o
           style={({ pressed }) => [styles.button, pressed && styles.pressed]}
           accessibilityRole="button"
         >
-          <Text style={[styles.buttonText, { color: themeColors.text.secondary }]}>いまはいい</Text>
+          <Text style={[styles.buttonText, { color: themeColors.text.secondary }]}>{t('laterReminder')}</Text>
         </Pressable>
         <Pressable
           onPress={onAccept}
@@ -52,7 +54,7 @@ const ReminderSuggestionCard: React.FC<ReminderSuggestionCardProps> = ({ busy, o
           {busy ? (
             <ActivityIndicator size="small" color={themeColors.text.inverse} />
           ) : (
-            <Text style={[styles.buttonText, styles.primaryButtonText, { color: themeColors.text.inverse }]}>お知らせする</Text>
+            <Text style={[styles.buttonText, styles.primaryButtonText, { color: themeColors.text.inverse }]}>{t('enableReminder')}</Text>
           )}
         </Pressable>
       </View>

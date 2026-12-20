@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +11,7 @@ interface ProgressIndicatorProps {
 }
 
 const ProgressIndicator: React.FC<ProgressIndicatorProps> = ({ progress }) => {
+  const { english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -26,7 +28,7 @@ const ProgressIndicator: React.FC<ProgressIndicatorProps> = ({ progress }) => {
           />
         ))}
       </View>
-      <Text style={[styles.text, { color: themeColors.text.secondary }]}>{getProgressMessage(progress)}</Text>
+      <Text style={[styles.text, { color: themeColors.text.secondary }]}>{english ? ['Take a moment for yourself', 'A good start', 'Almost there', 'All three answered'][progress] : getProgressMessage(progress)}</Text>
     </View>
   );
 };

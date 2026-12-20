@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
 import { getColors, fonts, spacing, textBase } from '../../theme';
@@ -14,14 +15,15 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   targetLifespan,
   animatedWidth
 }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
   return (
     <View style={styles.progressSection}>
       <View style={styles.progressLabelContainer}>
-        <Text style={[styles.progressLabel, { color: themeColors.text.secondary }]}>誕生</Text>
-        <Text style={[styles.progressLabel, { color: themeColors.text.secondary }]}>{targetLifespan}歳</Text>
+        <Text style={[styles.progressLabel, { color: themeColors.text.secondary }]}>{t('birth')}</Text>
+        <Text style={[styles.progressLabel, { color: themeColors.text.secondary }]}>{english ? `Age ${targetLifespan}` : `${targetLifespan}${t('ageUnit')}`}</Text>
       </View>
       <View style={[styles.progressBarContainer, { backgroundColor: themeColors.progress.background }]}>
         <Animated.View

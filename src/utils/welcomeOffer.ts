@@ -78,16 +78,16 @@ export const shouldShowWelcomeOfferCard = (
 ): boolean => !isPremium && getWelcomeOfferPhase(state, now) === 'active';
 
 /** 残り時間の表示（「あと47時間」「あと30分」）。期限切れは null */
-export const formatWelcomeOfferRemaining = (state: WelcomeOfferState | null, now: number): string | null => {
+export const formatWelcomeOfferRemaining = (state: WelcomeOfferState | null, now: number, english = false): string | null => {
   if (!state) return null;
   const expiresAt = parseTime(state.expiresAt);
   if (expiresAt === null) return null;
   const remaining = expiresAt - now;
   if (remaining <= 0) return null;
   const hours = Math.floor(remaining / (60 * 60 * 1000));
-  if (hours >= 1) return `あと${hours}時間`;
+  if (hours >= 1) return english ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : `あと${hours}時間`;
   const minutes = Math.max(1, Math.ceil(remaining / (60 * 1000)));
-  return `あと${minutes}分`;
+  return english ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}` : `あと${minutes}分`;
 };
 
 /** 上限に達した導線と写真の追加は、記録日数を問わない。再生成や設定は対象外。 */

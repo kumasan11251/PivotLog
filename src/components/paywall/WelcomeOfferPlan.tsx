@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +19,7 @@ interface WelcomeOfferTimerBandProps {
 
 /** 画面いちばん上の「半額は あと〇時間 で終わります」の帯 */
 export const WelcomeOfferTimerBand: React.FC<WelcomeOfferTimerBandProps> = ({ remainingLabel }) => {
+  const { english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const accent = isDark ? themeColors.primary : themeColors.primaryDark;
@@ -26,13 +28,13 @@ export const WelcomeOfferTimerBand: React.FC<WelcomeOfferTimerBandProps> = ({ re
     <View
       style={[styles.band, { backgroundColor: `${themeColors.primary}26` }]}
       accessible
-      accessibilityLabel={`半額は${remainingLabel}で終わります`}
+      accessibilityLabel={(english ? `50% off ends in ${remainingLabel}` : `半額は${remainingLabel}で終わります`)}
     >
       <Ionicons name="time-outline" size={18} color={accent} />
       <Text style={[styles.bandText, { color: themeColors.text.primary }, textBase]}>
-        半額は
+        {english ? '50% off ends in' : '半額は'}
         <Text style={[styles.bandEmphasis, { color: accent }]}> {remainingLabel} </Text>
-        で終わります
+        {english ? '' : 'で終わります'}
       </Text>
     </View>
   );
@@ -63,6 +65,7 @@ export const WelcomeOfferPlan: React.FC<WelcomeOfferPlanProps> = ({
   onShowMonthly,
   disabled = false,
 }) => {
+  const { english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
@@ -71,7 +74,7 @@ export const WelcomeOfferPlan: React.FC<WelcomeOfferPlanProps> = ({
       <View
         style={[styles.priceCard, { backgroundColor: themeColors.surface, borderColor: themeColors.primary }]}
         accessible
-        accessibilityLabel={`年額プラン。${discountLabel ? `${discountLabel}。` : ''}通常${regularPriceLabel}のところ、はじめの1年は${introPriceString}${perDayLabel ? `。${perDayLabel}` : ''}`}
+        accessibilityLabel={(english ? `Annual plan. ${introPriceString} for the first year, then ${regularPriceLabel}.` : `年額プラン。${discountLabel ? `${discountLabel}。` : ''}通常${regularPriceLabel}のところ、はじめの1年は${introPriceString}${perDayLabel ? `。${perDayLabel}` : ''}`)}
       >
         {discountLabel && (
           <View style={[styles.discountBadge, { backgroundColor: isDark ? themeColors.primary : '#47654F' }]}>
@@ -81,7 +84,7 @@ export const WelcomeOfferPlan: React.FC<WelcomeOfferPlanProps> = ({
           </View>
         )}
         <Text style={[styles.planName, { color: themeColors.text.secondary }, textBase]}>
-          年額プラン・はじめの1年
+          {english ? 'Annual plan · First year' : '年額プラン・はじめの1年'}
         </Text>
         <View style={styles.priceRow}>
           <Text style={[styles.originalPrice, { color: themeColors.text.secondary }, textBase]}>
@@ -105,10 +108,10 @@ export const WelcomeOfferPlan: React.FC<WelcomeOfferPlanProps> = ({
           onPress={onShowMonthly}
           disabled={disabled}
           accessibilityRole="button"
-          accessibilityLabel={`月額プラン（${monthlyPriceLabel}）も見る`}
+          accessibilityLabel={(english ? `See monthly plan (${monthlyPriceLabel})` : `月額プラン（${monthlyPriceLabel}）も見る`)}
         >
           <Text style={[styles.monthlyLinkText, { color: themeColors.text.secondary }, textBase]}>
-            月額プラン（{monthlyPriceLabel}）も見る
+            {english ? `See monthly plan (${monthlyPriceLabel})` : `月額プラン（${monthlyPriceLabel}）も見る`}
           </Text>
           <Ionicons name="chevron-forward" size={14} color={themeColors.text.secondary} />
         </TouchableOpacity>

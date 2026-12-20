@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { translate as t } from '../i18n';
 import { enableReminder, loadReminderSettings } from '../services/notification';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 
@@ -71,11 +72,11 @@ export const useReminderSuggestion = ({ enabled, totalDays }: UseReminderSuggest
     await markAnswered(granted ? 'accepted' : 'declined');
     if (!granted) {
       Alert.alert(
-        '通知がオフになっています',
-        '設定アプリで通知を許可すると、毎晩お知らせできます。あとから「設定 → リマインダー」でも変えられます。',
+        t('suggestOff'),
+        t('suggestOffBody'),
         [
-          { text: '閉じる', style: 'cancel' },
-          { text: '設定を開く', onPress: () => { void Linking.openSettings(); } },
+          { text: t('close'), style: 'cancel' },
+          { text: t('reminderOpen'), onPress: () => { void Linking.openSettings(); } },
         ]
       );
     }

@@ -1,3 +1,5 @@
+import { EN_WEEKDAYS } from '../../i18n/dates';
+import { useCopy } from '../../i18n';
 /* eslint-disable react-hooks/refs */
 import React, { useMemo, useRef, useEffect, useCallback } from 'react';
 import {
@@ -59,6 +61,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   isNextMonthDisabled,
   onSwipeActiveChange,
 }) => {
+  const { t, english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -194,17 +197,21 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   // 積み重ねを労う先輩トーンのサマリー文言（件数の事務的な表記はしない）
   const summaryText = useMemo(() => {
     const isCurrentMonth = today.startsWith(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`);
+    if (english) {
+      if (!diaryCount) return isCurrentMonth ? t('noEntriesYet') : t('emptyMonth');
+      return t('daysRecorded', { count: diaryCount });
+    }
     const monthLabel = isCurrentMonth ? '今月' : 'この月';
     if (diaryCount === 0) {
       return isCurrentMonth ? '今月の記録は、まだこれからです' : 'この月の記録はありません';
     }
     return `${monthLabel}は${diaryCount}日、自分と向き合えました`;
-  }, [today, selectedYear, selectedMonth, diaryCount]);
+  }, [today, selectedYear, selectedMonth, diaryCount, english, t]);
 
   const renderSelectedDateCard = () => {
     if (!selectedDate) return null;
 
-    const dateParts = formatDateParts(selectedDate);
+    const dateParts = formatDateParts(selectedDate, locale);
     const dateSectionStyle =
       dateParts.dayOfWeek === 0
         ? styles.dateSectionSunday
@@ -241,7 +248,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
             <Text style={[styles.dayText, { color: themeColors.text.primary }, dateTextStyle]}>{dateParts.day}</Text>
           </View>
           <View style={styles.noEntryContent}>
-            <Text style={[styles.noEntryText, { color: themeColors.text.secondary }]}>この日の記録はありません</Text>
+            <Text style={[styles.noEntryText, { color: themeColors.text.secondary }]}>{t('emptyDay')}</Text>
             <TouchableOpacity
               style={[styles.createEntryButton, { backgroundColor: themeColors.primary }]}
               onPress={() => onNavigateToEntry(selectedDate)}
@@ -251,7 +258,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                 size={18}
                 color={themeColors.text.inverse}
               />
-              <Text style={[styles.createEntryButtonText, { color: themeColors.text.inverse }]}>日記を書く</Text>
+              <Text style={[styles.createEntryButtonText, { color: themeColors.text.inverse }]}>{t('writeEntry')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -268,7 +275,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
       >
         {/* 曜日ヘッダー */}
         <View style={styles.weekdayHeader}>
-          {WEEKDAYS.map((day, index) => (
+          {(english ? EN_WEEKDAYS : WEEKDAYS).map((day, index) => (
             <View key={index} style={styles.weekdayCell}>
               <Text
                 style={[

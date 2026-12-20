@@ -1,3 +1,4 @@
+import { LanguagePicker, useCopy } from '../i18n';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
@@ -34,37 +35,6 @@ interface OnboardingSlide {
   description: string;
 }
 
-const slides: OnboardingSlide[] = [
-  {
-    id: 1,
-    icon: 'hourglass',
-    title: 'PivotLogへようこそ',
-    subtitle: '「いつか」を「今日」に変える',
-    description: '人生は思っているより短い\nだからこそ、一日一日を\n自分らしく輝かせよう',
-  },
-  {
-    id: 2,
-    icon: 'countdown',
-    title: '時間を見える化する',
-    subtitle: '残り時間をリアルタイムで表示',
-    description: '刻一刻と過ぎていく時間\nそれを意識した瞬間から\n「本当にやりたいこと」が見えてくる',
-  },
-  {
-    id: 3,
-    icon: 'notebook',
-    title: '1日3分、自分と向き合う',
-    subtitle: '書くことで、明日が変わる',
-    description: '今日、良かったこと\n今日、少し後悔していること\n明日、大切にしたいこと\nシンプルな習慣が人生を変える',
-  },
-  {
-    id: 4,
-    icon: 'sparkle',
-    title: '今日は、二度と来ない',
-    subtitle: 'だから、今この瞬間から',
-    description: 'あなたの人生の主人公は、あなた自身\nさあ、最高の一日を\n積み重ねていこう',
-  },
-];
-
 // アイコンをレンダリングするヘルパー関数
 const renderIcon = (iconType: OnboardingSlide['icon'], isActive: boolean) => {
   const iconSize = 64;
@@ -83,6 +53,37 @@ const renderIcon = (iconType: OnboardingSlide['icon'], isActive: boolean) => {
 };
 
 const OnboardingScreen: React.FC = () => {
+  const { t } = useCopy();
+  const slides: OnboardingSlide[] = [
+    {
+      id: 1,
+      icon: 'hourglass',
+      title: t('welcome'),
+      subtitle: t('today'),
+      description: t('intro'),
+    },
+    {
+      id: 2,
+      icon: 'countdown',
+      title: t('clock'),
+      subtitle: t('live'),
+      description: t('clockIntro'),
+    },
+    {
+      id: 3,
+      icon: 'notebook',
+      title: t('three'),
+      subtitle: t('reflect'),
+      description: t('journalIntro'),
+    },
+    {
+      id: 4,
+      icon: 'sparkle',
+      title: t('once'),
+      subtitle: t('now'),
+      description: t('begin'),
+    },
+  ];
   const navigation = useNavigation<OnboardingScreenNavigationProp>();
   const { user, openSignIn } = useAuth();
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -215,12 +216,14 @@ const OnboardingScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* スキップボタン */}
-      {!isLastSlide && (
-        <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
-          <Text style={styles.skipText}>スキップ</Text>
-        </TouchableOpacity>
-      )}
+      <View style={styles.topRow}>
+        <LanguagePicker compact />
+        {!isLastSlide && (
+          <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
+            <Text style={styles.skipText}>{t('skip')}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
 
       {/* メインコンテンツ - スワイプ可能なScrollView */}
       <View style={styles.content}>
@@ -279,30 +282,30 @@ const OnboardingScreen: React.FC = () => {
         {isLastSlide ? (
           <View style={styles.buttonRow}>
             <TouchableOpacity style={styles.backButton} onPress={handleBack}>
-              <Text style={styles.backButtonText}>戻る</Text>
+              <Text style={styles.backButtonText}>{t('back')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.startButton, styles.buttonFlex]} onPress={handleStart}>
-              <Text style={styles.startButtonText}>はじめる</Text>
+              <Text style={styles.startButtonText}>{t('start')}</Text>
             </TouchableOpacity>
           </View>
         ) : currentIndex > 0 ? (
           <View style={styles.buttonRow}>
             <TouchableOpacity style={styles.backButton} onPress={handleBack}>
-              <Text style={styles.backButtonText}>戻る</Text>
+              <Text style={styles.backButtonText}>{t('back')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.nextButton, styles.buttonFlex]} onPress={handleNext}>
-              <Text style={styles.nextButtonText}>次へ</Text>
+              <Text style={styles.nextButtonText}>{t('next')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <TouchableOpacity style={styles.nextButton} onPress={handleNext}>
-            <Text style={styles.nextButtonText}>次へ</Text>
+            <Text style={styles.nextButtonText}>{t('next')}</Text>
           </TouchableOpacity>
         )}
         <View style={styles.signInLinkContainer}>
           {showSignInLink && (
             <TouchableOpacity onPress={openSignIn} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.signInLinkText}>すでにアカウントをお持ちの方</Text>
+              <Text style={styles.signInLinkText}>{t('signIn')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -316,11 +319,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    minHeight: 44,
+  },
   skipButton: {
-    position: 'absolute',
-    top: 60,
-    right: spacing.lg,
-    zIndex: 10,
+    marginLeft: 'auto',
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
   },

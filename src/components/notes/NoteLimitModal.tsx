@@ -1,3 +1,5 @@
+import { NOTE_KIND_ICONS } from '../../constants/lifeNotes';
+import { useCopy } from '../../i18n';
 /**
  * NoteLimitModal - 無料プランで人生ノートの上限に達したときのカード
  *
@@ -10,7 +12,6 @@ import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'reac
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../contexts/ThemeContext';
 import { logAnalyticsEvent } from '../../services/firebase/analytics';
-import { NOTE_KIND_LABELS, NOTE_KIND_ICONS } from '../../constants/lifeNotes';
 import type { NoteKind } from '../../types/note';
 import { FREE_NOTE_LIMITS } from '../../types/note';
 import { getColors, fonts, spacing, textBase } from '../../theme';
@@ -23,6 +24,7 @@ interface NoteLimitModalProps {
 }
 
 const NoteLimitModal: React.FC<NoteLimitModalProps> = ({ kind, onClose, onUpgrade }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
@@ -33,20 +35,20 @@ const NoteLimitModal: React.FC<NoteLimitModalProps> = ({ kind, onClose, onUpgrad
   return (
     <Modal visible={kind !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="閉じる" />
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('close')} />
         {kind && (
           <View style={[styles.card, { backgroundColor: themeColors.surface }]}>
             <View style={[styles.iconCircle, { backgroundColor: `${themeColors.primary}25` }]}>
               <Ionicons name={NOTE_KIND_ICONS[kind]} size={20} color={themeColors.primary} />
             </View>
             <Text style={[styles.title, { color: themeColors.text.primary }]}>
-              {kind === 'wish' ? '叶えたいことを、もっと自由に。' : '大切な気づきを、これからも。'}
+              {kind === 'wish' ? t('noteMoreWishes') : t('noteMoreInsights')}
             </Text>
             <Text style={[styles.description, { color: themeColors.text.secondary }]}>
-              無料で残せる{NOTE_KIND_LABELS[kind]}は{FREE_NOTE_LIMITS[kind]}件までです。{'\n'}
+              {t(kind === 'wish' ? 'noteWishLimit' : 'noteInsightLimit', { n: FREE_NOTE_LIMITS[kind] })}{'\n'}
               {kind === 'wish'
-                ? 'プレミアムなら、いくつでも追加でき、ひとつずつに表紙の写真を添えられます。'
-                : 'プレミアムなら、いくつでも残せます。ホームの「今日の視点」に毎日ひとつ表示できます。'}
+                ? t('noteUnlimitedWishes')
+                : t('noteUnlimitedInsights')}
             </Text>
             <TouchableOpacity
               style={[styles.upgradeButton, { backgroundColor: themeColors.primary }]}
@@ -54,11 +56,11 @@ const NoteLimitModal: React.FC<NoteLimitModalProps> = ({ kind, onClose, onUpgrad
               activeOpacity={0.8}
               accessibilityRole="button"
             >
-              <Text style={[styles.upgradeButtonText, { color: themeColors.text.inverse }]}>プレミアムを見る</Text>
+              <Text style={[styles.upgradeButtonText, { color: themeColors.text.inverse }]}>{t('notePremium')}</Text>
               <Ionicons name="chevron-forward" size={16} color={themeColors.text.inverse} />
             </TouchableOpacity>
             <TouchableOpacity onPress={onClose} style={styles.closeButton} accessibilityRole="button">
-              <Text style={[styles.closeText, { color: themeColors.text.secondary }]}>閉じる</Text>
+              <Text style={[styles.closeText, { color: themeColors.text.secondary }]}>{t('close')}</Text>
             </TouchableOpacity>
           </View>
         )}

@@ -1,3 +1,5 @@
+import { monthYear, EN_WEEKDAYS } from '../../i18n/dates';
+import { useCopy } from '../../i18n';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
@@ -33,6 +35,7 @@ const DatePickerModal: React.FC<DatePickerModalProps> = ({
   onDateChange,
   onClose,
 }) => {
+  const { t, english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const selectedDateString = useMemo(() => formatDateToString(selectedDate), [selectedDate]);
@@ -130,7 +133,7 @@ const DatePickerModal: React.FC<DatePickerModalProps> = ({
 
   if (!visible) return null;
 
-  const monthLabel = `${displayYear}年${String(displayMonth).padStart(2, '0')}月`;
+  const monthLabel = english ? monthYear(displayYear, displayMonth, locale) : `${displayYear}年${String(displayMonth).padStart(2, '0')}月`;
 
   return (
     <Modal
@@ -166,7 +169,7 @@ const DatePickerModal: React.FC<DatePickerModalProps> = ({
               </View>
 
               <View style={styles.weekdayHeader}>
-                {WEEKDAY_LABELS_FROM_MONDAY.map((day, index) => (
+                {(english ? EN_WEEKDAYS : WEEKDAY_LABELS_FROM_MONDAY).map((day, index) => (
                   <View key={day} style={styles.weekdayCell}>
                     <Text
                       style={[
@@ -249,7 +252,7 @@ const DatePickerModal: React.FC<DatePickerModalProps> = ({
               )}
 
               <TouchableOpacity style={[styles.closeButton, { backgroundColor: themeColors.primary }]} onPress={onClose}>
-                <Text style={[styles.closeButtonText, { color: themeColors.text.inverse }]}>閉じる</Text>
+                <Text style={[styles.closeButtonText, { color: themeColors.text.inverse }]}>{t('close')}</Text>
               </TouchableOpacity>
             </View>
           </TouchableWithoutFeedback>

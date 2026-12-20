@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
@@ -19,6 +20,7 @@ import LifespanSlider from '../components/common/LifespanSlider';
 
 const EditLifespanScreen: React.FC = () => {
   const navigation = useNavigation<EditLifespanScreenNavigationProp>();
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const [targetLifespan, setTargetLifespan] = useState<number>(80);
@@ -71,7 +73,7 @@ const EditLifespanScreen: React.FC = () => {
   const handleSave = async () => {
     if (!isValid) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('エラー', `目標寿命は${minLifespan}〜${maxLifespan}の範囲で設定してください`);
+      Alert.alert(t('genericError'), t('ageBounds', { min: minLifespan, max: maxLifespan }));
       return;
     }
 
@@ -89,7 +91,7 @@ const EditLifespanScreen: React.FC = () => {
 
       navigation.goBack();
     } catch {
-      Alert.alert('エラー', '設定の保存に失敗しました。もう一度お試しください。');
+      Alert.alert(t('genericError'), t('retrySetup'));
     } finally {
       setIsSaving(false);
     }
@@ -99,14 +101,14 @@ const EditLifespanScreen: React.FC = () => {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]}>
         <ScreenHeader
-          title="目標寿命"
+          title={t('target')}
           leftAction={{
             type: 'backIcon',
             onPress: () => navigation.goBack(),
           }}
         />
         <View style={styles.loadingContainer}>
-          <Text style={[styles.loadingText, { color: themeColors.text.secondary }]}>読み込み中...</Text>
+          <Text style={[styles.loadingText, { color: themeColors.text.secondary }]}>{t('loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -115,14 +117,14 @@ const EditLifespanScreen: React.FC = () => {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]}>
       <ScreenHeader
-        title="目標寿命"
+        title={t('target')}
         leftAction={{
           type: 'backIcon',
           onPress: () => navigation.goBack(),
         }}
         rightAction={{
           type: 'text',
-          label: isSaving ? '保存中...' : '保存',
+          label: isSaving ? t('saving') : t('save'),
           onPress: handleSave,
           color: isValid ? themeColors.primary : themeColors.text.secondary,
         }}
@@ -136,10 +138,10 @@ const EditLifespanScreen: React.FC = () => {
         {/* 説明テキスト */}
         <View style={styles.descriptionContainer}>
           <Text style={[styles.descriptionText, { color: themeColors.text.secondary }]}>
-            目標寿命を設定すると、残りの時間が計算されます。
+            {t('targetHelp')}
           </Text>
           <Text style={[styles.descriptionSubText, { color: themeColors.primary }]}>
-            現在の年齢: {currentAge}歳
+            {t('currentAge', { age: currentAge })}
           </Text>
         </View>
 
@@ -163,7 +165,7 @@ const EditLifespanScreen: React.FC = () => {
           },
         ]}>
           <Text style={[styles.motivationText, { color: themeColors.text.primary }]}>
-            この{targetLifespan - currentAge}年を、最高の時間にしよう
+            {t('motivate', { count: targetLifespan - currentAge })}
           </Text>
         </View>
       </ScrollView>

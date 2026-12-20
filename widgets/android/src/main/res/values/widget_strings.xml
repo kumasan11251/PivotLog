@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">See the time to your target age.</string>
+    <string name="widget_preview_date">Wed, Feb 4</string>
+    <string name="widget_preview_written">Entry written</string>
+    <string name="widget_preview_streak">15-day streak</string>
+    <string name="widget_preview_year">yr</string>
+    <string name="widget_preview_day">d</string>
+    <string name="widget_preview_message">🌸 Springs still to come: 46</string>
+</resources>

@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { Text, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { getColors, fonts, spacing, textBase } from '../../theme';
@@ -34,6 +35,7 @@ const AIReflectionButton: React.FC<AIReflectionButtonProps> = ({
   errorMessage,
   retryable = true,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -48,13 +50,13 @@ const AIReflectionButton: React.FC<AIReflectionButtonProps> = ({
   // ボタンテキスト（初回生成のみ表示されるので、再生成関連のテキストは不要）
   const buttonText = useMemo(() => {
     if (errorMessage) {
-      return retryable ? 'もう一度試す' : '生成できませんでした';
+      return retryable ? t('retryAI') : t('generationFailed');
     }
     if (isLimitReached && !disabled) {
-      return '利用上限に達しました';
+      return t('limitReached');
     }
-    return '気づきを受け取る';
-  }, [disabled, isLimitReached, errorMessage, retryable]);
+    return t('getInsight');
+  }, [disabled, isLimitReached, errorMessage, retryable, t]);
 
   const buttonBackgroundColor = isButtonDisabled
     ? themeColors.border
@@ -68,11 +70,11 @@ const AIReflectionButton: React.FC<AIReflectionButtonProps> = ({
   const hintText = useMemo(() => {
     // 日記が空で上限にも達しているとき（無料）は、やわらかく事実だけ添える
     if (isEmptyWhileLimited && !isPremium) {
-      return '今月の無料分は受け取り済みです。来月、また受け取れます';
+      return t('limitFree');
     }
     // 日記未入力時は無料・プレミアム問わずヒントを表示
     if (disabled) {
-      return '日記を入力すると気づきを受け取れます';
+      return t('writeFirst');
     }
 
     if (isFeatureLocked) {
@@ -82,13 +84,13 @@ const AIReflectionButton: React.FC<AIReflectionButtonProps> = ({
     // 残り回数の表示（無料ユーザーのみ）
     if (!isPremium && remainingThisMonth !== null && remainingThisMonth !== undefined) {
       if (remainingThisMonth <= 0) {
-        return 'プレミアムなら毎日振り返れます';
+        return t('premiumDaily');
       }
-      return `今月の残り: ${remainingThisMonth}回`;
+      return t('aiRemaining', { n: remainingThisMonth });
     }
 
     return null;
-  }, [disabled, isPremium, remainingThisMonth, isFeatureLocked, isEmptyWhileLimited]);
+  }, [disabled, isPremium, remainingThisMonth, isFeatureLocked, isEmptyWhileLimited, t]);
 
   return (
     <View style={styles.container}>

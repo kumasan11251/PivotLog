@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Animated, TouchableOpacity, Modal } from 'react-native';
 import { getColors, fonts, spacing, textBase } from '../../theme';
@@ -169,6 +170,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
   isRegenerating = false,
   isPremium = false,
 }) => {
+  const { t, english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -209,7 +211,8 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
     const today = new Date();
     const [year, month, day] = dateString.split('-').map(Number);
     const targetDate = new Date(year, month - 1, day);
-    const diffTime = today.getTime() - targetDate.getTime();
+    if (english) return targetDate.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+    const diffTime = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(year, month - 1, day);
     const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
     if (diffDays === 1) return '昨日';
@@ -250,7 +253,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
           <View style={styles.headerLeft}>
             <Text style={styles.headerIcon}>✨</Text>
             <Text style={[styles.headerText, { color: themeColors.primary }]}>
-              今日の気づき
+              {t('todayInsight')}
             </Text>
           </View>
           <View style={styles.headerRight}>
@@ -278,10 +281,10 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { backgroundColor: themeColors.surface }]}>
               <Text style={[styles.modalTitle, { color: themeColors.text.primary }]}>
-                再生成しますか？
+                {t('regenerateTitle')}
               </Text>
               <Text style={[styles.modalMessage, { color: themeColors.text.secondary }]}>
-                新しい視点で気づきを生成します。
+                {t('regenerateHelp')}
               </Text>
               <View style={styles.modalButtons}>
                 <TouchableOpacity
@@ -289,7 +292,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
                   style={[styles.modalButton, styles.modalButtonCancel]}
                 >
                   <Text style={[styles.modalButtonText, { color: themeColors.text.secondary }]}>
-                    キャンセル
+                    {t('cancel')}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -297,7 +300,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
                   style={[styles.modalButton, styles.modalButtonConfirm, { backgroundColor: themeColors.primary }]}
                 >
                   <Text style={[styles.modalButtonText, { color: '#FFFFFF' }]}>
-                    再生成する
+                    {t('regenerate')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -309,7 +312,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         {showLabels ? (
           <Section
             icon="💭"
-            label="今日のあなたへ"
+            label={t('forYou')}
             backgroundColor={`${themeColors.primary}10`}
             labelColor={themeColors.text.secondary}
           >
@@ -328,7 +331,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         {v2Data.perspective && (
           <Section
             icon="⏳"
-            label="人生という視点で"
+            label={t('bigPicture')}
             backgroundColor={`${themeColors.primary}08`}
             labelColor={themeColors.text.secondary}
           >
@@ -342,7 +345,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         {v2Data.tomorrow && (
           <Section
             icon="🌅"
-            label="明日へのヒント"
+            label={t('tomorrowHint')}
             backgroundColor={`${themeColors.primary}12`}
             labelColor={themeColors.text.secondary}
           >
@@ -367,7 +370,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
           <View style={styles.headerLeft}>
             <Text style={styles.headerIcon}>✨</Text>
             <Text style={[styles.headerText, { color: themeColors.primary }]}>
-              今日の気づき
+              {t('todayInsight')}
             </Text>
           </View>
           <View style={styles.headerRight}>
@@ -395,10 +398,10 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { backgroundColor: themeColors.surface }]}>
               <Text style={[styles.modalTitle, { color: themeColors.text.primary }]}>
-                再生成しますか？
+                {t('regenerateTitle')}
               </Text>
               <Text style={[styles.modalMessage, { color: themeColors.text.secondary }]}>
-                新しい視点で気づきを生成します。
+                {t('regenerateHelp')}
               </Text>
               <View style={styles.modalButtons}>
                 <TouchableOpacity
@@ -406,7 +409,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
                   style={[styles.modalButton, styles.modalButtonCancel]}
                 >
                   <Text style={[styles.modalButtonText, { color: themeColors.text.secondary }]}>
-                    キャンセル
+                    {t('cancel')}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -414,7 +417,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
                   style={[styles.modalButton, styles.modalButtonConfirm, { backgroundColor: themeColors.primary }]}
                 >
                   <Text style={[styles.modalButtonText, { color: '#FFFFFF' }]}>
-                    再生成する
+                    {t('regenerate')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -426,7 +429,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         {v1Data.emotionInsight && (
           <Section
             icon="🎯"
-            label="感じ取れたこと"
+            label={t('noticed')}
             backgroundColor={`${themeColors.primary}10`}
             labelColor={themeColors.text.secondary}
           >
@@ -448,12 +451,12 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         {v1Data.continuity?.connectionToPast && (
           <Section
             icon="🔗"
-            label="過去との繋がり"
+            label={t('past')}
             backgroundColor={`${themeColors.primary}08`}
             labelColor={themeColors.text.secondary}
           >
             <Text style={[styles.connectionDate, { color: themeColors.text.secondary }]}>
-              {formatDateLabel(v1Data.continuity.connectionToPast.referenceDate)}の日記より
+              {t('fromEntry', { date: formatDateLabel(v1Data.continuity.connectionToPast.referenceDate) })}
             </Text>
             <SelectableText style={[styles.connectionText, { color: themeColors.text.primary }]}>
               {v1Data.continuity.connectionToPast.connection}
@@ -465,7 +468,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         {v1Data.continuity?.growthObservation && (
           <Section
             icon="📈"
-            label="成長の軌跡"
+            label={t('growth')}
             backgroundColor={`${themeColors.primary}0A`}
             labelColor={themeColors.text.secondary}
           >
@@ -479,7 +482,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         {v1Data.lifeContext && (
           <Section
             icon="⏳"
-            label="人生の中で"
+            label={t('inLife')}
             backgroundColor={`${themeColors.primary}08`}
             labelColor={themeColors.text.secondary}
           >
@@ -493,7 +496,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         {v1Data.actionSuggestion && (
           <Section
             icon="🚀"
-            label="明日への一歩"
+            label={t('stepTomorrow')}
             backgroundColor={`${themeColors.primary}12`}
             labelColor={themeColors.text.secondary}
           >
@@ -510,7 +513,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         {v1Data.question && (
           <Section
             icon="💭"
-            label="考えてみませんか"
+            label={t('thinkAbout')}
             backgroundColor={`${themeColors.primary}15`}
             labelColor={themeColors.text.secondary}
           >
@@ -532,7 +535,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         <View style={styles.headerLeft}>
           <Text style={styles.headerIcon}>✨</Text>
           <Text style={[styles.headerText, { color: themeColors.primary }]}>
-            PivotLogからの気づき
+            {t('fromPivot')}
           </Text>
         </View>
         <View style={styles.headerRight}>
@@ -560,10 +563,10 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: themeColors.surface }]}>
             <Text style={[styles.modalTitle, { color: themeColors.text.primary }]}>
-              再生成しますか？
+              {t('regenerateTitle')}
             </Text>
             <Text style={[styles.modalMessage, { color: themeColors.text.secondary }]}>
-              新しい視点で気づきを生成します。
+              {t('regenerateHelp')}
             </Text>
             <View style={styles.modalButtons}>
               <TouchableOpacity
@@ -571,7 +574,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
                 style={[styles.modalButton, styles.modalButtonCancel]}
               >
                 <Text style={[styles.modalButtonText, { color: themeColors.text.secondary }]}>
-                  キャンセル
+                  {t('cancel')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -579,7 +582,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
                 style={[styles.modalButton, styles.modalButtonConfirm, { backgroundColor: themeColors.primary }]}
               >
                 <Text style={[styles.modalButtonText, { color: '#FFFFFF' }]}>
-                  再生成する
+                  {t('regenerate')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -598,7 +601,7 @@ const AIReflectionCard: React.FC<AIReflectionCardProps> = ({
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionIcon}>💭</Text>
             <Text style={[styles.sectionLabel, { color: themeColors.text.secondary }]}>
-              明日へのヒント
+              {t('tomorrowHint')}
             </Text>
           </View>
           <SelectableText style={[styles.questionText, { color: themeColors.text.primary }]}>

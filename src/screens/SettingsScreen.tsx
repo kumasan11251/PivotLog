@@ -1,3 +1,4 @@
+import { LanguagePicker, useCopy } from '../i18n';
 import { DEFAULT_AI_USAGE_LIMITS } from '../types/subscription';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
@@ -37,7 +38,7 @@ import { getBackdropMonth, MONTH_BACKDROPS } from '../components/home/SeasonalBa
 import { getEffectiveToday } from '../utils/dateUtils';
 import ScreenHeader from '../components/common/ScreenHeader';
 import DevDebugPanel from '../components/common/DevDebugPanel';
-import { LEGAL_URLS } from '../constants/legal';
+import { getLegalUrls } from '../constants/legal';
 import { openStoreReviewPage } from '../utils/storeReview';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 
@@ -112,6 +113,7 @@ const SettingsScreen: React.FC = () => {
   const [showDevDebugPanel, setShowDevDebugPanel] = useState(false);
   const user = getCurrentUser();
   const { isPremium, status } = useSubscription();
+  const { t, english, locale } = useCopy();
   const { themeMode, setThemeMode, isDark } = useTheme();
   const themeColors = getColors(isDark);
   const {
@@ -164,7 +166,7 @@ const SettingsScreen: React.FC = () => {
       });
       if (getCurrentUser()?.uid === consentUid) setConsentStatus(enabled ? 'on' : 'off');
     } catch {
-      Alert.alert('同意の変更を保存できませんでした', '通信環境を確認して、もう一度お試しください。');
+      Alert.alert(t('saveConsentFailed'), t('tryNetwork'));
     } finally {
       setSavingConsent(false);
     }
@@ -177,7 +179,7 @@ const SettingsScreen: React.FC = () => {
         const value = await loadAIConsent();
         setConsentStatus(value?.hasConsented && value.version >= CURRENT_CONSENT_VERSION ? 'on' : 'off');
       } catch {
-        Alert.alert('AI機能の利用設定を確認できませんでした', '通信環境を確認して、もう一度お試しください。');
+        Alert.alert(t('consentUnknown'), t('tryNetwork'));
       }
       return;
     }
@@ -185,10 +187,10 @@ const SettingsScreen: React.FC = () => {
       setConsentVisible(true);
       return;
     }
-    Alert.alert('AI機能への同意を取り消しますか？',
-      '日記・週・月のAI振り返りと「次の一歩」の自動提案を停止します。保存済みの振り返りは残ります。', [
-        { text: 'キャンセル', style: 'cancel' },
-        { text: '同意を取り消す', style: 'destructive', onPress: () => void changeConsent(false) },
+    Alert.alert(t('revokeTitle'),
+      t('revokeBody'), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('revoke'), style: 'destructive', onPress: () => void changeConsent(false) },
       ]);
   };
 
@@ -217,19 +219,19 @@ const SettingsScreen: React.FC = () => {
 
   const handleSignOut = () => {
     Alert.alert(
-      'ログアウト',
-      'ログアウトしますか？',
+      t('logout'),
+      t('confirmLogout'),
       [
-        { text: 'キャンセル', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: 'ログアウト',
+          text: t('logout'),
           style: 'destructive',
           onPress: async () => {
             try {
               await logout();
               // AuthProviderが自動的に状態を更新し、ログイン画面に遷移
             } catch {
-              Alert.alert('エラー', 'ログアウトに失敗しました');
+              Alert.alert(t('genericError'), t('logoutFailed'));
             }
           },
         },
@@ -239,30 +241,30 @@ const SettingsScreen: React.FC = () => {
 
   const handleDeleteAccount = () => {
     const subscriptionNote = isPremium
-      ? '\n\n※ プレミアムプランのサブスクリプションは自動的には解約されません。解約する場合は、お使いの端末の設定から別途手続きが必要です。'
+      ? '\n\n' + t('cancelWarning')
       : '';
     Alert.alert(
-      'アカウント削除',
-      `アカウントを削除すると、すべてのデータが完全に削除され、復元できません。${subscriptionNote}\n\n本当に削除しますか？`,
+      t('deleteAccountTitle'),
+      t('deleteWarning', { subscriptionNote }),
       [
-        { text: 'キャンセル', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: '削除する',
+          text: t('deleteContinue'),
           style: 'destructive',
           onPress: () => {
             // 二重確認
             Alert.alert(
-              '最終確認',
-              'この操作は取り消せません。アカウントとすべてのデータを削除してもよろしいですか？',
+              t('finalConfirmation'),
+              t('finalWarning'),
               [
-                { text: 'キャンセル', style: 'cancel' },
+                { text: t('cancel'), style: 'cancel' },
                 {
-                  text: '完全に削除',
+                  text: t('permanentDelete'),
                   style: 'destructive',
                   onPress: async () => {
                     const uid = getCurrentUser()?.uid;
                     if (!uid || uid !== user?.uid) {
-                      Alert.alert('エラー', 'ログイン状態が変わりました。もう一度お試しください。');
+                      Alert.alert(t('genericError'), t('accountChanged'));
                       return;
                     }
                     try {
@@ -271,8 +273,8 @@ const SettingsScreen: React.FC = () => {
                     } catch (error) {
                       console.error('アカウント削除エラー:', error);
                       Alert.alert(
-                        'エラー',
-                        'アカウントを削除できませんでした。通信環境を確かめて、もう一度お試しください。'
+                        t('genericError'),
+                        t('accountDeleteFailed')
                       );
                       return;
                     }
@@ -305,7 +307,7 @@ const SettingsScreen: React.FC = () => {
       }
     } catch (error) {
       console.error('開始時刻の保存に失敗:', error);
-      Alert.alert('エラー', '設定の保存に失敗しました');
+      Alert.alert(t('genericError'), t('settingsFailed'));
     }
   };
 
@@ -315,15 +317,15 @@ const SettingsScreen: React.FC = () => {
       await setThemeMode(mode);
     } catch (error) {
       console.error('テーマの保存に失敗:', error);
-      Alert.alert('エラー', '設定の保存に失敗しました');
+      Alert.alert(t('genericError'), t('settingsFailed'));
     }
   };
 
   const PREMIUM_FEATURES = [
-    { text: `今日の気づき 再生成を含め1日${DEFAULT_AI_USAGE_LIMITS.premiumDailyLimit}回まで` },
-    { text: '毎週のふりかえり' },
-    { text: '毎月のふりかえり' },
-    { text: '今日の気づき再生成' },
+    { text: t('dailyQuota', { n: DEFAULT_AI_USAGE_LIMITS.premiumDailyLimit }) },
+    { text: t('weeklyFeature') },
+    { text: t('monthlyFeature') },
+    { text: t('regenerateFeature') },
   ];
 
   // expiresAt は時刻付き ISO 8601 文字列のため new Date() で直接パースして問題なし。
@@ -332,19 +334,23 @@ const SettingsScreen: React.FC = () => {
   const formatExpiresAt = (isoString?: string): string => {
     if (!isoString) return '―';
     const d = new Date(isoString);
+    if (english) return d.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
     return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
   };
 
   const formatDayStartHour = (hour: number): string => {
+    if (english) return new Date(2000, 0, 1, hour).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
     return hour === 0 ? '0時（深夜0時）' : `${hour}時`;
   };
 
   const formatBirthday = (dateString: string): string => {
+    if (english) return new Date(dateString + 'T12:00:00').toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
     const [year, month, day] = dateString.split('-');
     return `${year}年${parseInt(month)}月${parseInt(day)}日`;
   };
 
   const getThemeLabel = (mode: ThemeMode): string => {
+    if (english) return { light: 'Light', dark: 'Dark', system: 'System' }[mode];
     const option = THEME_OPTIONS.find((opt) => opt.value === mode);
     return option?.label || 'システム設定に従う';
   };
@@ -420,7 +426,7 @@ const SettingsScreen: React.FC = () => {
   return (
     <SafeAreaView style={[styles.container, dynamicStyles.container]} edges={['top', 'left', 'right']}>
       <ScreenHeader
-        title="設定"
+        title={t('settings')}
         leftAction={{
           type: 'backIcon',
           onPress: () => navigation.goBack(),
@@ -434,21 +440,22 @@ const SettingsScreen: React.FC = () => {
         contentContainerStyle={styles.contentContainer}
         showsVerticalScrollIndicator={false}
       >
+        <LanguagePicker dark={isDark} />
         {/* ① ウィジェット・通知セクション */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>ウィジェット・通知</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>{t('widgets')}</Text>
           <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
             <SettingItem
               icon="apps-outline"
-              label="ウィジェット設定"
-              value="ホーム画面に追加"
+              label={t('widget')}
+              value={t('addWidget')}
               onPress={() => navigation.navigate('WidgetSettings')}
               themeColors={themeColors}
             />
             <SettingItem
               icon="notifications-outline"
-              label="リマインダー"
-              value="毎日の振り返りを習慣に"
+              label={t('reminder')}
+              value={t('habitHelp')}
               onPress={() => navigation.navigate('ReminderSettings')}
               isLast
               themeColors={themeColors}
@@ -458,19 +465,19 @@ const SettingsScreen: React.FC = () => {
 
         {/* ② 一般設定セクション（外観 + 記録設定を統合） */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>一般設定</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>{t('general')}</Text>
           <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
             <SettingItem
               icon="contrast-outline"
-              label="テーマ"
+              label={t('theme')}
               value={getThemeLabel(themeMode)}
               onPress={() => setShowThemePicker(true)}
               themeColors={themeColors}
             />
             <SettingItem
               icon="leaf-outline"
-              label="季節の背景"
-              value={seasonalBackdropEnabled ? '表示中' : '非表示'}
+              label={t('season')}
+              value={seasonalBackdropEnabled ? t('visible') : t('hidden')}
               onPress={() => setShowSeasonalPicker(true)}
               isLoading={isDisplaySettingsLoading}
               themeColors={themeColors}
@@ -478,8 +485,8 @@ const SettingsScreen: React.FC = () => {
             {consentUid && (
               <SettingItem
                 icon="sparkles-outline"
-                label="AI機能の利用"
-                value={consentStatus === 'on' ? '同意済み' : consentStatus === 'off' ? '未同意' : '未確認'}
+                label={t('ai')}
+                value={consentStatus === 'on' ? t('consented') : consentStatus === 'off' ? t('declined') : t('unknown')}
                 onPress={savingConsent ? undefined : () => void manageConsent()}
                 isLoading={savingConsent}
                 themeColors={themeColors}
@@ -487,7 +494,7 @@ const SettingsScreen: React.FC = () => {
             )}
             <SettingItem
               icon="time-outline"
-              label="1日の開始時刻"
+              label={t('dayStart')}
               value={formatDayStartHour(dayStartHour)}
               onPress={() => setShowDayStartPicker(true)}
               isLoading={isLoading}
@@ -499,11 +506,11 @@ const SettingsScreen: React.FC = () => {
 
         {/* ③ プロフィール設定セクション */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>プロフィール</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>{t('profile')}</Text>
           <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
             <SettingItem
               icon="calendar-outline"
-              label="誕生日"
+              label={t('dob')}
               value={birthday ? formatBirthday(birthday) : undefined}
               onPress={() => navigation.navigate('EditBirthday')}
               isLoading={isLoading}
@@ -511,8 +518,8 @@ const SettingsScreen: React.FC = () => {
             />
             <SettingItem
               icon="flag-outline"
-              label="目標寿命"
-              value={targetLifespan > 0 ? `${targetLifespan}歳` : undefined}
+              label={t('target')}
+              value={targetLifespan > 0 ? english ? String(targetLifespan) : `${targetLifespan}歳` : undefined}
               onPress={() => navigation.navigate('EditLifespan')}
               isLoading={isLoading}
               isLast
@@ -523,12 +530,12 @@ const SettingsScreen: React.FC = () => {
 
         {/* プランセクション */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>プラン</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>{t('plan')}</Text>
           <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
             <SettingItem
               icon="diamond-outline"
-              label="プレミアムプラン"
-              value={isPremium ? '利用中' : 'アップグレード'}
+              label={t('premiumPlan')}
+              value={isPremium ? t('active') : t('upgrade')}
               onPress={isPremium
                 ? () => setShowPremiumInfoModal(true)
                 : () => navigation.navigate('Paywall', { source: 'settings' })}
@@ -538,7 +545,7 @@ const SettingsScreen: React.FC = () => {
             {isPremium && (
               <SettingItem
                 icon="storefront-outline"
-                label="サブスクリプション管理"
+                label={t('manage')}
                 value={Platform.OS === 'ios' ? 'App Store' : 'Google Play'}
                 onPress={() => {
                   const url = Platform.OS === 'ios'
@@ -555,17 +562,17 @@ const SettingsScreen: React.FC = () => {
 
         {/* ④ アカウントセクション（フィードバックを統合） */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>アカウント</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>{t('account')}</Text>
           <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
             <View style={[styles.infoItem, dynamicStyles.settingItem]}>
               <View style={[styles.settingIconContainer, dynamicStyles.settingIconContainer]}>
                 <Ionicons name="person-outline" size={20} color={themeColors.primary} />
               </View>
               <View style={styles.settingContent}>
-                <Text style={[styles.settingLabel, dynamicStyles.settingLabel]}>ログイン状態</Text>
+                <Text style={[styles.settingLabel, dynamicStyles.settingLabel]}>{t('status')}</Text>
                 <View style={styles.accountStatusRow}>
                   <Text style={[styles.settingValue, dynamicStyles.settingValue, { flexShrink: 1 }]} numberOfLines={1} ellipsizeMode="middle">
-                    {user?.isAnonymous ? 'ゲストユーザー' : user?.email || '不明'}
+                    {user?.isAnonymous ? t('guestUser') : user?.email || t('unknownUser')}
                   </Text>
                   <View style={[
                     styles.accountBadge,
@@ -580,7 +587,7 @@ const SettingsScreen: React.FC = () => {
                       styles.badgeText,
                       user?.isAnonymous ? styles.guestBadgeText : styles.linkedBadgeText
                     ]}>
-                      {user?.isAnonymous ? '未連携' : '連携済み'}
+                      {user?.isAnonymous ? t('notLinked') : t('linked')}
                     </Text>
                   </View>
                 </View>
@@ -597,8 +604,8 @@ const SettingsScreen: React.FC = () => {
                   <Ionicons name="link-outline" size={20} color={themeColors.primary} />
                 </View>
                 <View style={styles.settingContent}>
-                  <Text style={[styles.settingLabel, dynamicStyles.settingLabel]}>アカウントを連携</Text>
-                  <Text style={[styles.linkAccountSubtext, dynamicStyles.settingValue]}>メールアドレスでデータをバックアップ</Text>
+                  <Text style={[styles.settingLabel, dynamicStyles.settingLabel]}>{t('link')}</Text>
+                  <Text style={[styles.linkAccountSubtext, dynamicStyles.settingValue]}>{t('backup')}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={themeColors.text.secondary} />
               </TouchableOpacity>
@@ -613,7 +620,7 @@ const SettingsScreen: React.FC = () => {
                   <Ionicons name="log-out-outline" size={20} color="#D32F2F" />
                 </View>
                 <View style={styles.settingContent}>
-                  <Text style={[styles.settingLabel, styles.logoutText]}>ログアウト</Text>
+                  <Text style={[styles.settingLabel, styles.logoutText]}>{t('logout')}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={themeColors.text.secondary} />
               </TouchableOpacity>
@@ -623,13 +630,13 @@ const SettingsScreen: React.FC = () => {
 
         {/* ⑤ その他セクション（アプリ情報 + データ管理を統合） */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>その他</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>{t('other')}</Text>
           <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
             {/* ストア評価（純正ダイアログは表示保証がないので、ここはストアへの直リンク） */}
             <SettingItem
               icon="star-outline"
-              label="アプリを評価する"
-              value={Platform.OS === 'ios' ? 'App Storeでレビューを書く' : 'Google Playで評価する'}
+              label={t('rate')}
+              value={Platform.OS === 'ios' ? t('rateApple') : t('ratePlay')}
               onPress={() => {
                 logAnalyticsEvent('review_link_opened', { source: 'settings' });
                 openStoreReviewPage();
@@ -639,8 +646,8 @@ const SettingsScreen: React.FC = () => {
             {/* フィードバック */}
             <SettingItem
               icon="chatbubble-ellipses-outline"
-              label="ご意見・ご要望を送る"
-              value="不具合報告や機能改善など"
+              label={t('feedback')}
+              value={t('issues')}
               onPress={() => Linking.openURL('https://forms.gle/jAxfCEiMS9As6EtC7')}
               themeColors={themeColors}
             />
@@ -655,7 +662,7 @@ const SettingsScreen: React.FC = () => {
                   <Ionicons name="information-circle-outline" size={20} color={themeColors.primary} />
                 </View>
                 <View style={styles.settingContent}>
-                  <Text style={[styles.settingLabel, dynamicStyles.settingLabel]}>バージョン</Text>
+                  <Text style={[styles.settingLabel, dynamicStyles.settingLabel]}>{t('version')}</Text>
                   <Text style={[styles.settingValue, dynamicStyles.settingValue]}>
                     {Constants.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '-'}
                   </Text>
@@ -692,7 +699,7 @@ const SettingsScreen: React.FC = () => {
                       'オンボーディング再表示',
                       'オンボーディング画面を表示しますか？',
                       [
-                        { text: 'キャンセル', style: 'cancel' },
+                        { text: t('cancel'), style: 'cancel' },
                         {
                           text: '表示する',
                           onPress: async () => {
@@ -703,7 +710,7 @@ const SettingsScreen: React.FC = () => {
                                 routes: [{ name: 'Onboarding' }],
                               });
                             } catch {
-                              Alert.alert('エラー', 'リセットに失敗しました。');
+                              Alert.alert(t('genericError'), 'リセットに失敗しました。');
                             }
                           },
                         },
@@ -725,7 +732,7 @@ const SettingsScreen: React.FC = () => {
                       '初期設定を再表示',
                       '初期設定画面を表示しますか？',
                       [
-                        { text: 'キャンセル', style: 'cancel' },
+                        { text: t('cancel'), style: 'cancel' },
                         {
                           text: '表示する',
                           onPress: () => {
@@ -771,12 +778,12 @@ const SettingsScreen: React.FC = () => {
               </View>
               <View style={styles.settingContent}>
                 <Text style={[styles.settingLabel, styles.deleteText]}>
-                  {user?.isAnonymous ? 'すべてのデータを削除' : 'アカウントを削除'}
+                  {user?.isAnonymous ? t('deleteAll') : t('deleteAccount')}
                 </Text>
                 <Text style={[styles.deleteSubtext, dynamicStyles.settingValue]}>
                   {user?.isAnonymous
-                    ? 'ローカルデータがすべて削除されます'
-                    : 'アカウントとすべてのデータが削除されます'}
+                    ? t('deleteLocal')
+                    : t('deleteAllWarning')}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={themeColors.text.secondary} />
@@ -786,24 +793,24 @@ const SettingsScreen: React.FC = () => {
 
         {/* ⑥ 法的書類セクション */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>法的情報</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>{t('legalInfo')}</Text>
           <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
             <SettingItem
               icon="shield-checkmark-outline"
-              label="プライバシーポリシー"
-              onPress={() => Linking.openURL(LEGAL_URLS.PRIVACY)}
+              label={t('privacy')}
+              onPress={() => Linking.openURL(getLegalUrls(english).PRIVACY)}
               themeColors={themeColors}
             />
             <SettingItem
               icon="document-text-outline"
-              label="利用規約"
-              onPress={() => Linking.openURL(LEGAL_URLS.TERMS)}
+              label={t('terms')}
+              onPress={() => Linking.openURL(getLegalUrls(english).TERMS)}
               themeColors={themeColors}
             />
             <SettingItem
               icon="storefront-outline"
-              label="特定商取引法に基づく表記"
-              onPress={() => Linking.openURL(LEGAL_URLS.TOKUSHOHO)}
+              label={t('legal')}
+              onPress={() => Linking.openURL(getLegalUrls(english).TOKUSHOHO)}
               isLast
               themeColors={themeColors}
             />
@@ -813,7 +820,7 @@ const SettingsScreen: React.FC = () => {
         {/* フッター */}
         <View style={styles.footer}>
           <Text style={[styles.footerText, dynamicStyles.footerText]}>PivotLog</Text>
-          <Text style={[styles.footerSubtext, dynamicStyles.footerSubtext]}>人生の時間を可視化する</Text>
+          <Text style={[styles.footerSubtext, dynamicStyles.footerSubtext]}>{t('tagline')}</Text>
         </View>
       </ScrollView>
 
@@ -831,7 +838,7 @@ const SettingsScreen: React.FC = () => {
         >
           <View style={[styles.modalContent, dynamicStyles.modalContent]}>
             <View style={[styles.modalHeader, dynamicStyles.modalHeader]}>
-              <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>1日の開始時刻</Text>
+              <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>{t('dayStart')}</Text>
               <TouchableOpacity onPress={() => setShowDayStartPicker(false)}>
                 <Ionicons name="close" size={24} color={themeColors.text.secondary} />
               </TouchableOpacity>
@@ -856,7 +863,7 @@ const SettingsScreen: React.FC = () => {
                         item === dayStartHour && { color: themeColors.primary, fontWeight: fonts.weight.medium },
                       ]}
                     >
-                      {item}時
+                      {english ? formatDayStartHour(item) : `${item}時`}
                     </Text>
                     {item === dayStartHour && (
                       <Ionicons name="checkmark" size={20} color={themeColors.primary} />
@@ -868,8 +875,8 @@ const SettingsScreen: React.FC = () => {
               ListHeaderComponent={
                 <View style={[styles.modalDescription, { backgroundColor: `${themeColors.primary}08`, borderBottomColor: themeColors.border }]}>
                   <Text style={[styles.modalDescriptionText, dynamicStyles.settingValue]}>
-                    設定した時刻以降を「今日」として扱います。{"\n"}
-                    例：4時に設定すると、3時に記録しても「昨日」の記録になります。
+                    {t('dayStartDescription')}{"\n"}
+                    {t('dayStartExample')}
                   </Text>
                 </View>
               }
@@ -892,7 +899,7 @@ const SettingsScreen: React.FC = () => {
         >
           <View style={[styles.modalContent, dynamicStyles.modalContent]}>
             <View style={[styles.modalHeader, dynamicStyles.modalHeader]}>
-              <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>テーマ</Text>
+              <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>{t('theme')}</Text>
               <TouchableOpacity onPress={() => setShowThemePicker(false)}>
                 <Ionicons name="close" size={24} color={themeColors.text.secondary} />
               </TouchableOpacity>
@@ -922,7 +929,7 @@ const SettingsScreen: React.FC = () => {
                           isSelected && { color: themeColors.primary, fontWeight: fonts.weight.medium },
                         ]}
                       >
-                        {item.label}
+                        {getThemeLabel(item.value)}
                       </Text>
                     </View>
                     {isSelected && (
@@ -954,25 +961,25 @@ const SettingsScreen: React.FC = () => {
             activeOpacity={1}
           >
             <View style={[styles.modalHeader, dynamicStyles.modalHeader]}>
-              <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>季節の背景</Text>
+              <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>{t('season')}</Text>
               <TouchableOpacity onPress={() => setShowSeasonalPicker(false)}>
                 <Ionicons name="close" size={24} color={themeColors.text.secondary} />
               </TouchableOpacity>
             </View>
             <View style={[styles.modalDescription, { backgroundColor: `${themeColors.primary}08`, borderBottomColor: themeColors.border }]}>
               <Text style={[styles.modalDescriptionText, dynamicStyles.settingValue]}>
-                1月から12月の移ろいに合わせて、{"\n"}
-                ホーム画面の背景がやさしく変化します。
+                {t('seasonHint')}{"\n"}
+                {t('seasonDetail')}
               </Text>
               {currentMonthBackdrop && (
                 <Text style={[styles.modalDescriptionText, styles.seasonalCurrentMonthText, { color: themeColors.primary }]}>
-                  今月は「{currentMonthBackdrop.label}」
+                  {english ? new Date(currentMonthBackdrop.date + 'T12:00:00').toLocaleDateString(locale, { month: 'long' }) : `今月は「${currentMonthBackdrop.label}」`}
                 </Text>
               )}
             </View>
             <View style={styles.seasonalToggleRow}>
               <Text style={[styles.seasonalToggleLabel, { color: themeColors.text.primary }]}>
-                季節の背景を表示
+                {t('showSeason')}
               </Text>
               <Switch
                 value={seasonalBackdropEnabled}
@@ -1023,10 +1030,10 @@ const SettingsScreen: React.FC = () => {
                 </Text>
                 <View style={[styles.premiumActiveBadge, { backgroundColor: `${themeColors.primary}20` }]}>
                   <Ionicons name="checkmark-circle" size={14} color={themeColors.primary} />
-                  <Text style={[styles.premiumActiveBadgeText, { color: themeColors.primary }]}>利用中</Text>
+                  <Text style={[styles.premiumActiveBadgeText, { color: themeColors.primary }]}>{t('active')}</Text>
                 </View>
                 <Text style={[styles.premiumThankYouText, { color: themeColors.text.secondary }]}>
-                  ご利用ありがとうございます
+                  {t('thankYou')}
                 </Text>
               </View>
 
@@ -1054,16 +1061,16 @@ const SettingsScreen: React.FC = () => {
               {/* セクション3: サブスクリプション情報カード */}
               <View style={[styles.premiumSubscriptionCard, dynamicStyles.premiumSubscriptionCard]}>
                 <View style={styles.premiumSubInfoRow}>
-                  <Text style={[styles.premiumSubInfoLabel, { color: themeColors.text.secondary }]}>有効期限</Text>
+                  <Text style={[styles.premiumSubInfoLabel, { color: themeColors.text.secondary }]}>{t('expires')}</Text>
                   <Text style={[styles.premiumSubInfoValue, { color: themeColors.text.primary }]}>
                     {formatExpiresAt(status.expiresAt)}
                   </Text>
                 </View>
                 {status.isAutoRenewEnabled !== undefined && (
                   <View style={styles.premiumSubInfoRow}>
-                    <Text style={[styles.premiumSubInfoLabel, { color: themeColors.text.secondary }]}>自動更新</Text>
+                    <Text style={[styles.premiumSubInfoLabel, { color: themeColors.text.secondary }]}>{t('autoRenew')}</Text>
                     <Text style={[styles.premiumSubInfoValue, { color: themeColors.text.primary }]}>
-                      {status.isAutoRenewEnabled ? 'オン' : 'オフ'}
+                      {status.isAutoRenewEnabled ? t('on') : t('off')}
                     </Text>
                   </View>
                 )}
@@ -1082,7 +1089,7 @@ const SettingsScreen: React.FC = () => {
               >
                 <Ionicons name="storefront-outline" size={16} color={themeColors.primary} />
                 <Text style={[styles.premiumManageButtonText, { color: themeColors.primary }]}>
-                  {Platform.OS === 'ios' ? 'App Storeでサブスクを管理' : 'Google Playでサブスクを管理'}
+                  {Platform.OS === 'ios' ? t('manageApple') : t('manageGoogle')}
                 </Text>
               </TouchableOpacity>
 
@@ -1092,7 +1099,7 @@ const SettingsScreen: React.FC = () => {
                 onPress={() => setShowPremiumInfoModal(false)}
                 activeOpacity={0.8}
               >
-                <Text style={styles.premiumCloseButtonText}>閉じる</Text>
+                <Text style={styles.premiumCloseButtonText}>{t('close')}</Text>
               </TouchableOpacity>
             </ScrollView>
           </TouchableOpacity>

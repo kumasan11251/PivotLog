@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * 日記画面の「今日の1枚」の欄
  *
@@ -63,6 +64,7 @@ const DiaryPhotoSection: React.FC<Props> = ({
   captionRef,
   captionContainerRef,
 }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
@@ -71,11 +73,11 @@ const DiaryPhotoSection: React.FC<Props> = ({
   const [viewerOpen, setViewerOpen] = useState(false);
 
   const pick = useCallback(async () => {
-    const source = await chooseDiaryPhotoSource(photo ? '写真を変える' : '今日の1枚');
+    const source = await chooseDiaryPhotoSource(photo ? t('replacePhoto') : t('photo'), undefined, t);
     if (!source) return;
     setProcessing(true);
     try {
-      const next = await pickDiaryPhoto(source);
+      const next = await pickDiaryPhoto(source, 'diary', t);
       if (!next) return;
       const replaced = !!photo;
       onChange(next);
@@ -84,22 +86,22 @@ const DiaryPhotoSection: React.FC<Props> = ({
       void uploadDiaryPhoto(next.id);
     } catch (error) {
       console.error('[DiaryPhotoSection] 写真を付けられませんでした', error);
-      Alert.alert('写真を付けられませんでした', '時間をおいて、もう一度お試しください。');
+      Alert.alert(t('photoFailed'), t('tryLater'));
     } finally {
       setProcessing(false);
     }
-  }, [onChange, photo]);
+  }, [onChange, photo, t]);
 
   const caption = photo?.caption?.trim() ?? '';
 
   const remove = useCallback(() => {
     const message = caption
-      ? '添えたひとことも一緒に消えます。外した写真は元に戻せません。'
-      : '外した写真は元に戻せません。';
-    Alert.alert('この写真を外しますか？', message, [
-      { text: 'キャンセル', style: 'cancel' },
+      ? t('removeCaption')
+      : t('removeWarning');
+    Alert.alert(t('removeTitle'), message, [
+      { text: t('cancel'), style: 'cancel' },
       {
-        text: '外す',
+        text: t('remove'),
         style: 'destructive',
         onPress: () => {
           setViewerOpen(false);
@@ -108,7 +110,7 @@ const DiaryPhotoSection: React.FC<Props> = ({
         },
       },
     ]);
-  }, [caption, onChange]);
+  }, [caption, onChange, t]);
 
   const handleEmptyPress = useCallback(() => {
     if (!isPremium) {
@@ -127,10 +129,10 @@ const DiaryPhotoSection: React.FC<Props> = ({
   return (
     <View style={styles.container}>
       <View style={styles.labelRow}>
-        <Text style={[styles.label, { color: themeColors.text.primary }]}>今日の1枚</Text>
+        <Text style={[styles.label, { color: themeColors.text.primary }]}>{t('photo')}</Text>
         {!isPremium && !photo && (
           <View style={[styles.badge, { backgroundColor: themeColors.primary }]}>
-            <Text style={styles.badgeText}>プレミアム</Text>
+            <Text style={styles.badgeText}>{t('premium')}</Text>
           </View>
         )}
       </View>
@@ -141,7 +143,7 @@ const DiaryPhotoSection: React.FC<Props> = ({
             onPress={openViewer}
             disabled={disabled}
             accessibilityRole="imagebutton"
-            accessibilityLabel="今日の1枚を大きく見る"
+            accessibilityLabel={t('expandPhoto')}
             style={[
               styles.photoFrame,
               // 読み込めないときは説明の文が入るので、細い枠にしない
@@ -155,7 +157,7 @@ const DiaryPhotoSection: React.FC<Props> = ({
               <View style={styles.centered}>
                 <Ionicons name="cloud-offline-outline" size={28} color={themeColors.text.secondary} />
                 <Text style={[styles.missingText, { color: themeColors.text.secondary }]}>
-                  写真を読み込めませんでした。{'\n'}別の端末で付けた写真は、少しあとで届きます。
+                  {t('photoMissing')}{'\n'}{t('photoSync')}
                 </Text>
               </View>
             ) : (
@@ -184,7 +186,7 @@ const DiaryPhotoSection: React.FC<Props> = ({
           onPress={handleEmptyPress}
           disabled={disabled || processing}
           accessibilityRole="button"
-          accessibilityLabel={isPremium ? '今日の1枚を残す' : '今日の1枚を残す（プレミアム）'}
+          accessibilityLabel={english ? (isPremium ? 'Add a photo' : 'Add a daily photo with Premium') : isPremium ? '今日の1枚を残す' : '今日の1枚を残す（プレミアム）'}
           style={({ pressed }) => [
             styles.emptyFrame,
             { borderColor: themeColors.border, backgroundColor: themeColors.surface },
@@ -201,7 +203,7 @@ const DiaryPhotoSection: React.FC<Props> = ({
                 color={themeColors.primary}
               />
               <Text style={[styles.emptyText, { color: themeColors.text.secondary }]}>
-                {isPremium ? '写真を残す' : 'プレミアムで、その日の写真を1枚残せます'}
+                {english ? (isPremium ? 'Add a photo' : 'Add a daily photo with Premium') : isPremium ? '写真を残す' : 'プレミアムで、その日の写真を1枚残せます'}
               </Text>
             </>
           )}
@@ -223,7 +225,7 @@ const DiaryPhotoSection: React.FC<Props> = ({
               onPress={() => setViewerOpen(false)}
               hitSlop={12}
               accessibilityRole="button"
-              accessibilityLabel="閉じる"
+              accessibilityLabel={t('close')}
             >
               <Ionicons name="close" size={28} color="#FFFFFF" />
             </Pressable>
@@ -239,12 +241,12 @@ const DiaryPhotoSection: React.FC<Props> = ({
             {isPremium && (
               <Pressable onPress={() => void pick()} disabled={processing} style={styles.viewerButton} accessibilityRole="button">
                 <Ionicons name="images-outline" size={20} color="#FFFFFF" />
-                <Text style={styles.viewerButtonText}>変える</Text>
+                <Text style={styles.viewerButtonText}>{t('change')}</Text>
               </Pressable>
             )}
             <Pressable onPress={remove} disabled={processing} style={styles.viewerButton} accessibilityRole="button">
               <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
-              <Text style={styles.viewerButtonText}>外す</Text>
+              <Text style={styles.viewerButtonText}>{t('remove')}</Text>
             </Pressable>
           </View>
         </View>

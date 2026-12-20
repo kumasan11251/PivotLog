@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -30,12 +31,6 @@ import type { HabitCalendarMode } from '../types/habit';
 import { spacing, getColors } from '../theme';
 import { useTheme } from '../contexts/ThemeContext';
 
-/** ヘッダー下バーの表示切り替え。記録一覧はアイコン、習慣は「週」「月」の文字 */
-const CALENDAR_MODE_SEGMENTS: PeriodSelectorSegment<HabitCalendarMode>[] = [
-  { value: 'week', label: '週', accessibilityLabel: '週表示' },
-  { value: 'month', label: '月', accessibilityLabel: '月表示' },
-];
-
 /** 外から「この日を開いて」と頼まれたとき（週末のふりかえりカードなど）。nonce が変わるたびに適用する */
 export interface HabitTabRequest {
   /** 選択する日（YYYY-MM-DD） */
@@ -55,6 +50,13 @@ interface HabitContentProps {
 const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null }) => {
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const { user } = useAuth();
+  const { t, english, locale } = useCopy();
+  /** ヘッダー下バーの表示切り替え。記録一覧はアイコン、習慣は「週」「月」の文字 */
+  const CALENDAR_MODE_SEGMENTS: PeriodSelectorSegment<HabitCalendarMode>[] = [
+    { value: 'week', label: t('habitWeek'), accessibilityLabel: t('habitWeekView') },
+    { value: 'month', label: t('habitMonth'), accessibilityLabel: t('habitMonthView') },
+  ];
+
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const dailyListRef = useRef<HabitListHandle>(null);
@@ -300,40 +302,40 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
   // 選択日に応じた見出し（今日 / 明日 / 昨日 / 9月3日）
   // 日付の行は置かないので、遠い日はここで日付を示す
   const dayLabel = isToday
-    ? '今日'
+    ? t('habitToday')
     : selectedDate === addDaysToDateString(today, 1)
-      ? '明日'
+      ? t('habitTomorrow')
       : selectedDate === addDaysToDateString(today, -1)
-        ? '昨日'
-        : formatJapaneseMonthDay(selectedDate);
+        ? t('habitYesterday')
+        : english ? parseLocalDateString(selectedDate)?.toLocaleDateString(locale, { month: 'short', day: 'numeric' }) : formatJapaneseMonthDay(selectedDate);
 
   // 候補は直近14日の項目から集めるので、日付ではなく「最近」と言う（1日外した習慣も戻しやすいように）
-  const suggestionLabel = '最近の項目から';
+  const suggestionLabel = t('habitRecent');
 
   // つづいている日数は「今」のことなので、今日を見ているときだけ
-  const streakLine = isToday ? formatHabitStreakLine(streakStats) : null;
+  const streakLine = isToday ? formatHabitStreakLine(streakStats, english) : null;
 
   // 見出し下は一行だけ。項目がまだ無いときは書き方を、項目があれば操作説明の代わりにつづいている日数を出す
   const hintText = (() => {
     if (isFuture) {
       return items.length === 0
-        ? `予定として＋から${maxCount}つまで書けます。チェックは当日になってから。`
-        : 'チェックは当日になってからできます。';
+        ? (english ? `Tap + to plan up to ${maxCount} goals. Check them off on the day.` : `予定として＋から${maxCount}つまで書けます。チェックは当日になってから。`)
+        : t('habitFuture');
     }
     if (items.length === 0) {
-      return `＋から${maxCount}つまで書けます。やりとげたら項目をタップしてチェック。`;
+      return (english ? `Tap + to add up to ${maxCount} goals. Tap a goal when it’s done.` : `＋から${maxCount}つまで書けます。やりとげたら項目をタップしてチェック。`);
     }
     if (streakLine) return streakLine;
     if (allCompleted) {
-      return `${dayLabel}のやりとげたいこと、すべて完了しました。`;
+      return (english ? `All goals complete!` : `${dayLabel}のやりとげたいこと、すべて完了しました。`);
     }
-    return 'やりとげたら項目をタップしてチェック。';
+    return t('habitTap');
   })();
 
   // カードの上部に置く見出し（HabitList がカードの中に描く）
   const listHeader = (
     <HabitListHeader
-      title={`${dayLabel}、やりとげたいこと`}
+      title={(english ? `${dayLabel} · Goals` : `${dayLabel}、やりとげたいこと`)}
       count={items.length > 0 ? { completed: completedCount, total: items.length } : undefined}
       hint={hintText}
       highlight={allCompleted}
@@ -353,7 +355,7 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
       */}
       <Pressable onPress={Keyboard.dismiss} accessible={false}>
         <ScreenHeader
-          title="習慣"
+          title={t('habit')}
           rightAction={{
             type: 'settings',
             onPress: () => navigation.navigate('Settings'),
@@ -369,8 +371,8 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
             commitPendingInput();
             setYearMonthPickerVisible(true);
           }}
-          previousAccessibilityLabel={isMonthMode ? '前の月' : '前の週'}
-          nextAccessibilityLabel={isMonthMode ? '次の月' : '次の週'}
+          previousAccessibilityLabel={isMonthMode ? t('prevMonth') : t('previousWeek')}
+          nextAccessibilityLabel={isMonthMode ? t('nextMonth') : t('nextWeek')}
           segments={CALENDAR_MODE_SEGMENTS}
           value={calendarMode}
           onChange={handleChangeCalendarMode}
@@ -443,8 +445,8 @@ const HabitContent: React.FC<HabitContentProps> = ({ isActive, request = null })
                 canAdd={canAdd}
                 maxCount={maxCount}
                 canToggle={!isFuture}
-                itemNoun="やりとげたいこと"
-                removeContextLabel={`${dayLabel}のやりとげたいこと`}
+                itemNoun={t('habitGoal')}
+                removeContextLabel={(english ? `${dayLabel} · Goals` : `${dayLabel}のやりとげたいこと`)}
                 suggestions={suggestions}
                 suggestionLabel={suggestionLabel}
                 onAdd={addHabit}

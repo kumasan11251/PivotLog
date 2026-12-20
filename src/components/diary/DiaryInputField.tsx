@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, {
   forwardRef,
   useCallback,
@@ -55,6 +56,7 @@ const DiaryInputField = forwardRef<DiaryInputFieldRef, DiaryInputFieldProps>(
     },
     ref
   ) => {
+    const { t } = useCopy();
     const { isDark } = useTheme();
     const themeColors = useMemo(() => getColors(isDark), [isDark]);
     const inputRef = useRef<TextInput>(null);
@@ -91,7 +93,7 @@ const DiaryInputField = forwardRef<DiaryInputFieldRef, DiaryInputFieldProps>(
           </View>
           {MAX_CHARS - value.length <= 20 && (
             <Text style={[styles.charCount, { color: themeColors.text.secondary }]}>
-              残り{MAX_CHARS - value.length}文字
+              {t('chars', { n: MAX_CHARS - value.length })}
             </Text>
           )}
         </View>

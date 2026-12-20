@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { fonts, spacing, textBase, getColors } from '../../theme';
@@ -29,6 +30,7 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   disabled = false,
   onPress,
 }) => {
+  const { english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const accent = isDark ? themeColors.primary : '#47654F';
@@ -47,12 +49,12 @@ export const PlanCard: React.FC<PlanCardProps> = ({
       accessibilityState={{ selected, checked: selected, disabled }}
       accessibilityLabel={[
         name,
-        originalPriceLabel ? `通常${originalPriceLabel}のところ` : null,
+        originalPriceLabel ? (english ? `Usually ${originalPriceLabel}` : `通常${originalPriceLabel}のところ`) : null,
         priceLabel,
         ...notes,
       ]
         .filter(Boolean)
-        .join('、')}
+        .join(english ? ', ' : '、')}
     >
       <View style={styles.radio}>
         <View style={[styles.radioOuter, { borderColor: accentColor }]}>

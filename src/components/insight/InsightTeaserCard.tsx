@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * InsightTeaserCard - 無料ユーザー向けインサイトのチラ見せカード
  *
@@ -13,6 +14,7 @@ import { WeeklyInsightCardV3 } from './WeeklyInsightCardV3';
 import { MonthlyInsightCard } from './MonthlyInsightCard';
 import { logAnalyticsEvent } from '../../services/firebase';
 import { useTheme } from '../../contexts/ThemeContext';
+import { SAMPLE_WEEKLY_INSIGHT_V3 as exampleWeek, SAMPLE_MONTHLY_INSIGHT as exampleMonth } from '../../i18n/sampleInsights';
 import { SAMPLE_WEEKLY_INSIGHT_V3, SAMPLE_MONTHLY_INSIGHT } from '../../constants/sampleInsights';
 import { fonts, spacing, getColors } from '../../theme';
 
@@ -23,20 +25,20 @@ interface InsightTeaserCardProps {
   onUpgrade: () => void;
 }
 
-const TEASER_CONTENT = {
-  weekly: {
-    lockTitle: '今月の無料生成分を使い切りました',
-    lockDescription: 'プレミアムなら、毎週AIがあなたの1週間を\n一緒にふりかえります',
-  },
-  monthly: {
-    lockTitle: '月間ふりかえりはプレミアム限定です',
-    lockDescription: '1ヶ月分の記録から、あなたの変化と成長を\nAIがレポートします',
-  },
-} as const;
-
 export const InsightTeaserCard: React.FC<InsightTeaserCardProps> = ({ type, onUpgrade }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
+  const TEASER_CONTENT = {
+    weekly: {
+      lockTitle: t('weeklyLock'),
+      lockDescription: t('weeklyTease'),
+    },
+    monthly: {
+      lockTitle: t('monthlyLock'),
+      lockDescription: t('monthlyTease'),
+    },
+  } as const;
   const content = TEASER_CONTENT[type];
 
   useEffect(() => {
@@ -48,11 +50,11 @@ export const InsightTeaserCard: React.FC<InsightTeaserCardProps> = ({ type, onUp
   return (
     <View style={styles.container}>
       {/* 実物のインサイトカードにサンプルデータを流し込んで背景に表示 */}
-      <View style={styles.sampleLayer} pointerEvents="none">
+      <View style={styles.sampleLayer} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {type === 'weekly' ? (
-          <WeeklyInsightCardV3 insight={SAMPLE_WEEKLY_INSIGHT_V3} allowAdopt={false} />
+          <WeeklyInsightCardV3 insight={english ? exampleWeek : SAMPLE_WEEKLY_INSIGHT_V3} allowAdopt={false} />
         ) : (
-          <MonthlyInsightCard insight={SAMPLE_MONTHLY_INSIGHT} />
+          <MonthlyInsightCard insight={english ? exampleMonth : SAMPLE_MONTHLY_INSIGHT} />
         )}
       </View>
 
@@ -79,11 +81,11 @@ export const InsightTeaserCard: React.FC<InsightTeaserCardProps> = ({ type, onUp
         >
           <Ionicons name="sparkles" size={18} color={themeColors.text.inverse} />
           <Text style={[styles.upgradeButtonText, { color: themeColors.text.inverse }]}>
-            プレミアムで見る
+            {t('premiumSee')}
           </Text>
         </TouchableOpacity>
         <Text style={[styles.sampleNote, { color: themeColors.text.placeholder }]}>
-          ※ 背景の内容は表示サンプルです
+          {t('sampleNote')}
         </Text>
       </View>
     </View>

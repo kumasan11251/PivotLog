@@ -16,12 +16,13 @@ import { generateReflectionViaCloudFunctions } from '../firebase/functions';
 import type { GenerateReflectionRequest as CloudReflectionRequest } from '../firebase/functions';
 
 /** Cloud Functions にだけ渡す追加パラメータ（直接API呼び出しの開発用プロバイダーでは使わない） */
-type ReflectionCallParams = ReflectionPromptParams & Pick<CloudReflectionRequest, 'diaryDate' | 'previousFocus'>;
+type ReflectionCallParams = ReflectionPromptParams & Pick<CloudReflectionRequest, 'locale' | 'diaryDate' | 'previousFocus'>;
 
 /**
  * リフレクション生成のリクエストパラメータ
  */
 export interface GenerateReflectionRequest {
+  locale?: 'ja' | 'en';
   /** 今日、良かったこと */
   goodTime: string;
   /** 今日、後悔していること */
@@ -382,6 +383,7 @@ const generateCloudFunctionsReflection = async (
   console.log('[Cloud Functions] Calling generateReflection');
 
   const response = await generateReflectionViaCloudFunctions({
+    locale: params.locale ?? 'ja',
     goodTime: params.goodTime,
     wastedTime: params.wastedTime,
     tomorrow: params.tomorrow,
@@ -468,6 +470,7 @@ export const generateReflection = async (
   console.log('[AI Reflection] Provider:', config.provider);
 
   const params: ReflectionCallParams = {
+    locale: request.locale,
     goodTime: request.goodTime,
     wastedTime: request.wastedTime,
     tomorrow: request.tomorrow,

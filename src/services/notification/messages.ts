@@ -81,6 +81,33 @@ export const QUOTE_FALLBACK_MESSAGE: NotificationMessage = {
 // ロック画面に載せる引用の最大文字数（これを超えたらフォールバックにぼかす）
 const QUOTE_MAX_LENGTH = 20;
 
+const reminders = (...lines: string[]) => lines.map(body => ({ title: 'PivotLog', body }));
+export const EN_DAILY = reminders(
+  'What’s one moment from today you’d like to remember?',
+  'A minute is enough. How was your day?',
+  'What made today feel different?',
+  'What did you notice today?',
+  'What would you like to tell your future self?',
+  'How did today go?',
+  'What’s one thing that went well?',
+);
+const enStreak = reminders('You’re on a {streak}-day streak. How was today?', 'A {streak}-day streak. What stood out today?');
+const enMilestone = reminders('One more entry makes a {milestone}-day streak. What would you like to remember?');
+const enReturn = reminders('You can pick up where you left off. How was today?', 'A few words about today are enough.');
+const enWeekend = reminders('How was your week? Take a moment to look back.', 'What would you like to take into next week?');
+const enWeekendReturn = reminders('Even if you missed a few days, you can still look back on your week.')[0];
+const enQuotes = ['Yesterday you wrote “{quote}”. How did today go?', '“{quote}” was on your mind yesterday. How was today?'];
+const enPrivate = reminders('What mattered to you yesterday? How did today go?')[0];
+
+// Only reuse text already visible in a notification. Never copy diary text into notification metadata.
+export function visibleQuote(body: string | null): string | undefined {
+  if (!body) return;
+  for (const template of [...QUOTE_REMINDER_TEMPLATES, ...enQuotes]) {
+    const [before, after] = template.split('{quote}');
+    if (body.startsWith(before) && body.endsWith(after)) return body.slice(before.length, -after.length);
+  }
+}
+
 /**
  * ランダムにメッセージを選択
  */
@@ -104,25 +131,27 @@ export const getMessageByDate = (messages: NotificationMessage[], date: Date = n
  * 前日の「明日、大切にしたいこと」から引用メッセージを組み立てる
  * @returns 引用メッセージ。引用に使えない（空文字）場合は null
  */
-export const buildQuoteMessage = (tomorrowText: string | undefined, targetDate: Date): NotificationMessage | null => {
+export const buildQuoteMessage = (tomorrowText: string | undefined, targetDate: Date, english = false): NotificationMessage | null => {
   // 改行はスペースに畳んで1行の引用として扱う
   const quote = tomorrowText?.replace(/\s+/g, ' ').trim();
   if (!quote) return null;
 
   // 長文はロック画面での見え方・プライバシーの観点からぼかす
   if (quote.length > QUOTE_MAX_LENGTH) {
-    return QUOTE_FALLBACK_MESSAGE;
+    return english ? enPrivate : QUOTE_FALLBACK_MESSAGE;
   }
 
   const dayOfYear = Math.floor(
     (targetDate.getTime() - new Date(targetDate.getFullYear(), 0, 0).getTime()) / (1000 * 60 * 60 * 24)
   );
-  const template = QUOTE_REMINDER_TEMPLATES[dayOfYear % QUOTE_REMINDER_TEMPLATES.length];
-  return { title: 'PivotLog', body: template.replace('{quote}', quote) };
+  const templates = english ? enQuotes : QUOTE_REMINDER_TEMPLATES;
+  const template = templates[dayOfYear % templates.length];
+  return { title: 'PivotLog', body: template.replace('{quote}', () => quote) };
 };
 
 // スケジュール時に文言が焼き込まれるリマインダーの日別出し分けオプション
 export interface ScheduledReminderOptions {
+  english?: boolean;
   /** 前日（保存日）の「明日、大切にしたいこと」。quoteTomorrow OFF 時は渡さない */
   tomorrowText?: string;
   /** 保存時点の連続記録日数（保存した日を含む） */
@@ -148,10 +177,11 @@ export const getScheduledReminderMessage = (
   targetDate: Date,
   options: ScheduledReminderOptions = {}
 ): { message: NotificationMessage; personalized: boolean; weekend: boolean } => {
+  const { english } = options;
   // 日曜は週末版を最優先（1週間のふりかえりへ誘う。引用や連続日数より導線を優先する）
   if (isWeekendReviewDay(targetDate)) {
     return {
-      message: dayOffset <= 1 ? getMessageByDate(WEEKEND_REVIEW_MESSAGES, targetDate) : WEEKEND_COMEBACK_MESSAGE,
+      message: dayOffset <= 1 ? getMessageByDate(english ? enWeekend : WEEKEND_REVIEW_MESSAGES, targetDate) : english ? enWeekendReturn : WEEKEND_COMEBACK_MESSAGE,
       personalized: false,
       weekend: true,
     };
@@ -159,7 +189,7 @@ export const getScheduledReminderMessage = (
 
   if (dayOffset <= 1) {
     // 引用があれば最優先（パーソナライズ扱い）
-    const quoteMessage = buildQuoteMessage(options.tomorrowText, targetDate);
+    const quoteMessage = buildQuoteMessage(options.tomorrowText, targetDate, english);
     if (quoteMessage) {
       return { message: quoteMessage, personalized: true, weekend: false };
     }
@@ -170,7 +200,7 @@ export const getScheduledReminderMessage = (
     const milestones = [7, 14, 30, 100, 365];
     const nextMilestone = milestones.find((m) => m === streakDays + 1);
     if (nextMilestone && streakDays > 0) {
-      const base = getMessageByDate(MILESTONE_APPROACHING_MESSAGES, targetDate);
+      const base = getMessageByDate(english ? enMilestone : MILESTONE_APPROACHING_MESSAGES, targetDate);
       return {
         message: { title: base.title, body: base.body.replace('{milestone}', nextMilestone.toString()) },
         personalized: false,
@@ -180,7 +210,7 @@ export const getScheduledReminderMessage = (
 
     // ストリーク継続中
     if (streakDays > 0) {
-      const base = getMessageByDate(STREAK_REMINDER_MESSAGES, targetDate);
+      const base = getMessageByDate(english ? enStreak : STREAK_REMINDER_MESSAGES, targetDate);
       return {
         message: { title: base.title, body: base.body.replace('{streak}', streakDays.toString()) },
         personalized: false,
@@ -188,9 +218,9 @@ export const getScheduledReminderMessage = (
       };
     }
 
-    return { message: getMessageByDate(DAILY_REMINDER_MESSAGES, targetDate), personalized: false, weekend: false };
+    return { message: getMessageByDate(english ? EN_DAILY : DAILY_REMINDER_MESSAGES, targetDate), personalized: false, weekend: false };
   }
 
   // 2〜7日目: 復帰メッセージ（日替わり）。完全離脱ユーザーへの「おかえりなさい通知」を兼ねる
-  return { message: getMessageByDate(COMEBACK_MESSAGES, targetDate), personalized: false, weekend: false };
+  return { message: getMessageByDate(english ? enReturn : COMEBACK_MESSAGES, targetDate), personalized: false, weekend: false };
 };

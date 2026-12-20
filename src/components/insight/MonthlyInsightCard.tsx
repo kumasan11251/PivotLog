@@ -1,3 +1,5 @@
+import { monthYear } from '../../i18n/dates';
+import { useCopy } from '../../i18n';
 /**
  * MonthlyInsightCard - 月次インサイト詳細表示カード（新構造対応）
  *
@@ -65,6 +67,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
   canRegenerate = false,
   scrollEnabled = true,
 }) => {
+  const { t, english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -94,12 +97,14 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
   /** ヘッダーテキスト生成（例: 「1年後の自分へ -- 2025年1月の手紙」） */
   const formatLetterHeader = (): string => {
     const [startYear, startMonth] = insight.monthStartDate.split('-').map(Number);
+    if (english) return t('letterDate', { date: monthYear(startYear, startMonth, locale) });
     return `1年後の自分へ ── ${startYear}年${startMonth}月の手紙`;
   };
 
   /** 差出人検出用の正規表現 */
   const senderPattern = /(\d{4}年\d{1,2}月の[自分あなた私わたし]+より)[。\s]*$/m;
-  const fallbackSenderPattern = /^.{1,30}より[。\s]*$/;
+  // 英語の手紙は「Me in December 2026」のような短い署名で終わる（文として続く行は拾わない）
+  const fallbackSenderPattern = /^(?:.{1,30}より[。\s]*|[—–-]?\s*(?:Me|You|Yours|Love|With)\b[^.!?]{0,40}\b\d{4}\.?)$/;
 
   /** 本文を改行で分割し、罫線付き段落としてレンダリング */
   const renderLetterLines = (text: string): React.ReactNode => {
@@ -183,10 +188,10 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
         </View>
         <View style={styles.headerText}>
           <Text style={[styles.title, { color: themeColors.text.primary }]}>
-            月間ふりかえり
+            {t('monthlyTitle')}
           </Text>
           <Text style={[styles.dateRange, { color: themeColors.text.secondary }]}>
-            {formatDateRange(insight.monthStartDate, insight.monthEndDate)}
+            {english ? new Date(insight.monthStartDate + 'T12:00:00').toLocaleDateString(locale, { year: 'numeric', month: 'long' }) : formatDateRange(insight.monthStartDate, insight.monthEndDate)}
           </Text>
         </View>
         {/* 再生成ボタン */}
@@ -203,7 +208,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
         )}
         <View style={[styles.entryCountBadge, { backgroundColor: themeColors.primary }]}>
           <Text style={[styles.entryCountText, { color: themeColors.text.inverse }]}>
-            {insight.entryCount}日分
+            {t('entryDays', { count: insight.entryCount })}
           </Text>
         </View>
       </View>
@@ -213,7 +218,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
         <View style={styles.sectionHeader}>
           <Ionicons name="hourglass-outline" size={18} color={themeColors.primary} />
           <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
-            人生の中のこの月
+            {t('lifeMonth')}
           </Text>
         </View>
         <View style={[styles.lifeContextContainer, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
@@ -229,15 +234,15 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           <View style={styles.sectionHeader}>
             <Ionicons name="git-branch-outline" size={18} color={themeColors.primary} />
             <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
-              この月のストーリー
+              {t('storyMonth')}
             </Text>
           </View>
           <View style={styles.storylineContainer}>
             {/* Beginning/Opening - 月初 (後方互換性: openingもサポート) */}
             <StorylinePhaseItem
               phase={insight.storyline.beginning || (insight.storyline as unknown as { opening?: typeof insight.storyline.beginning }).opening}
-              label="初"
-              sublabel="月初"
+              label={t('earlyIcon')}
+              sublabel={t('early')}
               isLast={false}
               themeColors={themeColors}
               isDark={isDark}
@@ -245,8 +250,8 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
             {/* Middle/Development - 月中 (後方互換性: developmentもサポート) */}
             <StorylinePhaseItem
               phase={insight.storyline.middle || (insight.storyline as unknown as { development?: typeof insight.storyline.middle }).development}
-              label="中"
-              sublabel="月中"
+              label={t('midIcon')}
+              sublabel={t('mid')}
               isLast={false}
               themeColors={themeColors}
               isDark={isDark}
@@ -254,8 +259,8 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
             {/* End/Conclusion - 月末 (後方互換性: conclusionもサポート) */}
             <StorylinePhaseItem
               phase={insight.storyline.end || (insight.storyline as unknown as { conclusion?: typeof insight.storyline.end }).conclusion}
-              label="末"
-              sublabel="月末"
+              label={t('lateIcon')}
+              sublabel={t('late')}
               isLast={true}
               themeColors={themeColors}
               isDark={isDark}
@@ -270,7 +275,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           <View style={styles.sectionHeader}>
             <Ionicons name="heart-outline" size={18} color="#EC4899" />
             <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
-              価値観の発見
+              {t('values')}
             </Text>
           </View>
 
@@ -339,7 +344,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           <View style={styles.sectionHeader}>
             <Ionicons name="star" size={18} color={COLORS.highlight} />
             <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
-              この月のハイライト
+              {t('highlights')}
             </Text>
           </View>
           {insight.highlights.map((highlight, index) => (
@@ -358,7 +363,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
           <View style={styles.sectionHeader}>
             <Ionicons name="mail-outline" size={18} color={COLORS.letterAccent} />
             <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
-              未来の自分への手紙
+              {t('letter')}
             </Text>
           </View>
           <View style={[styles.letterContainer, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
@@ -383,14 +388,14 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
         <View style={styles.sectionHeader}>
           <Ionicons name="trending-up" size={18} color={COLORS.improvement} />
           <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
-            成長と課題
+            {t('monthlyGrowth')}
           </Text>
         </View>
 
         {/* 成長した点 */}
         <View style={[styles.improvementBox, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
           <Text style={[styles.improvementLabel, { color: themeColors.text.primary }]}>
-            成長した点
+            {t('improved')}
           </Text>
           {insight.growth.improvements.map((item, index) => (
             <View key={index} style={styles.growthItem}>
@@ -405,7 +410,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
         {/* 次の月の課題 */}
         <View style={[styles.challengeBox, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
           <Text style={[styles.challengeLabel, { color: themeColors.text.primary }]}>
-            次の月の課題
+            {t('challenge')}
           </Text>
           {insight.growth.challenges.map((item, index) => (
             <View key={index} style={styles.growthItem}>
@@ -421,7 +426,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
         {insight.growth.transformation && (
           <View style={[styles.transformationBox, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
             <Text style={[styles.transformationLabel, { color: themeColors.text.secondary }]}>
-              月初→月末の変化
+              {t('transformation')}
             </Text>
             <SelectableText style={[styles.transformationText, { color: themeColors.text.primary }]}>
               {insight.growth.transformation}
@@ -435,7 +440,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
         <View style={styles.sectionHeader}>
           <Ionicons name="chatbubble-ellipses" size={18} color={themeColors.primary} />
           <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
-            次の月への問いかけ
+            {t('monthQuestion')}
           </Text>
         </View>
         <View style={[styles.questionContainer, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
@@ -455,10 +460,10 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: themeColors.surface }]}>
             <Text style={[styles.modalTitle, { color: themeColors.text.primary }]}>
-              再生成しますか？
+              {t('regenerateTitle')}
             </Text>
             <Text style={[styles.modalMessage, { color: themeColors.text.secondary }]}>
-              新しい視点で月間ふりかえりを生成します。
+              {t('redoMonth')}
             </Text>
             <View style={styles.modalButtons}>
               <TouchableOpacity
@@ -466,7 +471,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
                 style={[styles.modalButton, styles.modalButtonCancel]}
               >
                 <Text style={[styles.modalButtonText, { color: themeColors.text.secondary }]}>
-                  キャンセル
+                  {t('cancel')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -474,7 +479,7 @@ export const MonthlyInsightCard: React.FC<MonthlyInsightCardProps> = ({
                 style={[styles.modalButton, styles.modalButtonConfirm, { backgroundColor: themeColors.primary }]}
               >
                 <Text style={[styles.modalButtonText, { color: themeColors.text.inverse }]}>
-                  再生成する
+                  {t('regenerate')}
                 </Text>
               </TouchableOpacity>
             </View>

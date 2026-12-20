@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * InsightHistoryList - ふりかえり履歴一覧コンポーネント
  *
@@ -53,6 +54,7 @@ const HistoryListItem: React.FC<HistoryListItemProps> = ({
   onSelect,
   isSelected,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
@@ -103,7 +105,7 @@ const HistoryListItem: React.FC<HistoryListItemProps> = ({
         <View style={styles.itemMeta}>
           <Ionicons name="calendar-outline" size={12} color={themeColors.text.secondary} />
           <Text style={[styles.itemMetaText, { color: themeColors.text.secondary }]}>
-            {item.entryCount}日分
+            {t('entryDays', { count: item.entryCount })}
           </Text>
         </View>
       </View>
@@ -137,11 +139,12 @@ export const InsightHistoryList: React.FC<InsightHistoryListProps> = ({
   items,
   onSelectItem,
   currentKey,
-  descriptionText = '過去に生成したふりかえりを選択して再度閲覧できます',
-  emptyTitle = '履歴がありません',
-  emptyDescription = 'ふりかえりを生成すると\nここに表示されます',
+  descriptionText,
+  emptyTitle,
+  emptyDescription,
   emptyIconName = 'analytics-outline',
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
@@ -162,10 +165,10 @@ export const InsightHistoryList: React.FC<InsightHistoryListProps> = ({
     <View style={styles.emptyContainer}>
       <Ionicons name={emptyIconName} size={48} color={themeColors.text.secondary} />
       <Text style={[styles.emptyTitle, { color: themeColors.text.primary }]}>
-        {emptyTitle}
+        {emptyTitle ?? t('historyemptyTitle')}
       </Text>
       <Text style={[styles.emptyText, { color: themeColors.text.secondary }]}>
-        {emptyDescription}
+        {emptyDescription ?? t('historyemptyDescription')}
       </Text>
     </View>
   );
@@ -186,7 +189,7 @@ export const InsightHistoryList: React.FC<InsightHistoryListProps> = ({
             <Ionicons name="close" size={24} color={themeColors.text.primary} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: themeColors.text.primary }]}>
-            ふりかえり履歴
+            {t('historyTitle')}
           </Text>
           <View style={styles.headerSpacer} />
         </View>
@@ -195,7 +198,7 @@ export const InsightHistoryList: React.FC<InsightHistoryListProps> = ({
         <View style={[styles.descriptionContainer, descriptionBgStyle]}>
           <Ionicons name="information-circle-outline" size={16} color={themeColors.text.secondary} />
           <Text style={[styles.descriptionText, { color: themeColors.text.secondary }]}>
-            {descriptionText}
+            {descriptionText ?? t('historydescriptionText')}
           </Text>
         </View>
 

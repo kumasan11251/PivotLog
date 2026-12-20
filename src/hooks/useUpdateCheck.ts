@@ -56,6 +56,7 @@ export const useUpdateCheck = (): {
             latestVersion: platformConfig.latestVersion,
             storeUrl: platformConfig.storeUrl,
             message: config.forcedMessage,
+            messageEn: config.forcedMessageEn,
           });
         }
         return;
@@ -71,6 +72,7 @@ export const useUpdateCheck = (): {
             latestVersion: platformConfig.latestVersion,
             storeUrl: platformConfig.storeUrl,
             message: config.message,
+            messageEn: config.messageEn,
           });
         }
       }

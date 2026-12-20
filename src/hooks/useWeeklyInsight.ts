@@ -121,6 +121,7 @@ export const useWeeklyInsight = (
 
   // Contextからバックグラウンド生成機能を取得
   const {
+    generationTasks,
     getGenerationStatus,
     startGeneration,
     regenerateGeneration,
@@ -212,7 +213,7 @@ export const useWeeklyInsight = (
           setState('loaded');
         } else if (err) {
           setError(err);
-          if (err.includes('記録が必要')) {
+          if (err === 'INSUFFICIENT_DATA') {
             setState('insufficient_data');
           } else {
             setState('error');
@@ -283,7 +284,7 @@ export const useWeeklyInsight = (
           setLimitReason(limitCheck.limitReason ?? null);
           showLimitAlert(limitCheck.limitReason!, {
             monthlyLimit: !isPremium ? DEFAULT_AI_USAGE_LIMITS.freeWeeklyInsightLimit : undefined,
-            featureName: '週間ふりかえり',
+            weekly: true,
             onUpgrade,
           });
           setState('idle');
@@ -504,11 +505,13 @@ export const useWeeklyInsight = (
     }
   }, [autoLoadReviewWeek, currentWeekEntryCount, loadOrGenerateReviewWeekInsight]);
 
+  const task = generationTasks.get(currentWeekKey);
+  const taskError = state === 'error' && task?.status === 'error' ? task.error : undefined;
   return {
     insight,
     recentInsights,
-    state,
-    error,
+    state: taskError === 'INSUFFICIENT_DATA' ? 'insufficient_data' : state,
+    error: taskError ?? error,
     currentWeekEntryCount,
     currentWeekEntryDates,
     canGenerateInsight,

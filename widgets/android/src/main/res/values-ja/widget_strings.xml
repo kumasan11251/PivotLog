@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">残りの人生時間を表示するウィジェット</string>
+    <string name="widget_preview_date">2月4日(火)</string>
+    <string name="widget_preview_written">日記記入済み</string>
+    <string name="widget_preview_streak">15日連続</string>
+    <string name="widget_preview_year">年</string>
+    <string name="widget_preview_day">日</string>
+    <string name="widget_preview_message">あと46回の桜を見届けられる</string>
+</resources>

@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
 import CountdownDisplay from './CountdownDisplay';
@@ -31,6 +32,7 @@ const CountdownSection: React.FC<CountdownSectionProps> = ({
   contentOpacity,
   overlay,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -42,7 +44,7 @@ const CountdownSection: React.FC<CountdownSectionProps> = ({
   return (
     <View style={[styles.container, { backgroundColor: themeColors.card, borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0, 0, 0, 0.04)' }]}>
       <SectionHeader
-        title="残りの時間"
+        title={t('timeLeft')}
         onToggle={onToggleMode}
         icon="hourglass"
       />

@@ -127,3 +127,27 @@ test('通常料金へのフォールバック時には半額を案内しない',
     assert.match(getPaywallHeroCopy(source, true).title, /半額/);
   }
 });
+
+test('英語の無料期間は資格不明で表示せず、更新条件はストアの通貨表記を保持する', () => {
+  const offer = intro(0, 'WEEK', 1);
+  assert.equal(pw.resolveTrialLabel(offer, 'eligible', true), '7 days');
+  for (const status of ['ineligible', 'unknown', 'error', 'no_intro_offer']) {
+    assert.equal(pw.resolveTrialLabel(offer, status, true), null);
+  }
+  assert.equal(pw.getFreeTrialLabel(intro(0, 'MONTH', 1), true), '1 month');
+  assert.equal(pw.getFreeTrialLabel(intro(0, 'YEAR', 2), true), '2 years');
+  assert.equal(pw.getFreeTrialLabel(intro(9, 'DAY', 7), true), null);
+  assert.equal(pw.getRenewalNote({ trialLabel: '7 days', priceString: '9,99 €', plan: 'monthly', english: true }),
+    'Free for 7 days, then 9,99 €/month. Renews automatically. Cancel anytime.');
+  assert.equal(pw.getRenewalNote({ trialLabel: null, priceString: '¥4,800', plan: 'annual', english: true }),
+    '¥4,800/year. Renews automatically. Cancel anytime.');
+});
+
+test('英語の比較表は日本語と同じ機能を表示し、対象外には割引を案内しない', () => {
+  const { EN_COMPARISON_ROWS, PAYWALL_COMPARISON_ROWS, getPaywallHeroCopy } = load('src/constants/paywall.ts');
+  assert.deepEqual(EN_COMPARISON_ROWS.map(r => r.key), PAYWALL_COMPARISON_ROWS.map(r => r.key));
+  for (const source of [undefined, 'settings', 'welcome_offer']) {
+    assert.doesNotMatch(getPaywallHeroCopy(source, false, true).title, /half price/);
+    assert.match(getPaywallHeroCopy(source, true, true).title, /half price/);
+  }
+});

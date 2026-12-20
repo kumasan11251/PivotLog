@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,6 +15,7 @@ interface RecordStatsCardProps {
 type StatProps = {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   label: string;
+  unit: string;
   value: number | null;
   /** value が null のとき数字の代わりに出す言葉（途切れても「0日」とは出さない） */
   emptyText: string;
@@ -23,7 +25,7 @@ type StatProps = {
   textSecondary: string;
 };
 
-const Stat: React.FC<StatProps> = ({ icon, label, value, emptyText, accent, accentBg, textPrimary, textSecondary }) => (
+const Stat: React.FC<StatProps> = ({ icon, label, unit, value, emptyText, accent, accentBg, textPrimary, textSecondary }) => (
   <View style={styles.stat}>
     <View style={styles.labelRow}>
       <View style={[styles.iconBadge, { backgroundColor: accentBg }]}>
@@ -34,7 +36,7 @@ const Stat: React.FC<StatProps> = ({ icon, label, value, emptyText, accent, acce
     {value !== null ? (
       <View style={styles.valueRow}>
         <Text style={[styles.value, { color: textPrimary }]}>{value.toLocaleString()}</Text>
-        <Text style={[styles.unit, { color: textSecondary }]}>日</Text>
+        <Text style={[styles.unit, { color: textSecondary }]}>{unit}</Text>
       </View>
     ) : (
       <View style={styles.valueRow}>
@@ -49,8 +51,10 @@ const Stat: React.FC<StatProps> = ({ icon, label, value, emptyText, accent, acce
  * 静かなトーンに合わせ、数字を主役に、アイコンと色は控えめにする
  */
 const RecordStatsCard: React.FC<RecordStatsCardProps> = ({ streakDays, totalDays }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
+  const unit = (days: number) => english ? (days === 1 ? 'day' : 'days') : '日';
   const accent = isDark ? themeColors.primary : themeColors.primaryDark;
   const accentBg = isDark ? 'rgba(163, 184, 153, 0.16)' : 'rgba(139, 157, 131, 0.14)';
   const borderColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0, 0, 0, 0.04)';
@@ -66,13 +70,16 @@ const RecordStatsCard: React.FC<RecordStatsCardProps> = ({ streakDays, totalDays
         },
       ]}
       accessible
-      accessibilityLabel={`${streakDays > 0 ? `${streakDays}日連続で記録中` : '連続記録はここから'}、これまで${totalDays}日記録`}
+      accessibilityLabel={english
+        ? `Streak: ${streakDays} ${unit(streakDays)}. Total: ${totalDays} ${unit(totalDays)}.`
+        : `${streakDays > 0 ? `${streakDays}日連続で記録中` : '連続記録はここから'}、これまで${totalDays}日記録`}
     >
       <Stat
+        unit={unit(streakDays)}
         icon="flame-outline"
-        label="連続記録"
+        label={t('streakTitle')}
         value={streakDays > 0 ? streakDays : null}
-        emptyText="今日からまた"
+        emptyText={t('startAgain')}
         accent={accent}
         accentBg={accentBg}
         textPrimary={themeColors.text.primary}
@@ -80,8 +87,9 @@ const RecordStatsCard: React.FC<RecordStatsCardProps> = ({ streakDays, totalDays
       />
       <View style={[styles.divider, { backgroundColor: dividerColor }]} />
       <Stat
+        unit={unit(totalDays)}
         icon="book-outline"
-        label="これまでの記録"
+        label={t('totalTitle')}
         value={totalDays}
         emptyText=""
         accent={accent}

@@ -1,3 +1,5 @@
+import { localizePerspective } from '../../i18n/perspectives';
+import { useCopy } from '../../i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -59,6 +61,7 @@ const PerspectiveSection: React.FC<PerspectiveSectionProps> = ({
   date,
   isReady,
 }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const { isPremium, isLoading: isSubscriptionLoading } = useSubscription();
@@ -153,7 +156,7 @@ const PerspectiveSection: React.FC<PerspectiveSectionProps> = ({
       isCancelled = true;
     };
   }, [birthdayMonth, date, hasTodayEntry, isReady, perspectiveDate, streakDays]);
-  const formattedMessage = formatPerspectiveMessage(todayMessage, {
+  const formattedMessage = formatPerspectiveMessage(localizePerspective(todayMessage, english), {
     remainingYears,
     remainingDays,
     remainingWeeks,
@@ -173,7 +176,7 @@ const PerspectiveSection: React.FC<PerspectiveSectionProps> = ({
               color={themeColors.text.secondary}
             />
           </View>
-          <Text style={[styles.headerText, { color: themeColors.text.secondary }]}>今日の視点</Text>
+          <Text style={[styles.headerText, { color: themeColors.text.secondary }]}>{t('perspective')}</Text>
         </View>
       </View>
 
@@ -184,7 +187,7 @@ const PerspectiveSection: React.FC<PerspectiveSectionProps> = ({
             {todayInsight.body}
           </Text>
           <Text style={[styles.subtext, { color: themeColors.text.secondary }]}>
-            あなたの気づき
+            {t('insight')}
           </Text>
         </View>
       ) : (

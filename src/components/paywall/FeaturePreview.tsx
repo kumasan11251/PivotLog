@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -8,27 +9,28 @@ import { fonts, getColors, textBase } from '../../theme';
 
 const sunset = require('../../../assets/paywall/river-evening.jpg');
 
-// 作例は固定。ペイウォールの表示で日記の読み込みやAIへの送信は行わない。
-const examples = {
-  reflection: {
-    label: '今日の気づき', icon: 'sparkles-outline',
-    lines: [['日記', '一駅歩いたら仕事のことを忘れた。'], ['気づき', '歩く時間が、仕事と家の切り替えになったのかもしれません。']],
-  },
-  regenerate: {
-    label: '同じ日記を別の視点で', icon: 'refresh-outline',
-    lines: [['最初の案', '散歩が気分転換になりましたね。'], ['別の視点', '夕焼けに気づけたのは、ゆっくり帰れたからかもしれません。']],
-  },
-  weekly: {
-    label: '週間ふりかえり', icon: 'calendar-outline',
-    lines: [['今週', '昼休みに外へ出た日は、午後の仕事に集中できました。'], ['来週', 'お昼を食べたら、まずは5分だけ外を歩いてみる。']],
-  },
-  monthly: {
-    label: '月間ふりかえり', icon: 'moon-outline',
-    lines: [['月初', '朝はいつも支度で精いっぱい。'], ['月中', '前の晩に、翌日の服を選ぶように。'], ['月末', '朝のコーヒーが日課に。']],
-  },
-} as const;
-
 export function FeaturePreview({ feature }: { feature?: PaywallFeatureKey }) {
+  const { t } = useCopy();
+  // 作例は固定。ペイウォールの表示で日記の読み込みやAIへの送信は行わない。
+  const examples = {
+    reflection: {
+      label: t('payToday'), icon: 'sparkles-outline',
+      lines: [[t('payJournal'), t('payWalk')], [t('payInsight'), t('payWalkInsight')]],
+    },
+    regenerate: {
+      label: t('payAngle'), icon: 'refresh-outline',
+      lines: [[t('payFirst'), t('payFresh')], [t('payOther'), t('paySunset')]],
+    },
+    weekly: {
+      label: t('payWeek'), icon: 'calendar-outline',
+      lines: [[t('thisWeek'), t('payLunch')], [t('upcomingWeek'), t('payNextWalk')]],
+    },
+    monthly: {
+      label: t('payMonth'), icon: 'moon-outline',
+      lines: [[t('payEarly'), t('payRush')], [t('payMid'), t('payClothes')], [t('payLate'), t('payCoffee')]],
+    },
+  } as const;
+
   const { isDark } = useTheme();
   const colors = getColors(isDark);
   const accent = isDark ? colors.primary : '#47654F';
@@ -38,11 +40,11 @@ export function FeaturePreview({ feature }: { feature?: PaywallFeatureKey }) {
   if (feature === 'photo') {
     return (
       <View style={card}>
-        <Image style={styles.photo} source={sunset} contentFit="cover" accessible accessibilityLabel="夕焼けに染まる川沿いの道" />
+        <Image style={styles.photo} source={sunset} contentFit="cover" accessible accessibilityLabel={t('payPhotoAlt')} />
         <View style={styles.caption}>
           <Ionicons name="camera-outline" size={17} color={accent} />
-          <Text style={label}>日記の例</Text>
-          <Text style={[body, styles.flex]}>少し遠回りしてよかった。</Text>
+          <Text style={label}>{t('payEntryExample')}</Text>
+          <Text style={[body, styles.flex]}>{t('payDetour')}</Text>
         </View>
       </View>
     );
@@ -55,7 +57,7 @@ export function FeaturePreview({ feature }: { feature?: PaywallFeatureKey }) {
         <View style={styles.row}>
           <Ionicons name={example.icon} size={17} color={accent} />
           <Text style={[label, styles.flex]}>{example.label}</Text>
-          <Text style={[styles.label, { color: colors.text.secondary }]}>表示例</Text>
+          <Text style={[styles.label, { color: colors.text.secondary }]}>{t('payExample')}</Text>
         </View>
         {example.lines.map(([name, text]) => (
           <View key={name} style={styles.line}>
@@ -71,7 +73,7 @@ export function FeaturePreview({ feature }: { feature?: PaywallFeatureKey }) {
     <View style={[card, styles.overview]}>
       <Image source={sunset} style={styles.thumbnail} contentFit="cover" />
       <View style={[styles.flex, styles.benefits]}>
-        {([['camera-outline', '日記に毎日1枚の写真'], ['sparkles-outline', '日・週・月のAI振り返り'], ['book-outline', '人生ノートの件数が無制限']] as const).map(([icon, text]) => (
+        {([['camera-outline', t('payPhoto')], ['sparkles-outline', t('payAI')], ['book-outline', t('payNotes')]] as const).map(([icon, text]) => (
           <View key={icon} style={styles.row}>
             <Ionicons name={icon} color={accent} size={17} />
             <Text style={[body, styles.flex]}>{text}</Text>

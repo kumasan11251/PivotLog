@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * WeeklyInsightCardV3 - 週次インサイトV3詳細表示カード
  * 3項目構成：良かったこと／変えたいこと／来週、やりとげたいこと
@@ -129,6 +130,7 @@ const AdoptableCandidates: React.FC<{ insight: WeeklyInsightDataV3; candidates: 
   insight,
   candidates,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const { user } = useAuth();
@@ -139,7 +141,7 @@ const AdoptableCandidates: React.FC<{ insight: WeeklyInsightDataV3; candidates: 
   const { current, loading, saving, mutate } = useWeeklyGoals(uid, targetWeek, isAdoptable);
 
   const canAdd = !loading && current.goals.length < MAX_WEEKLY_GOALS;
-  const targetLabel = targetWeek === thisWeek ? '今週' : '来週';
+  const targetLabel = targetWeek === thisWeek ? t('thisWeek') : t('nextWeekLabel');
 
   const resolve = (candidate: InsightGoalCandidate, action: 'adopt' | 'dismiss') => {
     if (saving || loading) return;
@@ -166,23 +168,23 @@ const AdoptableCandidates: React.FC<{ insight: WeeklyInsightDataV3; candidates: 
               color={resolution === 'end' ? themeColors.text.secondary : themeColors.primary}
             />
             <Text style={[styles.resolvedText, { color: resolution === 'end' ? themeColors.text.secondary : themeColors.primary }]}>
-              {resolution === 'end' ? '選びませんでした' : `${targetLabel}の目標に追加済み`}
+              {resolution === 'end' ? t('notChosen') : t('goalSaved', { week: targetLabel })}
             </Text>
           </View>
         ) : (
           <View style={styles.choiceRow}>
             <SuggestionChip
-              label={`${targetLabel}の目標に追加`}
+              label={t('goalAdd', { week: targetLabel })}
               icon="add"
               disabled={saving || loading || !canAdd}
               onPress={() => resolve(candidate, 'adopt')}
-              accessibilityLabel={`「${candidate.title}」を${targetLabel}の目標に追加`}
+              accessibilityLabel={t('goalAddLabel', { week: targetLabel, title: candidate.title })}
             />
             <SuggestionChip
-              label="選ばない"
+              label={t('skipGoal')}
               disabled={saving || loading}
               onPress={() => resolve(candidate, 'dismiss')}
-              accessibilityLabel={`「${candidate.title}」は選ばない`}
+              accessibilityLabel={t('goalSkipLabel', { title: candidate.title })}
             />
           </View>
         );
@@ -192,10 +194,10 @@ const AdoptableCandidates: React.FC<{ insight: WeeklyInsightDataV3; candidates: 
       })}
       <Text style={[styles.note, { color: themeColors.text.secondary }]}>
         {!isAdoptable
-          ? 'この週の候補は、翌週のあいだに習慣タブから目標へ追加できました。今は読み返し用です。'
+          ? t('readOnlyWeek')
           : !canAdd && !loading
-            ? `${targetLabel}の目標は${MAX_WEEKLY_GOALS}つまでです。追加する場合は習慣タブで目標を整理してください。`
-            : `追加した目標は、習慣タブの「${targetLabel}、やりとげたいこと」に入ります（${MAX_WEEKLY_GOALS}つまで）。`}
+            ? t('goalFull', { week: targetLabel, max: MAX_WEEKLY_GOALS })
+            : t('goalPlace', { week: targetLabel, max: MAX_WEEKLY_GOALS })}
       </Text>
     </View>
   );
@@ -223,6 +225,7 @@ export const WeeklyInsightCardV3: React.FC<WeeklyInsightCardV3Props> = ({
   allowAdopt = true,
   scrollEnabled = true,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -281,19 +284,19 @@ export const WeeklyInsightCardV3: React.FC<WeeklyInsightCardV3Props> = ({
       >
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: themeColors.surface }]}>
-            <Text style={[styles.modalTitle, { color: themeColors.text.primary }]}>再生成しますか？</Text>
+            <Text style={[styles.modalTitle, { color: themeColors.text.primary }]}>{t('regenerateTitle')}</Text>
             <Text style={[styles.modalMessage, { color: themeColors.text.secondary }]}>
-              新しい視点で週間ふりかえりを生成します。{'\n'}追加済みの週の目標はそのまま残ります。
+              {t('redoWeek')}{'\n'}{t('keepGoals')}
             </Text>
             <View style={styles.modalButtons}>
               <TouchableOpacity onPress={() => setShowConfirmModal(false)} style={[styles.modalButton, styles.modalButtonCancel]}>
-                <Text style={[styles.modalButtonText, { color: themeColors.text.secondary }]}>キャンセル</Text>
+                <Text style={[styles.modalButtonText, { color: themeColors.text.secondary }]}>{t('cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleConfirmRegenerate}
                 style={[styles.modalButton, { backgroundColor: themeColors.primary }]}
               >
-                <Text style={[styles.modalButtonText, { color: themeColors.text.inverse }]}>再生成する</Text>
+                <Text style={[styles.modalButtonText, { color: themeColors.text.inverse }]}>{t('regenerate')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -302,19 +305,19 @@ export const WeeklyInsightCardV3: React.FC<WeeklyInsightCardV3Props> = ({
 
       {/* 1. 良かったこと */}
       <View style={styles.section}>
-        {renderSectionHeader('sunny-outline', '良かったこと')}
+        {renderSectionHeader('sunny-outline', t('goodHeading'))}
         <SectionCard section={insight.good} />
       </View>
 
       {/* 2. 変えたいこと */}
       <View style={styles.section}>
-        {renderSectionHeader('leaf-outline', '変えたいこと')}
+        {renderSectionHeader('leaf-outline', t('changeHeading'))}
         <SectionCard section={insight.change} />
       </View>
 
       {/* 3. 来週、やりとげたいこと */}
       <View style={styles.section}>
-        {renderSectionHeader('flag-outline', '来週、やりとげたいこと')}
+        {renderSectionHeader('flag-outline', t('planHeading'))}
         {!!insight.nextWeek.body && (
           <SelectableText style={[styles.nextWeekBody, { color: themeColors.text.primary }]}>
             {insight.nextWeek.body}
@@ -329,7 +332,7 @@ export const WeeklyInsightCardV3: React.FC<WeeklyInsightCardV3Props> = ({
           )
         ) : (
           <Text style={[styles.note, { color: themeColors.text.secondary }]}>
-            この週の日記からは、来週の候補は出ませんでした。習慣タブでひとつ決めてみるのも一つです。
+            {t('noSuggestions')}
           </Text>
         )}
         {canFinishNextWeek && (
@@ -337,10 +340,10 @@ export const WeeklyInsightCardV3: React.FC<WeeklyInsightCardV3Props> = ({
             onPress={handleFinishNextWeek}
             style={[styles.finishButton, { borderColor: themeColors.primary }]}
             accessibilityRole="button"
-            accessibilityLabel="来週の目標を仕上げる（習慣タブを開く）"
+            accessibilityLabel={t('finishLabel')}
           >
             <Ionicons name="flag" size={16} color={themeColors.primary} />
-            <Text style={[styles.finishButtonText, { color: themeColors.primary }]}>来週の目標を仕上げる</Text>
+            <Text style={[styles.finishButtonText, { color: themeColors.primary }]}>{t('finishGoals')}</Text>
             <Ionicons name="chevron-forward" size={16} color={themeColors.primary} />
           </TouchableOpacity>
         )}
@@ -352,11 +355,11 @@ export const WeeklyInsightCardV3: React.FC<WeeklyInsightCardV3Props> = ({
           style={styles.regenerateFooter}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
-          accessibilityLabel="ふりかえりを再生成"
+          accessibilityLabel={t('regenA11y')}
         >
           <Ionicons name="refresh-outline" size={16} color={themeColors.text.secondary} />
           <Text style={[styles.regenerateFooterText, { color: themeColors.text.secondary }]}>
-            別の視点でふりかえる
+            {t('fresh')}
           </Text>
         </TouchableOpacity>
       )}

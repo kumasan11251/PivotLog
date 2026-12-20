@@ -11,6 +11,8 @@
  * - GA4はboolean型パラメータの扱いが不安定なため、フラグは 0 | 1 の数値で送る
  */
 import { getAnalytics, logEvent, logScreenView as firebaseLogScreenView, setUserProperty } from '@react-native-firebase/analytics';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Language } from '../../i18n/language';
 import type { MainTabType } from '../../types/navigation';
 import type { ReviewPromptTrigger } from '../../utils/reviewPrompt';
 import type { LifeMilestoneKind } from '../../utils/lifeMilestones';
@@ -18,6 +20,8 @@ import type { LifeMilestoneKind } from '../../utils/lifeMilestones';
 // アプリ内で使用するカスタムイベントの一覧。
 // イベントを追加するときは必ずここに型を足すこと（呼び出し側で型チェックが効く）。
 export type AnalyticsEventParams = {
+  language_first_open: { initial_language: Language };
+  first_diary_saved_24h: { initial_language: Language };
   /** 日記の保存成功（自動保存含む）。is_new: その日の初回保存かどうか */
   diary_saved: { is_new: 0 | 1; filled_fields: number; has_photo: 0 | 1 };
   /** 今日の1枚を付けた（変えたときも）。source: library=写真を選ぶ / camera=写真を撮る */
@@ -200,6 +204,57 @@ export type AnalyticsEventParams = {
   };
 };
 
+// Device-only cohort. Never use a user ID, diary date or diary content as a key.
+const cohortKey = '@pivot_log_language_cohort';
+let appLanguage: Language | undefined;
+let cohortQueue = Promise.resolve();
+let firstSaveChecked = false;
+
+function enqueueCohort(action: () => Promise<void>) {
+  cohortQueue = cohortQueue.then(action).catch(() => {
+    console.warn('[analytics] Language cohort storage unavailable');
+  });
+  return cohortQueue;
+}
+
+export function setAnalyticsLanguage(language: Language, newInstall = false) {
+  appLanguage = language;
+  if (!newInstall) return;
+  const startedAt = Date.now();
+  void enqueueCohort(async () => {
+    if (await AsyncStorage.getItem(cohortKey) !== null) return;
+    await AsyncStorage.setItem(cohortKey, JSON.stringify({ language, startedAt }));
+    sendEvent('language_first_open', { initial_language: language }, language);
+  });
+}
+
+function recordFirstSave(language: Language) {
+  const savedAt = Date.now();
+  void enqueueCohort(async () => {
+    if (firstSaveChecked) return;
+    const stored = await AsyncStorage.getItem(cohortKey);
+    if (stored) {
+      const cohort = JSON.parse(stored);
+      if (cohort && (cohort.language === 'en' || cohort.language === 'ja') && Number.isFinite(cohort.startedAt)) {
+        const elapsed = savedAt - cohort.startedAt;
+        await AsyncStorage.setItem(cohortKey, 'true');
+        if (elapsed >= 0 && elapsed < 24 * 60 * 60 * 1000) {
+          sendEvent('first_diary_saved_24h', { initial_language: cohort.language }, language);
+        }
+      }
+    }
+    firstSaveChecked = true;
+  });
+}
+
+function sendEvent(name: keyof AnalyticsEventParams, params: AnalyticsEventParams[keyof AnalyticsEventParams], language?: Language) {
+  try {
+    logEvent(getAnalytics(), name as string, language ? { ...params, app_language: language } : params);
+  } catch (error) {
+    console.error(`[analytics] イベント送信に失敗: ${name}`, error);
+  }
+}
+
 /**
  * カスタムイベントを送信する（fire-and-forget）
  */
@@ -207,13 +262,8 @@ export function logAnalyticsEvent<K extends keyof AnalyticsEventParams>(
   name: K,
   ...args: AnalyticsEventParams[K] extends undefined ? [] : [AnalyticsEventParams[K]]
 ): void {
-  const params = args[0];
-  // v26 から logEvent は同期（送信結果は返らない）。引数チェックの例外だけここで握りつぶす
-  try {
-    logEvent(getAnalytics(), name as string, params);
-  } catch (error) {
-    console.error(`[analytics] イベント送信に失敗: ${name}`, error);
-  }
+  sendEvent(name, args[0], appLanguage);
+  if (appLanguage && name === 'diary_saved' && !firstSaveChecked) recordFirstSave(appLanguage);
 }
 
 /**

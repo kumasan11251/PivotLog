@@ -1,17 +1,19 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { getColors, fonts, spacing, textBase } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 
 const EmptyList: React.FC = () => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
   return (
     <View style={styles.container}>
-      <Text style={[styles.title, { color: themeColors.text.primary }]}>この月の記録はありません</Text>
+      <Text style={[styles.title, { color: themeColors.text.primary }]}>{t('emptyMonth')}</Text>
       <Text style={[styles.description, { color: themeColors.text.secondary }]}>
-        日記を記録して、毎日を振り返りましょう
+        {t('startWriting')}
       </Text>
     </View>
   );

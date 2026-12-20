@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { getColors, fonts, spacing, textBase } from '../../theme';
@@ -20,6 +21,7 @@ const GridProgress: React.FC<GridProgressProps> = ({
   targetLifespan,
   currentAge,
 }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -161,14 +163,14 @@ const GridProgress: React.FC<GridProgressProps> = ({
       <View style={styles.statsContainer}>
         <View style={styles.statItem}>
           <View style={[styles.legendDot, { backgroundColor: themeColors.primary }]} />
-          <Text style={[styles.statLabel, { color: themeColors.text.secondary }]}>経過</Text>
-          <Text style={[styles.statValue, { color: themeColors.text.primary }]}>{completedYears}年</Text>
+          <Text style={[styles.statLabel, { color: themeColors.text.secondary }]}>{t('elapsed')}</Text>
+          <Text style={[styles.statValue, { color: themeColors.text.primary }]}>{completedYears}{english ? ' ' : ''}{t('yr')}</Text>
         </View>
         <View style={[styles.statDivider, { backgroundColor: themeColors.border }]} />
         <View style={styles.statItem}>
           <View style={[styles.legendDot, { backgroundColor: themeColors.progress.background }]} />
-          <Text style={[styles.statLabel, { color: themeColors.text.secondary }]}>残り</Text>
-          <Text style={[styles.statValue, { color: themeColors.text.primary }]}>{remainingYears}年</Text>
+          <Text style={[styles.statLabel, { color: themeColors.text.secondary }]}>{t('left')}</Text>
+          <Text style={[styles.statValue, { color: themeColors.text.primary }]}>{remainingYears}{english ? ' ' : ''}{t('yr')}</Text>
         </View>
       </View>
     </View>

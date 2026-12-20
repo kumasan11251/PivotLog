@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -17,6 +18,7 @@ const CircleProgress: React.FC<CircleProgressProps> = ({
   targetLifespan,
   animatedStrokeDashoffset
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const radius = 90;
@@ -54,7 +56,7 @@ const CircleProgress: React.FC<CircleProgressProps> = ({
             {lifeProgress.toFixed(1)}<Text style={[styles.percentSign, { color: themeColors.text.primary }]}>%</Text>
           </Text>
           <Text style={[styles.circleProgressSubText, { color: themeColors.text.secondary }]}>
-            {targetLifespan}歳まで
+            {t('untilAge', { age: targetLifespan })}
           </Text>
         </View>
       </View>

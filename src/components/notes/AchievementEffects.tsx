@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * AchievementEffects - やりたいことを「達成した」にしたときの演出
  *
@@ -125,6 +126,7 @@ export const WishAchievedOverlay: React.FC<WishAchievedOverlayProps> = ({
   themeColors,
   onClose,
 }) => {
+  const { t } = useCopy();
   const reduceMotion = useReduceMotion();
   const appear = useState(() => new Animated.Value(0))[0];
   const confetti = useState(() => new Animated.Value(0))[0];
@@ -173,7 +175,7 @@ export const WishAchievedOverlay: React.FC<WishAchievedOverlayProps> = ({
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.overlay} onPress={onClose} accessibilityRole="button" accessibilityLabel="閉じる">
+      <Pressable style={styles.overlay} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('close')}>
         {!reduceMotion &&
           pieces.map((piece, i) => (
             <Animated.View
@@ -216,17 +218,17 @@ export const WishAchievedOverlay: React.FC<WishAchievedOverlayProps> = ({
           ]}
           accessible
           accessibilityLiveRegion="polite"
-          accessibilityLabel={`達成おめでとうございます。${title}`}
+          accessibilityLabel={t('noteCongratsTitle', { title })}
         >
           <View style={[styles.badge, { backgroundColor: `${themeColors.primary}20` }]}>
             <Ionicons name="trophy" size={34} color={themeColors.primary} />
           </View>
-          <Text style={[styles.heading, { color: themeColors.primary }]}>達成おめでとうございます</Text>
+          <Text style={[styles.heading, { color: themeColors.primary }]}>{t('noteCongrats')}</Text>
           <Text style={[styles.title, { color: themeColors.text.primary }]} numberOfLines={3}>
             {title}
           </Text>
           {stepCount > 0 && (
-            <Text style={[styles.stepCount, { color: themeColors.text.secondary }]}>これまでの一歩 {stepCount}回</Text>
+            <Text style={[styles.stepCount, { color: themeColors.text.secondary }]}>{t('noteStepsDone', { n: stepCount })}</Text>
           )}
         </Animated.View>
       </Pressable>

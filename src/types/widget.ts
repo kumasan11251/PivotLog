@@ -24,6 +24,8 @@ export type WidgetCountdownMode = CountdownMode;
  * React Native アプリとネイティブウィジェット間で共有される
  */
 export interface WidgetData {
+  /** Device-only display preference. Omitted by older versions. */
+  language?: 'ja' | 'en';
   // 基本情報
   birthday: string;           // ISO 8601 format (YYYY-MM-DD)
   targetLifespan: number;     // 目標寿命（年）

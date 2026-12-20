@@ -30,6 +30,15 @@ export type RouteMeta = {
   articleSlug?: string;
 };
 
+const englishLegalRoutes: RouteMeta[] = [
+  { path: SITE_PATHS.privacyEn, title: 'Privacy Policy', description: 'How PivotLog uses your data, including optional AI features.' },
+  { path: SITE_PATHS.termsEn, title: 'Terms of Use', description: 'Terms for using PivotLog, Premium subscriptions and AI features.' },
+  { path: SITE_PATHS.accountDeletionEn, title: 'Delete your account', description: 'Delete your PivotLog account and data in the app or by email.' },
+].map(({ path, title, description }) => ({
+  path, title: `${title} | PivotLog`, description, outDir: path.slice(1),
+  indexable: false, structuredData: 'legal', staticPage: true,
+}));
+
 const baseRoutes: RouteMeta[] = [
   {
     path: SITE_PATHS.home,
@@ -124,7 +133,7 @@ const articleToRoute = (article: Article): RouteMeta => ({
 const articleRoutes: RouteMeta[] =
   ARTICLES.length > 0 ? [articlesIndexRoute, ...ARTICLES.map(articleToRoute)] : [];
 
-export const ROUTES: RouteMeta[] = [...baseRoutes, toolRoute, ...articleRoutes];
+export const ROUTES: RouteMeta[] = [...baseRoutes, ...englishLegalRoutes, toolRoute, ...articleRoutes];
 
 // 正規URL。home は末尾スラッシュ付き（既存の canonical / og:url と一致）。
 export const canonicalFor = (path: string): string =>

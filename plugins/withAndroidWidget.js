@@ -200,20 +200,21 @@ const withAndroidWidget = (config) => {
           );
         }
 
-        // Extract widget_description string from source
-        const widgetDescMatch = sourceStrings.match(
-          /<string name="widget_description">.*?<\/string>/
+        // 説明文は widget_strings.xml 側に置く。以前の生成物に残っていれば取り除く（重複定義でビルドが落ちるため）
+        targetStrings = targetStrings.replace(
+          /[ \t]*<string name="widget_description">.*?<\/string>\r?\n?/,
+          ""
         );
-        if (widgetDescMatch && !targetStrings.includes('name="widget_description"')) {
-          // Insert before closing </resources>
-          targetStrings = targetStrings.replace(
-            "</resources>",
-            `  ${widgetDescMatch[0]}\n</resources>`
-          );
-        }
 
         fs.writeFileSync(stringsTargetPath, targetStrings);
       }
+
+      // ウィジェット選択画面の説明と見本。アプリ本体と同じく、日本語の端末だけ日本語、ほかは英語
+      ["values", "values-ja"].forEach((folder) => {
+        const targetDir = path.join(androidPath, "app", "src", "main", "res", folder);
+        ensureDir(targetDir);
+        copyFileSync(path.join(widgetSourcePath, "res", folder, "widget_strings.xml"), targetDir);
+      });
 
       // Merge values/colors.xml for widget
       const colorsSourcePath = path.join(widgetSourcePath, "res", "values", "colors.xml");

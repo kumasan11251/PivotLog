@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -18,6 +19,7 @@ interface Props {
 
 /** 一覧のカードに出す写真の小さい版（記録一覧の今日の1枚・叶えたいことの表紙） */
 const DiaryPhotoThumb: React.FC<Props> = ({ photo, size, album = 'diary' }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const uriState = useDiaryPhotoUri(photo, true, album);
@@ -25,7 +27,7 @@ const DiaryPhotoThumb: React.FC<Props> = ({ photo, size, album = 'diary' }) => {
   return (
     <View
       style={[styles.frame, { width: size, height: size, backgroundColor: themeColors.background }]}
-      accessibilityLabel="今日の1枚"
+      accessibilityLabel={t('photo')}
     >
       {uriState.status === 'ready' ? (
         <Image

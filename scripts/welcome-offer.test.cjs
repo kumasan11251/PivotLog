@@ -209,3 +209,17 @@ test('購入直前の再取得で通常価格・通貨・商品・導入条件�
     assert.equal(pw.samePurchaseTerms(product, { ...product, ...change }), false);
   }
 });
+
+test('英語の初年度価格と更新料金を分け、終了時刻は言語を変えても同じ', () => {
+  const state = wo.createWelcomeOfferState(T0);
+  assert.equal(wo.formatWelcomeOfferRemaining(state, T0, true), '48 hours');
+  assert.equal(wo.formatWelcomeOfferRemaining(state, T0 + 47 * HOUR, true), '1 hour');
+  assert.equal(wo.formatWelcomeOfferRemaining(state, T0 + 48 * HOUR - 1000, true), '1 minute');
+  assert.equal(wo.formatWelcomeOfferRemaining(state, T0 + 48 * HOUR, true), null);
+  const raw = { priceString: 'CA$14.99', periodLabel: 'はじめの1年', discountLabel: '半額' };
+  const paidIntro = pw.welcomeTerms(raw, true);
+  assert.equal(pw.welcomeTerms(null, true), null);
+  assert.equal(pw.welcomeTerms(raw, false).discountLabel, '半額');
+  assert.equal(pw.getRenewalNote({ trialLabel: null, priceString: 'CA$29.99', plan: 'annual', english: true, paidIntro }),
+    'CA$14.99 for the first year, then CA$29.99/year. Renews automatically. Cancel anytime.');
+});

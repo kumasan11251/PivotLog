@@ -1,3 +1,4 @@
+import { periodLabel } from '../i18n/dates';
 import type { InsightHistoryItem } from '../types/insightHistory';
 import type { WeeklyInsightDocument, MonthlyInsightDocument } from '../services/firebase/firestore';
 import { getMonthDisplayFull } from './monthUtils';
@@ -28,7 +29,7 @@ function formatDateRangeShort(startDate: string, endDate: string): string {
 /**
  * WeeklyInsightDocument → InsightHistoryItem 変換
  */
-export function weeklyToHistoryItem(doc: WeeklyInsightDocument): InsightHistoryItem {
+export function weeklyToHistoryItem(doc: WeeklyInsightDocument, locale = 'ja-JP'): InsightHistoryItem {
   const { year, weekNumber } = formatWeekKey(doc.weekKey);
   // V3 は良かったこと・変えたいことの見出しをタグに、良かったことの本文を要約に使う
   const isV3 = doc.schemaVersion === 3 && !!doc.good && !!doc.change;
@@ -37,8 +38,8 @@ export function weeklyToHistoryItem(doc: WeeklyInsightDocument): InsightHistoryI
     : doc.patterns.map((p) => ({ title: p.title }));
   return {
     key: doc.weekKey,
-    title: `${year}年 第${weekNumber}週`,
-    dateRange: formatDateRangeShort(doc.weekStartDate, doc.weekEndDate),
+    title: locale.startsWith('en') ? `Week ${weekNumber}, ${year}` : `${year}年 第${weekNumber}週`,
+    dateRange: locale.startsWith('en') ? periodLabel(doc.weekStartDate, doc.weekEndDate, locale) : formatDateRangeShort(doc.weekStartDate, doc.weekEndDate),
     summary: isV3 ? doc.good!.body : doc.summary,
     entryCount: doc.entryCount,
     tags: tags.length > 0 ? tags : undefined,
@@ -49,10 +50,12 @@ export function weeklyToHistoryItem(doc: WeeklyInsightDocument): InsightHistoryI
 /**
  * MonthlyInsightDocument → InsightHistoryItem 変換
  */
-export function monthlyToHistoryItem(doc: MonthlyInsightDocument): InsightHistoryItem {
+export function monthlyToHistoryItem(doc: MonthlyInsightDocument, locale = 'ja-JP'): InsightHistoryItem {
   return {
     key: doc.monthKey,
-    title: getMonthDisplayFull(doc.monthKey),
+    title: locale.startsWith('en')
+      ? new Date(doc.monthKey + '-01T12:00:00').toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+      : getMonthDisplayFull(doc.monthKey),
     dateRange: undefined,
     summary: doc.lifeContextSummary ?? doc.summary,
     entryCount: doc.entryCount,

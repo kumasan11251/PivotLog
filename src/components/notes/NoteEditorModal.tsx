@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * NoteEditorModal - 人生ノートを1件書く・直すための下から出るシート
  *
@@ -107,21 +108,7 @@ interface NoteEditorModalProps {
   onOpenCoverPaywall: (result: NoteEditorResult | null) => void;
 }
 
-const SHEET_TITLES: Record<NoteKind, { create: string; edit: string }> = {
-  insight: { create: '気づきを残す', edit: '気づき' },
-  wish: { create: '叶えたいこと', edit: '叶えたいこと' },
-};
-
-const WISH_TITLE_PLACEHOLDER = '例: オーロラを見る';
-
-const BODY_PLACEHOLDERS: Record<NoteKind, string> = {
-  insight: '例: 疲れている日ほど、早く寝たほうが次の日がいい',
-  wish: '思ったこと、きっかけ、気になることなど',
-};
-
 const isSameFocus = (a: PhotoFocus = CENTER_FOCUS, b: PhotoFocus = CENTER_FOCUS): boolean => a.x === b.x && a.y === b.y;
-
-const INSIGHT_MEMO_PLACEHOLDER = 'きっかけ、あとから思ったことなど';
 
 const NoteEditorModal: React.FC<NoteEditorModalProps> = (props) => {
   // Android の戻るでも自動保存したいので、閉じ方はシートの中身に決めてもらう
@@ -151,6 +138,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   onOpenCoverPaywall,
   requestCloseRef,
 }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const insets = useSafeAreaInsets();
@@ -280,7 +268,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   const [nextStep, setNextStep] = useState(note?.nextStep ?? '');
   const [steps, setSteps] = useState<WishStep[]>(note?.steps ?? []);
   const [showAllSteps, setShowAllSteps] = useState(false);
-  const [stepNotice, setStepNotice] = useState('');
+  const [stepNotice, setStepNotice] = useState<'' | 'noteCannotLoadGoals' | 'noteStepSaved' | 'noteInWeek'>('');
 
   // 表紙の写真（やりたいことだけ・付けられるのはプレミアムだけ）。保存は閉じるとき。
   // 選んだ写真はすぐ端末に置いてクラウドへ上げる。保存せずに閉じた・差し替えた写真は、ここで消す
@@ -297,13 +285,13 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   const pickCover = async () => {
     Keyboard.dismiss();
     const source = await chooseDiaryPhotoSource(
-      cover ? '表紙の写真を変える' : '表紙の写真',
-      '叶えたいことに、思い描く写真を1枚添えられます。'
+      cover ? t('coverChange') : t('coverTitle'),
+      t('coverHelp'), t
     );
     if (!source) return;
     setCoverProcessing(true);
     try {
-      const next = await pickDiaryPhoto(source, 'noteCover');
+      const next = await pickDiaryPhoto(source, 'noteCover', t);
       if (!next) return;
       dropUnsavedCover(cover);
       logAnalyticsEvent('note_cover_added', { source, replaced: cover ? 1 : 0 });
@@ -312,16 +300,16 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
       void uploadDiaryPhoto(next.id, 'noteCover');
     } catch (error) {
       console.error('[NoteEditor] 表紙の写真を付けられませんでした', error);
-      Alert.alert('写真を付けられませんでした', '時間をおいて、もう一度お試しください。');
+      Alert.alert(t('notePhotoFailed'), t('notePhotoRetry'));
     } finally {
       setCoverProcessing(false);
     }
   };
   const removeCover = () => {
-    Alert.alert('表紙の写真を外しますか？', '外した写真は元に戻せません。', [
-      { text: 'キャンセル', style: 'cancel' },
+    Alert.alert(t('noteRemoveCover'), t('noteRemoveCoverBody'), [
+      { text: t('cancel'), style: 'cancel' },
       {
-        text: '外す',
+        text: t('noteRemove'),
         style: 'destructive',
         onPress: () => {
           dropUnsavedCover(cover);
@@ -344,13 +332,13 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   const handleCoverPress = () => {
     Keyboard.dismiss();
     const buttons: AlertButton[] = [
-      ...(cover && canAdjustFocus(cover, COVER_ASPECT) ? [{ text: '位置を調整', onPress: startAdjustCover }] : []),
-      ...(isPremium ? [{ text: '写真を変える', onPress: () => void pickCover() }] : []),
-      { text: '写真を外す', style: 'destructive' as const, onPress: removeCover },
+      ...(cover && canAdjustFocus(cover, COVER_ASPECT) ? [{ text: t('noteReposition'), onPress: startAdjustCover }] : []),
+      ...(isPremium ? [{ text: t('noteChangePhoto'), onPress: () => void pickCover() }] : []),
+      { text: t('noteRemovePhoto'), style: 'destructive' as const, onPress: removeCover },
     ];
     // Android のアラートはボタンが3つまで。入りきらないときはキャンセルを省き、外側を押して閉じてもらう
-    if (Platform.OS === 'ios' || buttons.length < 3) buttons.push({ text: 'キャンセル', style: 'cancel' });
-    Alert.alert('表紙の写真', undefined, buttons, { cancelable: true });
+    if (Platform.OS === 'ios' || buttons.length < 3) buttons.push({ text: t('cancel'), style: 'cancel' });
+    Alert.alert(t('noteCover'), undefined, buttons, { cancelable: true });
   };
   const nextStepInputRef = useRef<TextInput>(null);
   // 同じノートから登録済みの週目標を取得する。
@@ -365,7 +353,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
     void getWishGoal(noteId, today).then((value) => {
       if (alive) setWeekGoal(value);
     }).catch(() => {
-      if (alive) setStepNotice('今週の目標を読み込めませんでした。');
+      if (alive) setStepNotice('noteCannotLoadGoals');
     }).finally(() => {
       if (alive) setCheckingGoal(false);
     });
@@ -390,6 +378,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   const [openedWith] = useState(() =>
     kind === 'wish' && note && !note.nextStep && !note.doneAt && note.title.trim()
       ? {
+          locale: english ? 'en' as const : 'ja' as const,
           title: note.title,
           targetAge,
           currentAge: ageRange ? ageRange.min - 1 : null,
@@ -430,6 +419,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
     setSuggesting(true);
     void fetchWishStepSuggestion(
       {
+        locale: english ? 'en' : 'ja',
         title,
         targetAge,
         currentAge: ageRange ? ageRange.min - 1 : null,
@@ -462,7 +452,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
       // fetchWishStepSuggestion は保存後にサーバーの同意を再確認する。
       requestSuggestion(steps, false, 'allowed');
     } catch {
-      Alert.alert('同意を保存できませんでした', '通信環境を確認して、もう一度お試しください。');
+      Alert.alert(t('noteConsentFailed'), t('noteNetwork'));
     } finally {
       consentPending.current = false;
       setSavingConsent(false);
@@ -490,7 +480,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
     setSuggestion(null);
     requestSuggestion(nextSteps);
     setNextStep('');
-    setStepNotice('一歩、記録しました。');
+    setStepNotice('noteStepSaved');
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setTimeout(() => nextStepInputRef.current?.focus(), 100);
   };
@@ -498,10 +488,10 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   // 「これまでの一歩」は積み重ねの記録なので、×の押し間違いで消えないよう確かめてから消す
   const removeStep = (step: WishStep) => {
     Keyboard.dismiss();
-    Alert.alert('この一歩の記録を消しますか？', `「${step.text}」`, [
-      { text: 'キャンセル', style: 'cancel' },
+    Alert.alert(t('noteDeleteStep'), (english ? `“${step.text}”` : `「${step.text}」`), [
+      { text: t('cancel'), style: 'cancel' },
       {
-        text: '消す',
+        text: t('noteDeleteAction'),
         style: 'destructive',
         onPress: () => setSteps((current) => current.filter((s) => s.id !== step.id)),
       },
@@ -518,19 +508,19 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
       const goal = await getWishGoal(noteId, today);
       setWeekGoal(goal);
       if (result === 'conflict' && goal) {
-        Alert.alert('今週の目標を置き換えますか？',
-          `「${goal.title}」を「${normalizeWishStepText(nextStep)}」に変更します。${goal.completed ? '達成済みの一歩は履歴に残ります。' : ''}`, [
-            { text: 'キャンセル', style: 'cancel' },
-            { text: '置き換える', onPress: () => void addToThisWeek(goal) },
+        Alert.alert(t('noteReplaceGoal'),
+          (english ? `Replace “${goal.title}” with “${normalizeWishStepText(nextStep)}”?${goal.completed ? ' ' + t('noteKeepHistory') : ''}` : `「${goal.title}」を「${normalizeWishStepText(nextStep)}」に変更します。${goal.completed ? t('noteKeepHistory') : ''}`), [
+            { text: t('cancel'), style: 'cancel' },
+            { text: t('noteReplace'), onPress: () => void addToThisWeek(goal) },
           ]);
       } else if (result === 'full') {
-        Alert.alert('今週の目標がいっぱいです', '今週、やりとげたいことは3つまでです。習慣タブで1つ外してから入れてください。');
+        Alert.alert(t('noteGoalsFull'), t('noteGoalsHelp'));
       } else if (goal && goal.title === normalizeWishStepText(nextStep)) {
-        setStepNotice('今週の目標に入っています。習慣タブでチェックすると、ここに記録されます。');
+        setStepNotice('noteInWeek');
         if (result === 'added') void Haptics.selectionAsync();
       }
     } catch {
-      Alert.alert('今週の目標を確認できませんでした', 'もう一度お試しください。');
+      Alert.alert(t('noteCheckFailed'), t('noteRetry'));
     } finally {
       setCheckingGoal(false);
     }
@@ -554,10 +544,10 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
     (kind === 'wish' && !isSameFocus(cover?.focus, note?.cover?.focus));
 
   const confirmDiscard = (message: string) => {
-    Alert.alert('変更を破棄しますか？', message, [
-      { text: '編集を続ける', style: 'cancel' },
+    Alert.alert(t('noteDiscardTitle'), message, [
+      { text: t('noteKeepEditing'), style: 'cancel' },
       {
-        text: '破棄する',
+        text: t('noteDiscard'),
         style: 'destructive',
         onPress: () => {
           dropUnsavedCover(cover);
@@ -581,7 +571,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
     logAnalyticsEvent('note_cover_locked_tapped');
     const action = coverPaywallAction(isDirty, canSave);
     if (action === 'keepEditing') {
-      Alert.alert('入力内容を保存するには', '「叶えたいこと」を入力してから、もう一度「写真を追加」を押してください。');
+      Alert.alert(t('noteSaveFirst'), t('notePhotoAfter'));
       return;
     }
     onOpenCoverPaywall(action === 'save' ? buildResult() : null);
@@ -607,7 +597,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
     if (!canSave) {
       // 必要な欄が空で保存できない（やりたいことの言葉を消した など）。黙って捨てずに確かめる
       confirmDiscard(
-        kind === 'wish' ? '叶えたいことが空なので、保存できません。' : '気づきが空なので、保存できません。'
+        kind === 'wish' ? t('noteWishRequired') : t('noteInsightRequired')
       );
       return;
     }
@@ -621,7 +611,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
       onClose();
       return;
     }
-    confirmDiscard('入力した内容は保存されません。');
+    confirmDiscard(t('noteNotSaved'));
   };
 
   useEffect(() => {
@@ -631,10 +621,10 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
 
   const handleDelete = () => {
     if (!onDelete) return;
-    Alert.alert('このノートを削除しますか？', '削除すると元に戻せません。', [
-      { text: 'キャンセル', style: 'cancel' },
+    Alert.alert(t('noteDeleteTitle'), t('noteDeleteBody'), [
+      { text: t('cancel'), style: 'cancel' },
       {
-        text: '削除する',
+        text: t('noteDelete'),
         style: 'destructive',
         onPress: () => {
           // 保存していない表紙はここで消す（保存済みの表紙はノートと一緒に消える）
@@ -677,7 +667,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
   // ホイールは回したらすぐ反映するので、取り消しは無く「完了」で閉じるだけ
   const renderPickerSheet = (title: string, onClose: () => void, content: React.ReactNode) => (
     <View style={StyleSheet.absoluteFill}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="閉じる" />
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('close')} />
       <View style={[styles.pickerWrapper, { paddingBottom: overlayKeyboardHeight }]} pointerEvents="box-none">
         <View
           style={[
@@ -693,7 +683,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
             <View style={styles.headerButton} />
             <Text style={[styles.headerTitle, { color: themeColors.text.primary }]}>{title}</Text>
             <TouchableOpacity onPress={onClose} style={styles.headerButton} accessibilityRole="button">
-              <Text style={[styles.headerButtonText, styles.doneText, { color: themeColors.primary }]}>完了</Text>
+              <Text style={[styles.headerButtonText, styles.doneText, { color: themeColors.primary }]}>{t('noteDone')}</Text>
             </TouchableOpacity>
           </View>
           {content}
@@ -714,7 +704,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
 
   return (
     <KeyboardAvoidingView pointerEvents={saving ? 'none' : 'auto'} style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Pressable style={styles.backdrop} onPress={handleDone} accessibilityLabel="閉じる" />
+      <Pressable style={styles.backdrop} onPress={handleDone} accessibilityLabel={t('close')} />
       <View
         style={[
           styles.sheet,
@@ -727,13 +717,13 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
       >
         <View style={[styles.header, { borderBottomColor: themeColors.border }]}>
           <TouchableOpacity onPress={handleCancel} style={styles.headerButton} accessibilityRole="button">
-            <Text style={[styles.headerButtonText, { color: themeColors.text.secondary }]}>キャンセル</Text>
+            <Text style={[styles.headerButtonText, { color: themeColors.text.secondary }]}>{t('cancel')}</Text>
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: themeColors.text.primary }]}>
-            {isEditing ? SHEET_TITLES[kind].edit : SHEET_TITLES[kind].create}
+            {kind === 'wish' ? t('noteWish') : isEditing ? t('noteInsight') : t('noteCreateInsight')}
           </Text>
           <TouchableOpacity onPress={handleDone} style={styles.headerButton} accessibilityRole="button">
-            <Text style={[styles.headerButtonText, styles.doneText, { color: themeColors.primary }]}>完了</Text>
+            <Text style={[styles.headerButtonText, styles.doneText, { color: themeColors.primary }]}>{t('noteDone')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -765,7 +755,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                   style={styles.addCoverButton}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={isPremium ? '表紙の写真を追加' : '表紙の写真を追加（プレミアム）'}
+                  accessibilityLabel={isPremium ? t('noteAddCover') : t('noteAddCoverPremium')}
                   activeOpacity={0.7}
                 >
                   {coverProcessing ? (
@@ -777,7 +767,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                       color={themeColors.primary}
                     />
                   )}
-                  <Text style={[styles.addCoverText, { color: themeColors.primary }]}>写真を追加</Text>
+                  <Text style={[styles.addCoverText, { color: themeColors.primary }]}>{t('noteAddPhoto')}</Text>
                 </TouchableOpacity>
               )}
 
@@ -794,13 +784,13 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                   setSuggestFailed(false);
                   setSuggestion(null);
                 }}
-                placeholder={WISH_TITLE_PLACEHOLDER}
+                placeholder={t('noteWishPlaceholder')}
                 placeholderTextColor={themeColors.text.placeholder}
                 maxLength={MAX_NOTE_TITLE_LENGTH}
                 multiline
                 submitBehavior="blurAndSubmit"
                 returnKeyType="done"
-                accessibilityLabel="叶えたいこと"
+                accessibilityLabel={t('noteWish')}
               />
 
               {ageRange && targetAge !== null && (
@@ -812,10 +802,10 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                   style={styles.heroAgeRow}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={`いつまでに、${targetAge}歳まで。変える`}
+                  accessibilityLabel={(english ? `By age ${targetAge}. Change target age` : `いつまでに、${targetAge}歳まで。変える`)}
                   activeOpacity={0.7}
                 >
-                  <Text style={[styles.heroAge, { color: themeColors.primary }]}>{targetAge}歳までに</Text>
+                  <Text style={[styles.heroAge, { color: themeColors.primary }]}>{t('noteByAge', { age: targetAge })}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -833,13 +823,13 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
             >
               <View style={[styles.stepHeader, styles.stepBoxHeader]}>
                 <Ionicons name="footsteps-outline" size={16} color={themeColors.primary} />
-                <Text style={[styles.stepLabel, { color: themeColors.text.primary }]}>次の一歩</Text>
+                <Text style={[styles.stepLabel, { color: themeColors.text.primary }]}>{t('noteNextStep')}</Text>
                 {isNew && (
-                  <Text style={[styles.stepOptional, { color: themeColors.text.secondary }]}>あとでも大丈夫</Text>
+                  <Text style={[styles.stepOptional, { color: themeColors.text.secondary }]}>{t('noteLater')}</Text>
                 )}
               </View>
               <Text style={[styles.stepHint, { color: themeColors.text.secondary }]}>
-                {steps.length > 0 ? '次は何をしますか？' : 'まず何をしますか？'}
+                {steps.length > 0 ? t('noteWhatNext') : t('noteWhatFirst')}
               </Text>
               <TextInput
                 ref={nextStepInputRef}
@@ -859,17 +849,17 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                 onFocus={() => {
                   if (!suggestion && !suggesting && !nextStep.trim()) requestSuggestion(steps);
                 }}
-                placeholder="例: 見られる時期と場所を調べる"
+                placeholder={t('noteStepExample')}
                 placeholderTextColor={themeColors.text.placeholder}
                 maxLength={MAX_WISH_STEP_LENGTH}
                 returnKeyType="done"
-                accessibilityLabel="次の一歩"
+                accessibilityLabel={t('noteNextStep')}
               />
               {!!title.trim() && !nextStep.trim() && !note?.doneAt && (
                 access === 'allowed' && !suggesting && !suggestion && !suggestLimited ? (
                   <TouchableOpacity onPress={() => requestSuggestion(steps)} accessibilityRole="button" hitSlop={6}>
                     <Text style={[styles.stepHint, { color: themeColors.primary }]}>
-                      {suggestFailed ? 'AIの案を取得できませんでした。もう一度試す' : 'AIに一歩を提案してもらう'}
+                      {suggestFailed ? t('noteSuggestRetry') : t('noteSuggest')}
                     </Text>
                   </TouchableOpacity>
                 ) : access === 'outdated' || access === 'needsConsent' ? (
@@ -880,14 +870,14 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                   >
                     <Ionicons name="sparkles-outline" size={16} color={themeColors.primary} />
                     <Text style={[styles.stepHint, { color: themeColors.text.primary, flexShrink: 1 }]}>
-                      {access === 'outdated' ? 'AIの提案を使うために再同意する' : 'AIの提案について確認する'}
+                      {access === 'outdated' ? t('noteRenewConsent') : t('noteCheckConsent')}
                     </Text>
                     <Ionicons name="chevron-forward" size={16} color={themeColors.text.secondary} />
                   </TouchableOpacity>
                 ) : access === 'signedOut' || access === 'unavailable' ? (
                   <Text style={[styles.stepHint, { color: themeColors.text.secondary }]}>
-                    {access === 'signedOut' ? 'AIの提案にはログインが必要です。'
-                      : 'AIの利用設定を確認できませんでした。通信環境を確認して開き直してください。'}
+                    {access === 'signedOut' ? t('noteSignIn')
+                      : t('noteConsentError')}
                   </Text>
                 ) : null
               )}
@@ -906,10 +896,10 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                     accessibilityRole="button"
                     accessibilityLabel={
                       suggesting
-                        ? 'AIが案を考えています'
+                        ? t('noteThinking')
                         : suggestion
-                          ? `AIの案「${suggestion}」を次の一歩に入れる`
-                          : 'AIの案は、今日はここまでです。また明日、出せます'
+                          ? (english ? `Use “${suggestion}” as your next step` : `AIの案「${suggestion}」を次の一歩に入れる`)
+                          : t('noteLimitToday')
                     }
                   >
                     <View style={styles.suggestLabelRow}>
@@ -917,11 +907,11 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                       <Text style={[styles.suggestLabel, { color: themeColors.primary }]}>
                         {suggesting
                           ? suggestion
-                            ? '別の案を考えています…'
-                            : '案を考えています…'
+                            ? t('noteThinkingMore')
+                            : t('noteThinkingFirst')
                           : suggestLimited
-                            ? 'AIの案は、今日はここまで'
-                            : 'AIの案'}
+                            ? t('noteNoMore')
+                            : t('noteSuggestion')}
                       </Text>
                     </View>
                     {/* 考えている間も前の案は薄く残して、チップの大きさを変えない */}
@@ -933,7 +923,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                       ]}
                       numberOfLines={2}
                     >
-                      {suggestion ?? (suggestLimited ? 'また明日、出せます' : '少しお待ちください')}
+                      {suggestion ?? (suggestLimited ? t('noteTomorrow') : t('noteWait'))}
                     </Text>
                   </TouchableOpacity>
                   {/* ↻ の場所に、考えている間はくるくるを出す。今日の上限に当たったら ↻ は出さない */}
@@ -945,7 +935,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                         onPress={() => requestSuggestion(steps, true)}
                         hitSlop={8}
                         accessibilityRole="button"
-                        accessibilityLabel="別の案を出す"
+                        accessibilityLabel={t('noteAnother')}
                       >
                         <Ionicons name="refresh" size={18} color={themeColors.text.secondary} />
                       </TouchableOpacity>
@@ -961,10 +951,10 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                     // 押す前に「済み」に見えないよう、塗らずに枠線と空の丸にする
                     style={[styles.stepButton, styles.stepButtonOutline, { borderColor: themeColors.primary }]}
                     accessibilityRole="button"
-                    accessibilityLabel="次の一歩をやったらチェックする"
+                    accessibilityLabel={t('noteCheckStep')}
                   >
                     <Ionicons name="ellipse-outline" size={16} color={themeColors.primary} />
-                    <Text style={[styles.stepButtonText, { color: themeColors.primary }]}>やったらチェック</Text>
+                    <Text style={[styles.stepButtonText, { color: themeColors.primary }]}>{t('noteStepDone')}</Text>
                   </TouchableOpacity>
                   {noteId && (
                     <TouchableOpacity
@@ -980,7 +970,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                         color={themeColors.primary}
                       />
                       <Text style={[styles.stepButtonText, { color: themeColors.primary }]}>
-                        {inThisWeek ? '今週の目標に入っています' : '今週の目標に入れる'}
+                        {inThisWeek ? t('noteGoalAdded') : t('noteGoalAdd')}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -988,14 +978,14 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
               )}
               {stepNotice !== '' && (
                 <Text style={[styles.stepHint, { color: themeColors.primary }]} accessibilityLiveRegion="polite">
-                  {stepNotice}
+                  {t(stepNotice)}
                 </Text>
               )}
 
               {steps.length > 0 && (
                 <View style={[styles.stepHistory, { borderTopColor: themeColors.border }]}>
                   <Text style={[styles.stepHistoryTitle, { color: themeColors.text.secondary }]}>
-                    これまでの一歩（{steps.length}）
+                    {t('noteHistory', { n: steps.length })}
                   </Text>
                   {[...steps]
                     .reverse()
@@ -1004,7 +994,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                       <View key={step.id} style={styles.stepRow}>
                         <Ionicons name="checkmark-circle" size={16} color={themeColors.primary} />
                         <Text style={[styles.stepDate, { color: themeColors.text.secondary }]}>
-                          {formatWishDoneDate(step.doneAt, now)}
+                          {formatWishDoneDate(step.doneAt, now, english)}
                         </Text>
                         <Text style={[styles.stepText, { color: themeColors.text.primary }]} numberOfLines={2}>
                           {step.text}
@@ -1013,7 +1003,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                           onPress={() => removeStep(step)}
                           hitSlop={8}
                           accessibilityRole="button"
-                          accessibilityLabel={`「${step.text}」の記録を消す`}
+                          accessibilityLabel={(english ? `Delete step “${step.text}”` : `「${step.text}」の記録を消す`)}
                         >
                           <Ionicons name="close" size={16} color={themeColors.text.placeholder} />
                         </TouchableOpacity>
@@ -1022,7 +1012,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                   {steps.length > VISIBLE_STEPS && (
                     <TouchableOpacity onPress={() => setShowAllSteps((v) => !v)} hitSlop={8} accessibilityRole="button">
                       <Text style={[styles.stepMore, { color: themeColors.primary }]}>
-                        {showAllSteps ? '閉じる' : `すべて見る（${steps.length}）`}
+                        {showAllSteps ? t('close') : (english ? `See all (${steps.length})` : `すべて見る（${steps.length}）`)}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -1038,8 +1028,8 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                 style={[styles.iconButton, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: iconPickerOpen }}
-                accessibilityLabel={`アイコン ${icon}`}
-                accessibilityHint="押すと、気づきに付ける絵文字を選べます"
+                accessibilityLabel={(english ? `Icon ${icon}` : `アイコン ${icon}`)}
+                accessibilityHint={t('notePickEmoji')}
                 activeOpacity={0.7}
               >
                 <Text style={styles.iconButtonEmoji}>{icon}</Text>
@@ -1077,12 +1067,12 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
               style={[inputStyle, styles.bodyInput, styles.insightBodyInput]}
               value={body}
               onChangeText={setBody}
-              placeholder={BODY_PLACEHOLDERS[kind]}
+              placeholder={t('noteInsightPlaceholder')}
               placeholderTextColor={themeColors.text.placeholder}
               maxLength={MAX_NOTE_BODY_LENGTH}
               multiline
               textAlignVertical="top"
-              accessibilityLabel="気づき"
+              accessibilityLabel={t('noteInsight')}
             />
           )}
 
@@ -1093,10 +1083,10 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
               style={styles.memoHeader}
               accessibilityRole="button"
               accessibilityState={{ expanded: memoOpen }}
-              accessibilityLabel={memoOpen ? 'メモをたたむ' : 'メモを開く'}
+              accessibilityLabel={memoOpen ? t('noteCloseMemo') : t('noteOpenMemo')}
               activeOpacity={0.7}
             >
-              <Text style={[styles.ageLabel, { color: themeColors.text.secondary }]}>メモ</Text>
+              <Text style={[styles.ageLabel, { color: themeColors.text.secondary }]}>{t('noteMemo')}</Text>
               <Ionicons name={memoOpen ? 'chevron-up' : 'chevron-down'} size={18} color={themeColors.text.secondary} />
             </TouchableOpacity>
             {memoOpen && (
@@ -1109,14 +1099,14 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                 onBlur={() => {
                   if (!memoValue.trim()) toggleMemo(false);
                 }}
-                placeholder={kind === 'wish' ? BODY_PLACEHOLDERS.wish : INSIGHT_MEMO_PLACEHOLDER}
+                placeholder={t(kind === 'wish' ? 'noteBodyPlaceholder' : 'noteMemoPlaceholder')}
                 placeholderTextColor={themeColors.text.placeholder}
                 maxLength={MAX_NOTE_BODY_LENGTH}
                 multiline
                 // まだ何も書いていないときだけ、開いてすぐ書けるようにする。書いてあるときは読むために開くことが多い
                 autoFocus={!memoValue.trim()}
                 textAlignVertical="top"
-                accessibilityLabel="メモ"
+                accessibilityLabel={t('noteMemo')}
               />
             )}
           </View>
@@ -1134,7 +1124,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
               ]}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: done }}
-              accessibilityLabel="達成した"
+              accessibilityLabel={t('noteMarkDone')}
               activeOpacity={0.7}
             >
               <View style={styles.doneButtonRow}>
@@ -1146,7 +1136,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                   idleIcon="flag-outline"
                 />
                 <Text style={[styles.doneLabel, { color: done ? themeColors.text.inverse : themeColors.primary }]}>
-                  {done ? '達成しました' : '達成した'}
+                  {done ? t('noteDoneLabel') : t('noteMarkDone')}
                 </Text>
               </View>
               {done && (
@@ -1159,10 +1149,10 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                   style={styles.doneDateButton}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={`${formatWishDoneDate(doneDate, now)}に達成。日付を変える`}
+                  accessibilityLabel={(english ? `Achieved on ${formatWishDoneDate(doneDate, now, true)}. Change date` : `${formatWishDoneDate(doneDate, now)}に達成。日付を変える`)}
                 >
                   <Text style={[styles.ageTimeLeft, styles.doneDateText, { color: themeColors.text.inverse }]}>
-                    {formatWishDoneDate(doneDate, now)}に達成
+                    {t('noteAchievedDate', { date: formatWishDoneDate(doneDate, now, english) })}
                   </Text>
                   <Ionicons name="chevron-forward" size={14} color={themeColors.text.inverse} />
                 </TouchableOpacity>
@@ -1173,7 +1163,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
           {isEditing && onDelete && (
             <TouchableOpacity onPress={handleDelete} style={styles.deleteButton} accessibilityRole="button">
               <Ionicons name="trash-outline" size={16} color={themeColors.error} />
-              <Text style={[styles.deleteText, { color: themeColors.error }]}>削除する</Text>
+              <Text style={[styles.deleteText, { color: themeColors.error }]}>{t('noteDelete')}</Text>
             </TouchableOpacity>
           )}
         </ScrollView>
@@ -1186,7 +1176,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
       {/* 年齢を選ぶときだけ重ねるホイール。入れ子の Modal は避けて、同じ画面の上に重ねる */}
       {pickerAge !== null &&
         renderPickerSheet(
-          'いつまでに',
+          t('noteDeadline'),
           () => setPickerAge(null),
           <View style={styles.ageWheelRow}>
             <View style={styles.ageWheel}>
@@ -1194,13 +1184,13 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                 values={ageValues}
                 value={pickerAge}
                 onChange={updatePickerAge}
-                suffix="歳"
+                suffix={english ? '' : '歳'}
                 themeColors={themeColors}
-                accessibilityLabel="何歳までに"
+                accessibilityLabel={t('noteDeadlineLabel')}
               />
             </View>
             <View style={styles.ageValue}>
-              <Text style={[styles.ageValueText, { color: themeColors.text.primary }]}>までに</Text>
+              <Text style={[styles.ageValueText, { color: themeColors.text.primary }]}>{english ? '' : 'までに'}</Text>
             </View>
           </View>
         )}
@@ -1209,7 +1199,7 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
       {datePicker !== null &&
         dateOptions &&
         renderPickerSheet(
-          '達成した日',
+          t('noteDoneDate'),
           () => setDatePicker(null),
           <View style={styles.dateWheelRow}>
             <View style={styles.yearWheel}>
@@ -1217,9 +1207,9 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                 values={dateOptions.years}
                 value={datePicker.year}
                 onChange={(year) => updateDatePicker(year, datePicker.month, datePicker.day)}
-                suffix="年"
+                suffix={english ? '' : t('year')}
                 themeColors={themeColors}
-                accessibilityLabel="年"
+                accessibilityLabel={t('year')}
               />
             </View>
             <View style={styles.monthDayWheel}>
@@ -1227,9 +1217,9 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                 values={dateOptions.months}
                 value={datePicker.month}
                 onChange={(month) => updateDatePicker(datePicker.year, month, datePicker.day)}
-                suffix="月"
+                suffix={english ? '' : t('month')}
                 themeColors={themeColors}
-                accessibilityLabel="月"
+                accessibilityLabel={t('month')}
               />
             </View>
             <View style={styles.monthDayWheel}>
@@ -1237,9 +1227,9 @@ const NoteEditorSheet: React.FC<NoteEditorModalProps & { requestCloseRef: React.
                 values={dateOptions.days}
                 value={datePicker.day}
                 onChange={(day) => updateDatePicker(datePicker.year, datePicker.month, day)}
-                suffix="日"
+                suffix={english ? '' : t('day')}
                 themeColors={themeColors}
-                accessibilityLabel="日"
+                accessibilityLabel={t('day')}
               />
             </View>
           </View>

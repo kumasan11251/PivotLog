@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * InsightPatternCard - インサイトパターン表示カード
  */
@@ -44,6 +45,7 @@ const getPatternStyle = (type: InsightPatternType, isDark: boolean): {
 };
 
 export const InsightPatternCard: React.FC<InsightPatternCardProps> = ({ pattern, isLast = false }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const { icon, color, bgColor } = getPatternStyle(pattern.type, isDark);
@@ -68,7 +70,7 @@ export const InsightPatternCard: React.FC<InsightPatternCardProps> = ({ pattern,
         {'frequency' in pattern && pattern.frequency && pattern.frequency > 1 && (
           <View style={[styles.frequencyBadge, { backgroundColor: bgColor }]}>
             <Text style={[styles.frequencyText, { color }]}>
-              {pattern.frequency}回
+              {t('frequency', { n: pattern.frequency })}
             </Text>
           </View>
         )}

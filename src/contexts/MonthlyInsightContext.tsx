@@ -1,3 +1,5 @@
+import { reflectionErrorCode } from '../utils/reflectionErrorCode';
+import { generationLanguage } from '../i18n';
 /**
  * MonthlyInsightContext - 月次インサイトのバックグラウンド生成管理
  *
@@ -39,6 +41,7 @@ interface GenerationTask {
 type CompletionCallback = (insight: MonthlyInsightData | null, error?: string) => void;
 
 interface MonthlyInsightContextValue {
+  generationTasks: ReadonlyMap<string, GenerationTask>;
   /** 特定の月の生成状態を取得 */
   getGenerationStatus: (monthKey: string) => GenerationStatus;
   /** 月次インサイトの生成を開始（バックグラウンドで実行） */
@@ -113,6 +116,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
   }, [generationTasks]);
 
   const startGeneration = useCallback(async (monthKey: string): Promise<void> => {
+    const locale = generationLanguage();
     // 既に生成中の場合は既存のPromiseを待つ
     const existingPromise = generationPromisesRef.current.get(monthKey);
     if (existingPromise) {
@@ -171,7 +175,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
         );
 
         if (entries.length < MIN_ENTRIES_FOR_MONTHLY_INSIGHT) {
-          const errorMsg = `月次インサイトの生成には${MIN_ENTRIES_FOR_MONTHLY_INSIGHT}日以上の記録が必要です。この月は${entries.length}日分の記録でした。`;
+          const errorMsg = 'INSUFFICIENT_DATA';
           updateTask(monthKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
           notifyCompletion(monthKey, null, errorMsg);
           return null;
@@ -191,6 +195,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
 
         // Cloud Functionsで生成
         const request: GenerateMonthlyInsightRequest = {
+          locale,
           entries: entries.map(e => ({
             date: e.date,
             goodTime: e.goodTime,
@@ -239,7 +244,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
         notifyCompletion(monthKey, insight);
         return insight;
       } catch (error) {
-        const errorMsg = error instanceof Error ? error.message : '月次インサイトの生成に失敗しました';
+        const errorMsg = reflectionErrorCode(error);
         updateTask(monthKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
         notifyCompletion(monthKey, null, errorMsg);
         return null;
@@ -255,6 +260,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
 
   // インサイトを再生成（キャッシュを無視して強制的に生成）
   const regenerateGeneration = useCallback(async (monthKey: string): Promise<void> => {
+    const locale = generationLanguage();
     // 既に生成中の場合は、そのPromiseを待つ
     const existingPromise = generationPromisesRef.current.get(monthKey);
     if (existingPromise) {
@@ -278,7 +284,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
         );
 
         if (entries.length < MIN_ENTRIES_FOR_MONTHLY_INSIGHT) {
-          const errorMsg = `月次インサイトの生成には${MIN_ENTRIES_FOR_MONTHLY_INSIGHT}日以上の記録が必要です。この月は${entries.length}日分の記録でした。`;
+          const errorMsg = 'INSUFFICIENT_DATA';
           updateTask(monthKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
           notifyCompletion(monthKey, null, errorMsg);
           return null;
@@ -298,6 +304,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
 
         // Cloud Functionsで生成（キャッシュを無視）
         const request: GenerateMonthlyInsightRequest = {
+          locale,
           entries: entries.map(e => ({
             date: e.date,
             goodTime: e.goodTime,
@@ -344,7 +351,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
         notifyCompletion(monthKey, insight);
         return insight;
       } catch (error) {
-        const errorMsg = error instanceof Error ? error.message : '月次インサイトの再生成に失敗しました';
+        const errorMsg = reflectionErrorCode(error);
         console.error('月次インサイトの再生成に失敗:', error);
         updateTask(monthKey, { status: 'error', error: errorMsg, completedAt: Date.now() });
         notifyCompletion(monthKey, null, errorMsg);
@@ -409,6 +416,7 @@ export const MonthlyInsightProvider: React.FC<MonthlyInsightProviderProps> = ({ 
   }, []);
 
   const contextValue: MonthlyInsightContextValue = {
+    generationTasks,
     getGenerationStatus,
     startGeneration,
     regenerateGeneration,

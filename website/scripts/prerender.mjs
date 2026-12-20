@@ -83,6 +83,10 @@ function buildStructuredData(route) {
 
 // home 以外の全ルートの head メタを route 値で差し替える（home はテンプレの値を維持）。
 function applyPageHead(html, route) {
+  if (route.path.startsWith('/en/')) {
+    html = replaceOrThrow(html, /<html lang="ja">/, '<html lang="en">', 'lang');
+    html = html.replace('content="ja_JP"', 'content="en_US"');
+  }
   const title = escapeAttr(route.title);
   const description = escapeAttr(route.description);
   const canonical = escapeAttr(canonicalFor(route.path));

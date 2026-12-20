@@ -96,7 +96,12 @@ module.exports = {
     web: {
       favicon: './assets/favicon.png',
     },
+    locales: {
+      ja: './locales/ja.json',
+      en: './locales/en.json',
+    },
     plugins: [
+      ['expo-localization', { supportedLocales: ['ja', 'en'] }],
       'expo-font',
       [
         '@react-native-firebase/app',

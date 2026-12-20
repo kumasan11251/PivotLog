@@ -64,6 +64,7 @@ export interface RecentDiaryEntry {
  * AIリフレクション生成リクエストの型
  */
 export interface GenerateReflectionRequest {
+  locale?: 'ja' | 'en';
   goodTime: string;
   wastedTime: string;
   tomorrow: string;
@@ -275,6 +276,7 @@ export async function generateWeeklyInsightV2ViaCloudFunctions(
  * 日記に加えて、端末キャッシュにある習慣・週の目標も渡す（サーバー側でも Firestore から補完される）
  */
 export interface GenerateWeeklyInsightV3Request extends GenerateWeeklyInsightRequest {
+  locale?: 'ja' | 'en';
   habits?: Array<{ date: string; items: Array<{ title: string; completed: boolean }> }>;
   weeklyGoals?: Array<{ title: string; completed: boolean }>;
 }
@@ -305,12 +307,7 @@ export async function generateWeeklyInsightV3ViaCloudFunctions(
     return result.data as WeeklyInsightV3Response;
   } catch (error: unknown) {
     console.error('[CloudFunctions] generateWeeklyInsightV3 error:', error);
-
-    if (error && typeof error === 'object' && 'code' in error) {
-      const functionsError = error as { code: string; message: string };
-      throw new Error(`Cloud Functions error: ${functionsError.code} - ${functionsError.message}`);
-    }
-
+    // Preserve the callable details.code for localized error handling.
     throw error;
   }
 }
@@ -319,6 +316,7 @@ export async function generateWeeklyInsightV3ViaCloudFunctions(
  * 月次インサイト生成リクエストの型
  */
 export interface GenerateMonthlyInsightRequest {
+  locale?: 'ja' | 'en';
   entries: Array<{
     date: string;
     goodTime: string;
@@ -421,19 +419,14 @@ export async function generateMonthlyInsightViaCloudFunctions(
     return result.data as MonthlyInsightResponse;
   } catch (error: unknown) {
     console.error('[CloudFunctions] generateMonthlyInsight error:', error);
-
-    // Firebase Functions エラーの詳細を取得
-    if (error && typeof error === 'object' && 'code' in error) {
-      const functionsError = error as { code: string; message: string };
-      throw new Error(`Cloud Functions error: ${functionsError.code} - ${functionsError.message}`);
-    }
-
+    // Preserve the callable details.code for localized error handling.
     throw error;
   }
 }
 
 /** やりたいことの次の一歩の案を1つもらう（人生ノート。日記は送らない） */
 export async function suggestWishStepViaCloudFunctions(request: {
+  locale?: 'ja' | 'en';
   title: string;
   targetAge: number | null;
   currentAge: number | null;

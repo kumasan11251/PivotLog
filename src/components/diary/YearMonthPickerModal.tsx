@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +25,7 @@ const YearMonthPickerModal: React.FC<YearMonthPickerModalProps> = ({
   onConfirm,
   allowFuture = false,
 }) => {
+  const { t, english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const [{ year, month }, setSelection] = useState({ year: initialYear, month: initialMonth });
@@ -104,7 +106,7 @@ const YearMonthPickerModal: React.FC<YearMonthPickerModalProps> = ({
           <TouchableWithoutFeedback>
             <View style={[styles.content, { backgroundColor: themeColors.surface }]}>
               <View style={styles.header}>
-                <Text style={[styles.title, { color: themeColors.text.primary }]}>年月を選択</Text>
+                <Text style={[styles.title, { color: themeColors.text.primary }]}>{t('chooseMonth')}</Text>
                 <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
                   <Ionicons name="close" size={24} color={themeColors.text.primary} />
                 </TouchableOpacity>
@@ -114,7 +116,7 @@ const YearMonthPickerModal: React.FC<YearMonthPickerModalProps> = ({
                 <TouchableOpacity onPress={() => handleYearChange(-1)} style={[styles.yearButton, { backgroundColor: themeColors.background }]}>
                   <Ionicons name="chevron-back" size={22} color={themeColors.text.primary} />
                 </TouchableOpacity>
-                <Text style={[styles.yearText, { color: themeColors.text.primary }]}>{year}年</Text>
+                <Text style={[styles.yearText, { color: themeColors.text.primary }]}>{year}{!english && '年'}</Text>
                 <TouchableOpacity
                   onPress={() => handleYearChange(1)}
                   style={[
@@ -157,7 +159,7 @@ const YearMonthPickerModal: React.FC<YearMonthPickerModalProps> = ({
                           isSelected && { color: themeColors.text.inverse },
                         ]}
                       >
-                        {monthNumber}月
+                        {english ? new Date(year, monthNumber - 1, 1).toLocaleDateString(locale, { month: 'short' }) : `${monthNumber}月`}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -166,7 +168,7 @@ const YearMonthPickerModal: React.FC<YearMonthPickerModalProps> = ({
 
               <View style={styles.footer}>
                 <TouchableOpacity style={[styles.closeButton, { backgroundColor: themeColors.primary }]} onPress={onClose}>
-                  <Text style={[styles.closeButtonText, { color: themeColors.text.inverse }]}>閉じる</Text>
+                  <Text style={[styles.closeButtonText, { color: themeColors.text.inverse }]}>{t('close')}</Text>
                 </TouchableOpacity>
               </View>
             </View>

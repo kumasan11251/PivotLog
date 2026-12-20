@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * WeeklyInsightCardV2 - 週次インサイトV2詳細表示カード
  * 3セクション構成：意図追跡 + パターン + アクション
@@ -37,6 +38,7 @@ export const WeeklyInsightCardV2: React.FC<WeeklyInsightCardV2Props> = ({
   isPremium = false,
   scrollEnabled = true,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -85,10 +87,10 @@ export const WeeklyInsightCardV2: React.FC<WeeklyInsightCardV2Props> = ({
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: themeColors.surface }]}>
             <Text style={[styles.modalTitle, { color: themeColors.text.primary }]}>
-              再生成しますか？
+              {t('regenerateTitle')}
             </Text>
             <Text style={[styles.modalMessage, { color: themeColors.text.secondary }]}>
-              新しい視点で週間ふりかえりを生成します。
+              {t('redoWeek')}
             </Text>
             <View style={styles.modalButtons}>
               <TouchableOpacity
@@ -96,7 +98,7 @@ export const WeeklyInsightCardV2: React.FC<WeeklyInsightCardV2Props> = ({
                 style={[styles.modalButton, styles.modalButtonCancel]}
               >
                 <Text style={[styles.modalButtonText, { color: themeColors.text.secondary }]}>
-                  キャンセル
+                  {t('cancel')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -104,7 +106,7 @@ export const WeeklyInsightCardV2: React.FC<WeeklyInsightCardV2Props> = ({
                 style={[styles.modalButton, styles.modalButtonConfirm, { backgroundColor: themeColors.primary }]}
               >
                 <Text style={[styles.modalButtonText, { color: themeColors.text.inverse }]}>
-                  再生成する
+                  {t('regenerate')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -115,14 +117,14 @@ export const WeeklyInsightCardV2: React.FC<WeeklyInsightCardV2Props> = ({
       {/* セクション1: 想いを行動に変えた瞬間（達成がある場合のみ） */}
       {hasAchievements && (
         <View style={styles.section}>
-          {renderSectionHeader('leaf', '想いを行動に変えた瞬間')}
+          {renderSectionHeader('leaf', t('takingAction'))}
           <IntentionToActionCard intentionToAction={insight.intentionToAction} />
         </View>
       )}
 
       {/* セクション2: 発見されたパターン */}
       <View style={styles.section}>
-        {renderSectionHeader('bulb', '見つかったパターン')}
+        {renderSectionHeader('bulb', t('foundPatterns'))}
         {insight.patterns.map((pattern, index) => (
           <InsightPatternCard
             key={index}
@@ -134,7 +136,7 @@ export const WeeklyInsightCardV2: React.FC<WeeklyInsightCardV2Props> = ({
 
       {/* セクション3: 来週へのアクション */}
       <View style={styles.section}>
-        {renderSectionHeader('rocket', '来週へ')}
+        {renderSectionHeader('rocket', t('nextWeekHeading'))}
         <ActionSuggestionCard actionSuggestion={insight.actionSuggestion} />
       </View>
 
@@ -145,11 +147,11 @@ export const WeeklyInsightCardV2: React.FC<WeeklyInsightCardV2Props> = ({
           style={styles.regenerateFooter}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
-          accessibilityLabel="ふりかえりを再生成"
+          accessibilityLabel={t('regenA11y')}
         >
           <Ionicons name="refresh-outline" size={16} color={themeColors.text.secondary} />
           <Text style={[styles.regenerateFooterText, { color: themeColors.text.secondary }]}>
-            別の視点でふりかえる
+            {t('fresh')}
           </Text>
         </TouchableOpacity>
       )}

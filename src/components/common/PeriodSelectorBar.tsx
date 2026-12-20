@@ -1,3 +1,5 @@
+import { monthYear } from '../../i18n/dates';
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,12 +44,13 @@ function PeriodSelectorBar<T extends string>({
   onPrevious,
   onNext,
   onMonthPress,
-  previousAccessibilityLabel = '前の月',
-  nextAccessibilityLabel = '次の月',
+  previousAccessibilityLabel,
+  nextAccessibilityLabel,
   segments,
   value,
   onChange,
 }: PeriodSelectorBarProps<T>) {
+  const { t, english, locale } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -59,7 +62,7 @@ function PeriodSelectorBar<T extends string>({
           style={[styles.arrowButton, isPreviousDisabled && styles.arrowButtonDisabled]}
           disabled={isPreviousDisabled}
           accessibilityRole="button"
-          accessibilityLabel={previousAccessibilityLabel}
+          accessibilityLabel={previousAccessibilityLabel ?? t('prevMonth')}
         >
           <Ionicons
             name="chevron-back"
@@ -79,10 +82,10 @@ function PeriodSelectorBar<T extends string>({
             },
           ]}
           accessibilityRole="button"
-          accessibilityLabel="年月を選択"
+          accessibilityLabel={t('chooseMonth')}
         >
           <Text style={[styles.monthText, { color: themeColors.text.primary }]}>
-            {selectedYear}年{selectedMonth}月
+            {english ? monthYear(selectedYear, selectedMonth, locale) : `${selectedYear}年${selectedMonth}月`}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -90,7 +93,7 @@ function PeriodSelectorBar<T extends string>({
           style={[styles.arrowButton, isNextDisabled && styles.arrowButtonDisabled]}
           disabled={isNextDisabled}
           accessibilityRole="button"
-          accessibilityLabel={nextAccessibilityLabel}
+          accessibilityLabel={nextAccessibilityLabel ?? t('nextMonth')}
         >
           <Ionicons
             name="chevron-forward"

@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -7,7 +8,6 @@ import { getCurrentUser } from '../../services/firebase/auth';
 import { fonts, textBase } from '../../theme';
 import { loadNotes } from '../../utils/noteStorage';
 import { sortNotesForDisplay } from '../../utils/lifeNotes';
-import { NOTE_EMPTY_EXAMPLES } from '../../constants/lifeNotes';
 import type { NoteKind } from '../../types/note';
 
 // 実際の表紙写真は読み込まず、オーロラの作例を描く。気づきには朝の風景を使う。
@@ -49,6 +49,7 @@ function Landscape({ night }: { night: boolean }) {
 }
 
 function InsightExample() {
+  const { t } = useCopy();
   const { user } = useAuth();
   const uid = user?.uid;
   const [example, setExample] = useState<{ uid?: string; body: string }>();
@@ -67,15 +68,16 @@ function InsightExample() {
     <>
       <View style={styles.heading}>
         <Ionicons name="bulb-outline" size={16} color="#39584e" />
-        <Text style={[styles.small, styles.ink]}>今日の視点</Text>
-        <Text style={[styles.small, styles.ink, { marginLeft: 'auto' }]}>{body ? 'あなたの気づき · プレビュー' : '表示例'}</Text>
+        <Text style={[styles.small, styles.ink]}>{t('perspective')}</Text>
+        <Text style={[styles.small, styles.ink, { marginLeft: 'auto' }]}>{body ? t('payYourInsight') : t('payExample')}</Text>
       </View>
-      <Text style={[styles.message, styles.ink]} numberOfLines={2}>{body || NOTE_EMPTY_EXAMPLES.insight}</Text>
+      <Text style={[styles.message, styles.ink]} numberOfLines={2}>{body || t('noteInsightExample')}</Text>
     </>
   );
 }
 
 export function LifeNotePreview({ kind }: { kind: NoteKind }) {
+  const { t } = useCopy();
   const wish = kind === 'wish';
   return (
     <View style={styles.scene}>
@@ -84,10 +86,10 @@ export function LifeNotePreview({ kind }: { kind: NoteKind }) {
         <>
           <View style={styles.heading}>
             <Ionicons name="images-outline" size={16} color="white" />
-            <Text style={[styles.small, styles.white]}>表紙のイメージ</Text>
+            <Text style={[styles.small, styles.white]}>{t('payCover')}</Text>
           </View>
-          <Text style={[styles.message, styles.white]}>オーロラを見る</Text>
-          <Text style={[styles.small, styles.white]}>40歳までに</Text>
+          <Text style={[styles.message, styles.white]}>{t('payAurora')}</Text>
+          <Text style={[styles.small, styles.white]}>{t('payAge')}</Text>
         </>
       ) : <InsightExample />}
     </View>

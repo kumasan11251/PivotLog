@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * 「今日の1枚」に添えるひとこと（書いても書かなくてもよい）
  *
@@ -19,6 +20,7 @@ interface Props {
 }
 
 const DiaryPhotoCaption = forwardRef<DiaryInputFieldRef, Props>(({ value, disabled, onChangeText, onFocus }, ref) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const inputRef = useRef<TextInput>(null);
@@ -50,16 +52,16 @@ const DiaryPhotoCaption = forwardRef<DiaryInputFieldRef, Props>(({ value, disabl
         }}
         onBlur={() => setFocused(false)}
         pointerEvents={focused ? 'auto' : 'none'}
-        placeholder="ひとこと添える"
+        placeholder={t('caption')}
         placeholderTextColor={themeColors.text.placeholder}
-        accessibilityLabel="写真に添えるひとこと"
+        accessibilityLabel={t('captionLabel')}
         multiline
         submitBehavior="blurAndSubmit"
         returnKeyType="done"
         maxLength={DIARY_PHOTO_CAPTION_MAX}
       />
       {focused && remaining <= 10 && (
-        <Text style={[styles.count, { color: themeColors.text.secondary }]}>残り{remaining}文字</Text>
+        <Text style={[styles.count, { color: themeColors.text.secondary }]}>{t('chars', { n: remaining })}</Text>
       )}
       {/* 欄の上から始めた横スワイプで日付を移れるよう、押したときだけ入力に切り替える（日記の欄と同じ） */}
       {!focused && (

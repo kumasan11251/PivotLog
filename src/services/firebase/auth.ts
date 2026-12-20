@@ -1,3 +1,4 @@
+import { ja } from '../../i18n/messages';
 /**
  * Firebase Authentication サービス
  * ユーザー認証関連の機能を提供
@@ -396,98 +397,98 @@ export const deleteAccount = async (): Promise<void> => {
 /**
  * Firebaseエラーメッセージを日本語に変換
  */
-export const getErrorMessage = (error: unknown): string => {
+export const getErrorMessage = (error: unknown, t: (key: keyof typeof ja) => string = key => ja[key]): string => {
   if (error instanceof Error) {
     const errorCode = (error as NativeFirebaseAuthError).code;
     const errorMessage = error.message;
 
     // Google Sign-In エラー
     if (errorMessage?.includes('SIGN_IN_CANCELLED') || errorCode === String(statusCodes.SIGN_IN_CANCELLED)) {
-      return 'サインインがキャンセルされました';
+      return t('authCancel');
     }
     if (errorMessage?.includes('IN_PROGRESS') || errorCode === String(statusCodes.IN_PROGRESS)) {
-      return 'サインイン処理中です';
+      return t('authProgress');
     }
     if (errorMessage?.includes('PLAY_SERVICES_NOT_AVAILABLE') || errorCode === String(statusCodes.PLAY_SERVICES_NOT_AVAILABLE)) {
-      return 'Google Play Servicesが利用できません';
+      return t('authPlay');
     }
 
     // Apple Sign-In エラー
     if (errorMessage?.includes('1001') || errorMessage?.includes('canceled')) {
-      return 'サインインがキャンセルされました';
+      return t('authCancel');
     }
 
     switch (errorCode) {
       // ユーザー登録関連
       case 'auth/email-already-in-use':
-        return 'このメールアドレスは既に使用されています';
+        return t('authTaken');
       case 'auth/invalid-email':
-        return 'メールアドレスの形式が正しくありません';
+        return t('authInvalidEmail');
       case 'auth/operation-not-allowed':
-        return 'この操作は許可されていません';
+        return t('authDenied');
       case 'auth/weak-password':
-        return 'パスワードが弱すぎます（6文字以上必要です）';
+        return t('authWeak');
 
       // ログイン関連
       case 'auth/user-disabled':
-        return 'このアカウントは無効になっています';
+        return t('authDisabled');
       case 'auth/user-not-found':
-        return 'アカウントが見つかりません';
+        return t('authMissing');
       case 'auth/wrong-password':
-        return 'パスワードが正しくありません';
+        return t('authPassword');
       case 'auth/invalid-credential':
-        return 'メールアドレスまたはパスワードが正しくありません';
+        return t('authCredentials');
 
       // レート制限・ネットワーク関連
       case 'auth/too-many-requests':
-        return 'リクエストが多すぎます。しばらく待ってから再試行してください';
+        return t('authLimit');
       case 'auth/network-request-failed':
-        return 'ネットワークエラーが発生しました。インターネット接続を確認してください';
+        return t('authOffline');
 
       // 匿名認証関連
       case 'auth/admin-restricted-operation':
-        return 'この操作は制限されています';
+        return t('authRestricted');
 
       // メール認証関連
       case 'auth/expired-action-code':
-        return 'このリンクは有効期限が切れています';
+        return t('authExpired');
       case 'auth/invalid-action-code':
-        return 'このリンクは無効です';
+        return t('authInvalid');
 
       // アカウント関連
       case 'auth/requires-recent-login':
-        return 'セキュリティのため、再度ログインしてください';
+        return t('authRecent');
       case 'auth/credential-already-in-use':
-        return 'この認証情報は既に別のアカウントで使用されています';
+        return t('authInUse');
       case 'auth/email-change-needs-verification':
-        return 'メールアドレスの変更には確認が必要です';
+        return t('authVerify');
 
       // セッション関連
       case 'auth/user-token-expired':
-        return 'セッションが期限切れです。再度ログインしてください';
+        return t('authSession');
       case 'auth/invalid-user-token':
-        return 'セッションが無効です。再度ログインしてください';
+        return t('authToken');
 
       // その他
       case 'auth/internal-error':
-        return 'サーバーエラーが発生しました。しばらく待ってから再試行してください';
+        return t('authServer');
       case 'auth/invalid-api-key':
-        return 'アプリの設定に問題があります';
+        return t('authConfig');
       case 'auth/app-not-authorized':
-        return 'このアプリは認証サービスの使用を許可されていません';
+        return t('authUnauthorized');
       case 'auth/keychain-error':
-        return 'キーチェーンへのアクセスに失敗しました';
+        return t('authKeychain');
       case 'auth/missing-email':
-        return 'メールアドレスを入力してください';
+        return t('authNeedEmail');
       case 'auth/missing-password':
-        return 'パスワードを入力してください';
+        return t('authNeedPassword');
 
       default:
         console.warn('未対応のFirebaseエラーコード:', errorCode);
-        return '認証エラーが発生しました。しばらく待ってから再試行してください';
+        return t('authError');
     }
   }
-  return '予期せぬエラーが発生しました';
+  return t('authUnexpected');
 };
 
 /** 非同期処理の開始時と、送信・保存の直前で同じログイン先かを確かめる。 */

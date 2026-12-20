@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 /**
  * AIReflectionLimitCard - 今月の無料枠（AIリフレクション）を使い切った無料ユーザー向けの導線カード
  *
@@ -29,6 +30,7 @@ const AIReflectionLimitCard: React.FC<AIReflectionLimitCardProps> = ({
   usedThisMonth,
   onUpgrade,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
 
@@ -51,11 +53,11 @@ const AIReflectionLimitCard: React.FC<AIReflectionLimitCardProps> = ({
         </View>
         <View style={styles.headerText}>
           <Text style={[styles.title, { color: themeColors.text.primary }]}>
-            今月の{monthlyLimit}回分、受け取りました
+            {t('quotaUsed', { n: monthlyLimit })}
           </Text>
           <Text style={[styles.description, { color: themeColors.text.secondary }]}>
-            プレミアムなら、書いたその日のうちに気づきが届きます。{'\n'}
-            毎日でも、気になった日だけでも。
+            {t('sameDay')}{'\n'}
+            {t('ownPace')}
           </Text>
         </View>
       </View>
@@ -65,12 +67,12 @@ const AIReflectionLimitCard: React.FC<AIReflectionLimitCardProps> = ({
         activeOpacity={0.8}
       >
         <Text style={[styles.upgradeButtonText, { color: themeColors.text.inverse }]}>
-          プレミアムを見る
+          {t('viewPremium')}
         </Text>
         <Ionicons name="chevron-forward" size={16} color={themeColors.text.inverse} />
       </TouchableOpacity>
       <Text style={[styles.note, { color: themeColors.text.placeholder }]}>
-        無料の{monthlyLimit}回分は、来月また受け取れます
+        {t('quotaNext', { n: monthlyLimit })}
       </Text>
     </View>
   );

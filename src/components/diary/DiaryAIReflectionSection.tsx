@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useSubscription } from '../../contexts/SubscriptionContext';
@@ -26,6 +27,7 @@ interface Props {
 }
 
 const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNavigateToPaywall, flushPendingSave }) => {
+  const { t } = useCopy();
   const { isPremium } = useSubscription();
   const [showConsentModal, setShowConsentModal] = useState(false);
   const openPaywallForLimit = useCallback(() => onNavigateToPaywall('limit_reached'), [onNavigateToPaywall]);
@@ -55,12 +57,12 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
 
   const executeGetReflection = useCallback(async () => {
     if (!(await flushPendingSave())) {
-      Alert.alert('日記を保存できませんでした', '入力内容を確認して、もう一度お試しください。');
+      Alert.alert(t('saveEntryFailed'), t('checkEntry'));
       return;
     }
     await getReflection();
     refreshUsage();
-  }, [flushPendingSave, getReflection, refreshUsage]);
+  }, [flushPendingSave, getReflection, refreshUsage, t]);
 
   const handleGetReflection = useCallback(async () => {
     // Modal表示やカード→ローディングのレイアウト変更がキーボード非表示と重ならないよう、
@@ -88,12 +90,12 @@ const DiaryAIReflectionSection: React.FC<Props> = ({ dateString, formState, onNa
     try {
       await recordAIConsent();
     } catch {
-      Alert.alert('同意を保存できませんでした', '通信環境を確認して、もう一度お試しください。');
+      Alert.alert(t('saveConsentFailed'), t('tryNetwork'));
       return;
     }
     setShowConsentModal(false);
     await handleGetReflection();
-  }, [handleGetReflection]);
+  }, [handleGetReflection, t]);
 
   const hasDiaryContent = !!(
     formState.goodTime.trim() || formState.wastedTime.trim() || formState.tomorrow.trim()

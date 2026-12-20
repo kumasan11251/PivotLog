@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -72,6 +73,7 @@ const AppleIcon: React.FC<{ size?: number; color?: string }> = ({
 
 const LinkAccountScreen: React.FC = () => {
   const navigation = useNavigation<LinkAccountScreenNavigationProp>();
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const { isPremium } = useSubscription();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
@@ -119,17 +121,17 @@ const LinkAccountScreen: React.FC = () => {
 
     // バリデーション
     if (!email.trim() || !password.trim()) {
-      setError('メールアドレスとパスワードを入力してください');
+      setError(t('credentials'));
       return;
     }
 
     if (password !== confirmPassword) {
-      setError('パスワードが一致しません');
+      setError(t('mismatch'));
       return;
     }
 
     if (password.length < 6) {
-      setError('パスワードは6文字以上で入力してください');
+      setError(t('shortPassword'));
       return;
     }
 
@@ -139,8 +141,8 @@ const LinkAccountScreen: React.FC = () => {
       await linkAccountWithEmail(email, password);
       updateLinkedProviders();
       Alert.alert(
-        'アカウント連携完了',
-        'メールアドレスで連携されました。今後はこのメールアドレスでもログインできます。',
+        t('linkSuccess'),
+        t('linkEmailDone'),
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
       // フォームをクリア
@@ -148,7 +150,7 @@ const LinkAccountScreen: React.FC = () => {
       setPassword('');
       setConfirmPassword('');
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getErrorMessage(err, t));
     } finally {
       setIsLoading(false);
     }
@@ -162,12 +164,12 @@ const LinkAccountScreen: React.FC = () => {
       await linkAccountWithGoogle();
       updateLinkedProviders();
       Alert.alert(
-        'アカウント連携完了',
-        'Googleアカウントと連携されました。今後はGoogleアカウントでもログインできます。',
+        t('linkSuccess'),
+        t('linkGoogleDone'),
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getErrorMessage(err, t));
     } finally {
       setIsGoogleLoading(false);
     }
@@ -181,12 +183,12 @@ const LinkAccountScreen: React.FC = () => {
       await linkAnonymousAccountWithApple();
       updateLinkedProviders();
       Alert.alert(
-        'アカウント連携完了',
-        'Appleアカウントと連携されました。今後はAppleアカウントでもログインできます。',
+        t('linkSuccess'),
+        t('linkAppleDone'),
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getErrorMessage(err, t));
     } finally {
       setIsAppleLoading(false);
     }
@@ -197,7 +199,7 @@ const LinkAccountScreen: React.FC = () => {
     setLoginError(null);
 
     if (!loginEmail.trim() || !loginPassword.trim()) {
-      setLoginError('メールアドレスとパスワードを入力してください');
+      setLoginError(t('credentials'));
       return;
     }
 
@@ -205,11 +207,11 @@ const LinkAccountScreen: React.FC = () => {
     if (isPremium) {
       const confirmed = await new Promise<boolean>((resolve) => {
         Alert.alert(
-          'サブスクリプションの確認',
-          'プレミアムプランは現在のアカウントに紐付いています。別のアカウントにログインすると、プレミアム機能が利用できなくなります。\n\nプレミアムを維持する場合は、キャンセルしてアカウント連携をご利用ください。',
+          t('confirmSwitch'),
+          t('premiumSwitch'),
           [
-            { text: 'キャンセル', style: 'cancel', onPress: () => resolve(false) },
-            { text: 'ログインを続ける', style: 'destructive', onPress: () => resolve(true) },
+            { text: t('cancel'), style: 'cancel', onPress: () => resolve(false) },
+            { text: t('continueLogin'), style: 'destructive', onPress: () => resolve(true) },
           ],
           { cancelable: false },
         );
@@ -225,12 +227,12 @@ const LinkAccountScreen: React.FC = () => {
       setLoginEmail('');
       setLoginPassword('');
       Alert.alert(
-        'ログイン成功',
-        'アカウントにログインしました。データが復元されました。',
+        t('loginSuccess'),
+        t('restored'),
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch (err) {
-      setLoginError(getErrorMessage(err));
+      setLoginError(getErrorMessage(err, t));
     } finally {
       setIsLoginLoading(false);
     }
@@ -244,11 +246,11 @@ const LinkAccountScreen: React.FC = () => {
     if (isPremium) {
       const confirmed = await new Promise<boolean>((resolve) => {
         Alert.alert(
-          'サブスクリプションの確認',
-          'プレミアムプランは現在のアカウントに紐付いています。別のアカウントにログインすると、プレミアム機能が利用できなくなります。\n\nプレミアムを維持する場合は、キャンセルしてアカウント連携をご利用ください。',
+          t('confirmSwitch'),
+          t('premiumSwitch'),
           [
-            { text: 'キャンセル', style: 'cancel', onPress: () => resolve(false) },
-            { text: 'ログインを続ける', style: 'destructive', onPress: () => resolve(true) },
+            { text: t('cancel'), style: 'cancel', onPress: () => resolve(false) },
+            { text: t('continueLogin'), style: 'destructive', onPress: () => resolve(true) },
           ],
           { cancelable: false },
         );
@@ -262,12 +264,12 @@ const LinkAccountScreen: React.FC = () => {
       await signInWithGoogle();
       setShowLoginModal(false);
       Alert.alert(
-        'ログイン成功',
-        'Googleアカウントでログインしました。データが復元されました。',
+        t('loginSuccess'),
+        t('restoredGoogle'),
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch (err) {
-      setLoginError(getErrorMessage(err));
+      setLoginError(getErrorMessage(err, t));
     } finally {
       setIsGoogleLoginLoading(false);
     }
@@ -281,11 +283,11 @@ const LinkAccountScreen: React.FC = () => {
     if (isPremium) {
       const confirmed = await new Promise<boolean>((resolve) => {
         Alert.alert(
-          'サブスクリプションの確認',
-          'プレミアムプランは現在のアカウントに紐付いています。別のアカウントにログインすると、プレミアム機能が利用できなくなります。\n\nプレミアムを維持する場合は、キャンセルしてアカウント連携をご利用ください。',
+          t('confirmSwitch'),
+          t('premiumSwitch'),
           [
-            { text: 'キャンセル', style: 'cancel', onPress: () => resolve(false) },
-            { text: 'ログインを続ける', style: 'destructive', onPress: () => resolve(true) },
+            { text: t('cancel'), style: 'cancel', onPress: () => resolve(false) },
+            { text: t('continueLogin'), style: 'destructive', onPress: () => resolve(true) },
           ],
           { cancelable: false },
         );
@@ -299,12 +301,12 @@ const LinkAccountScreen: React.FC = () => {
       await signInWithApple();
       setShowLoginModal(false);
       Alert.alert(
-        'ログイン成功',
-        'Appleアカウントでログインしました。データが復元されました。',
+        t('loginSuccess'),
+        t('restoredApple'),
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch (err) {
-      setLoginError(getErrorMessage(err));
+      setLoginError(getErrorMessage(err, t));
     } finally {
       setIsAppleLoginLoading(false);
     }
@@ -313,7 +315,7 @@ const LinkAccountScreen: React.FC = () => {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, { backgroundColor: themeColors.background }]}>
       <ScreenHeader
-        title="アカウント連携"
+        title={t('linkHeading')}
         leftAction={{
           type: 'backIcon',
           onPress: () => navigation.goBack(),
@@ -331,7 +333,7 @@ const LinkAccountScreen: React.FC = () => {
           {/* 説明 */}
           <View style={[styles.descriptionContainer, { backgroundColor: themeColors.surface }]}>
             <Text style={[styles.description, { color: themeColors.text.primary }]}>
-              アカウントを連携すると、機種変更やアプリ再インストール時にデータを復元できます。現在のデータはそのまま引き継がれます。
+              {t('linkHelp')}
             </Text>
           </View>
 
@@ -339,7 +341,7 @@ const LinkAccountScreen: React.FC = () => {
           {!isLinkedWith('password') ? (
             <View style={styles.form}>
               <View style={styles.inputContainer}>
-                <Text style={[styles.label, { color: themeColors.text.secondary }]}>メールアドレス</Text>
+                <Text style={[styles.label, { color: themeColors.text.secondary }]}>{t('email')}</Text>
                 <TextInput
                   style={[styles.input, { backgroundColor: themeColors.surface, borderColor: themeColors.border, color: themeColors.text.primary }]}
                   value={email}
@@ -354,12 +356,12 @@ const LinkAccountScreen: React.FC = () => {
               </View>
 
               <View style={styles.inputContainer}>
-                <Text style={[styles.label, { color: themeColors.text.secondary }]}>パスワード</Text>
+                <Text style={[styles.label, { color: themeColors.text.secondary }]}>{t('password')}</Text>
                 <TextInput
                   style={[styles.input, { backgroundColor: themeColors.surface, borderColor: themeColors.border, color: themeColors.text.primary }]}
                   value={password}
                   onChangeText={setPassword}
-                  placeholder="6文字以上"
+                  placeholder={t('six')}
                   placeholderTextColor={themeColors.text.secondary}
                   secureTextEntry
                   autoComplete="new-password"
@@ -368,12 +370,12 @@ const LinkAccountScreen: React.FC = () => {
               </View>
 
               <View style={styles.inputContainer}>
-                <Text style={[styles.label, { color: themeColors.text.secondary }]}>パスワード（確認）</Text>
+                <Text style={[styles.label, { color: themeColors.text.secondary }]}>{t('passwordAgain')}</Text>
                 <TextInput
                   style={[styles.input, { backgroundColor: themeColors.surface, borderColor: themeColors.border, color: themeColors.text.primary }]}
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
-                  placeholder="もう一度入力"
+                  placeholder={t('again')}
                   placeholderTextColor={themeColors.text.secondary}
                   secureTextEntry
                   autoComplete="new-password"
@@ -385,7 +387,7 @@ const LinkAccountScreen: React.FC = () => {
 
               <View style={styles.buttonContainer}>
                 <Button
-                  title={isLoading ? '' : 'メールアドレスで連携'}
+                  title={isLoading ? '' : t('linkEmail')}
                   onPress={handleLinkAccount}
                   disabled={isAnyLoading}
                   style={styles.submitButton}
@@ -400,7 +402,7 @@ const LinkAccountScreen: React.FC = () => {
             </View>
           ) : (
             <View style={[styles.linkedEmailContainer, { backgroundColor: themeColors.surface, borderColor: themeColors.primary }]}>
-              <Text style={[styles.linkedEmailText, { color: themeColors.primary }]}>✉️ メールアドレス連携済み</Text>
+              <Text style={[styles.linkedEmailText, { color: themeColors.primary }]}>{t('emailLinked')}</Text>
             </View>
           )}
 
@@ -408,7 +410,7 @@ const LinkAccountScreen: React.FC = () => {
           {(!isLinkedWith('google.com') || (Platform.OS === 'ios' && !isLinkedWith('apple.com'))) && (
             <View style={styles.dividerContainer}>
               <View style={[styles.dividerLine, { backgroundColor: themeColors.border }]} />
-              <Text style={[styles.dividerText, { color: themeColors.text.secondary }]}>または</Text>
+              <Text style={[styles.dividerText, { color: themeColors.text.secondary }]}>{t('or')}</Text>
               <View style={[styles.dividerLine, { backgroundColor: themeColors.border }]} />
             </View>
           )}
@@ -427,14 +429,14 @@ const LinkAccountScreen: React.FC = () => {
                 ) : (
                   <>
                     <GoogleIcon size={20} />
-                    <Text style={[styles.socialButtonText, { color: themeColors.text.primary }]}>Googleで連携</Text>
+                    <Text style={[styles.socialButtonText, { color: themeColors.text.primary }]}>{t('linkGoogle')}</Text>
                   </>
                 )}
               </TouchableOpacity>
             ) : (
               <View style={[styles.socialButton, styles.linkedButton, { backgroundColor: themeColors.background, borderColor: themeColors.primary }]}>
                 <GoogleIcon size={20} />
-                <Text style={[styles.linkedButtonText, { color: themeColors.primary }]}>Google連携済み</Text>
+                <Text style={[styles.linkedButtonText, { color: themeColors.primary }]}>{t('googleLinked')}</Text>
               </View>
             )}
 
@@ -452,14 +454,14 @@ const LinkAccountScreen: React.FC = () => {
                   ) : (
                     <>
                       <AppleIcon size={20} color="#FFFFFF" />
-                      <Text style={[styles.socialButtonText, { color: '#FFFFFF' }]}>Appleで連携</Text>
+                      <Text style={[styles.socialButtonText, { color: '#FFFFFF' }]}>{t('linkApple')}</Text>
                     </>
                   )}
                 </TouchableOpacity>
               ) : (
                 <View style={[styles.socialButton, styles.linkedButton, { backgroundColor: themeColors.background, borderColor: themeColors.primary }]}>
                   <AppleIcon size={20} color={themeColors.primary} />
-                  <Text style={[styles.linkedButtonText, { color: themeColors.primary }]}>Apple連携済み</Text>
+                  <Text style={[styles.linkedButtonText, { color: themeColors.primary }]}>{t('appleLinked')}</Text>
                 </View>
               )
             )}
@@ -469,7 +471,7 @@ const LinkAccountScreen: React.FC = () => {
           {isLinkedWith('google.com') && isLinkedWith('password') && (Platform.OS !== 'ios' || isLinkedWith('apple.com')) && (
             <View style={[styles.allLinkedContainer, { backgroundColor: `${themeColors.primary}10` }]}>
               <Text style={[styles.allLinkedText, { color: themeColors.primary }]}>
-                ✅ すべての認証方法が連携されています
+                {t('allLinked')}
               </Text>
             </View>
           )}
@@ -479,12 +481,11 @@ const LinkAccountScreen: React.FC = () => {
             <View style={styles.existingAccountContainer}>
               <View style={styles.existingAccountDivider}>
                 <View style={[styles.dividerLine, { backgroundColor: themeColors.border }]} />
-                <Text style={[styles.dividerText, { color: themeColors.text.secondary }]}>既にアカウントをお持ちの方</Text>
+                <Text style={[styles.dividerText, { color: themeColors.text.secondary }]}>{t('alreadyAccount')}</Text>
                 <View style={[styles.dividerLine, { backgroundColor: themeColors.border }]} />
               </View>
               <Text style={[styles.existingAccountDescription, { color: themeColors.text.secondary }]}>
-                以前登録したアカウントがある場合は、そのアカウントでログインできます。
-                現在のデータは破棄され、既存アカウントのデータに切り替わります。
+                {t('existingHelp')}
               </Text>
               <TouchableOpacity
                 style={[styles.existingAccountButton, { borderColor: themeColors.text.secondary }]}
@@ -493,7 +494,7 @@ const LinkAccountScreen: React.FC = () => {
                 activeOpacity={0.7}
               >
                 <Text style={[styles.existingAccountButtonText, { color: themeColors.text.secondary }]}>
-                  既存アカウントでログイン
+                  {t('existingLogin')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -522,7 +523,7 @@ const LinkAccountScreen: React.FC = () => {
             >
               <Ionicons name="close" size={24} color={themeColors.text.primary} />
             </TouchableOpacity>
-            <Text style={[styles.modalTitle, { color: themeColors.text.primary }]}>既存アカウントでログイン</Text>
+            <Text style={[styles.modalTitle, { color: themeColors.text.primary }]}>{t('existingLogin')}</Text>
             <View style={styles.modalHeaderSpacer} />
           </View>
 
@@ -533,14 +534,14 @@ const LinkAccountScreen: React.FC = () => {
           >
             <View style={[styles.modalWarning, { backgroundColor: isDark ? '#3E2C1A' : '#FFF3E0' }]}>
               <Text style={[styles.modalWarningText, { color: isDark ? '#FFB74D' : '#E65100' }]}>
-                ⚠️ ログインすると現在のデータは破棄され、選択したアカウントのデータに切り替わります。
+                {t('replaceWarning')}
               </Text>
             </View>
 
             {/* メールログインフォーム */}
             <View style={styles.form}>
               <View style={styles.inputContainer}>
-                <Text style={[styles.label, { color: themeColors.text.secondary }]}>メールアドレス</Text>
+                <Text style={[styles.label, { color: themeColors.text.secondary }]}>{t('email')}</Text>
                 <TextInput
                   style={[styles.input, { backgroundColor: themeColors.surface, borderColor: themeColors.border, color: themeColors.text.primary }]}
                   value={loginEmail}
@@ -555,12 +556,12 @@ const LinkAccountScreen: React.FC = () => {
               </View>
 
               <View style={styles.inputContainer}>
-                <Text style={[styles.label, { color: themeColors.text.secondary }]}>パスワード</Text>
+                <Text style={[styles.label, { color: themeColors.text.secondary }]}>{t('password')}</Text>
                 <TextInput
                   style={[styles.input, { backgroundColor: themeColors.surface, borderColor: themeColors.border, color: themeColors.text.primary }]}
                   value={loginPassword}
                   onChangeText={setLoginPassword}
-                  placeholder="パスワード"
+                  placeholder={t('password')}
                   placeholderTextColor={themeColors.text.secondary}
                   secureTextEntry
                   autoComplete="password"
@@ -572,7 +573,7 @@ const LinkAccountScreen: React.FC = () => {
 
               <View style={styles.buttonContainer}>
                 <Button
-                  title={isLoginLoading ? '' : 'ログイン'}
+                  title={isLoginLoading ? '' : t('login')}
                   onPress={handleLoginWithEmail}
                   disabled={isLoginLoading || isGoogleLoginLoading}
                   style={styles.submitButton}
@@ -588,7 +589,7 @@ const LinkAccountScreen: React.FC = () => {
 
             <View style={styles.dividerContainer}>
               <View style={[styles.dividerLine, { backgroundColor: themeColors.border }]} />
-              <Text style={[styles.dividerText, { color: themeColors.text.secondary }]}>または</Text>
+              <Text style={[styles.dividerText, { color: themeColors.text.secondary }]}>{t('or')}</Text>
               <View style={[styles.dividerLine, { backgroundColor: themeColors.border }]} />
             </View>
 
@@ -604,7 +605,7 @@ const LinkAccountScreen: React.FC = () => {
               ) : (
                 <>
                   <GoogleIcon size={20} />
-                  <Text style={[styles.socialButtonText, { color: themeColors.text.primary }]}>Googleでログイン</Text>
+                  <Text style={[styles.socialButtonText, { color: themeColors.text.primary }]}>{t('google')}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -622,7 +623,7 @@ const LinkAccountScreen: React.FC = () => {
                 ) : (
                   <>
                     <AppleIcon size={20} color="#FFFFFF" />
-                    <Text style={[styles.socialButtonText, { color: '#FFFFFF' }]}>Appleでログイン</Text>
+                    <Text style={[styles.socialButtonText, { color: '#FFFFFF' }]}>{t('apple')}</Text>
                   </>
                 )}
               </TouchableOpacity>

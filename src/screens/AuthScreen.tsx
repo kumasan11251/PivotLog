@@ -1,16 +1,17 @@
+import { LanguagePicker, useCopy } from '../i18n';
 import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
   StyleSheet,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { colors, fonts, spacing, textBase } from '../theme';
 import Button from '../components/common/Button';
@@ -63,6 +64,7 @@ const AppleIcon: React.FC<{ size?: number; color?: string }> = ({
 );
 
 const AuthScreen: React.FC = () => {
+  const { t } = useCopy();
   const { isReturningUser, canDismissAuthScreen, closeSignIn } = useAuth();
   const [mode, setMode] = useState<AuthMode>(isReturningUser || canDismissAuthScreen ? 'login' : 'signup');
   const [email, setEmail] = useState('');
@@ -83,17 +85,17 @@ const AuthScreen: React.FC = () => {
 
     // バリデーション
     if (!email.trim() || !password.trim()) {
-      setError('メールアドレスとパスワードを入力してください');
+      setError(t('credentials'));
       return;
     }
 
     if (mode === 'signup' && password !== confirmPassword) {
-      setError('パスワードが一致しません');
+      setError(t('mismatch'));
       return;
     }
 
     if (password.length < 6) {
-      setError('パスワードは6文字以上で入力してください');
+      setError(t('shortPassword'));
       return;
     }
 
@@ -110,7 +112,7 @@ const AuthScreen: React.FC = () => {
       // 認証成功後はAuthProviderが自動的に状態を更新し、
       // App.tsxのナビゲーションが適切な画面に遷移する
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getErrorMessage(err, t));
     } finally {
       setIsLoading(false);
     }
@@ -125,7 +127,7 @@ const AuthScreen: React.FC = () => {
       logAnalyticsEvent('sign_up', { method: 'anonymous' });
       // 認証成功後はAuthProviderが自動的に状態を更新
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getErrorMessage(err, t));
     } finally {
       setIsLoading(false);
     }
@@ -140,7 +142,7 @@ const AuthScreen: React.FC = () => {
       logAnalyticsEvent('login', { method: 'google' });
       // 認証成功後はAuthProviderが自動的に状態を更新
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getErrorMessage(err, t));
     } finally {
       setIsGoogleLoading(false);
     }
@@ -155,7 +157,7 @@ const AuthScreen: React.FC = () => {
       logAnalyticsEvent('login', { method: 'apple' });
       // 認証成功後はAuthProviderが自動的に状態を更新
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getErrorMessage(err, t));
     } finally {
       setIsAppleLoading(false);
     }
@@ -164,8 +166,8 @@ const AuthScreen: React.FC = () => {
   const handleForgotPassword = async () => {
     if (!email.trim()) {
       Alert.alert(
-        'メールアドレスを入力',
-        'パスワードリセット用のメールを送信するため、メールアドレスを入力してください。'
+        t('emailTitle'),
+        t('resetHelp')
       );
       return;
     }
@@ -176,12 +178,12 @@ const AuthScreen: React.FC = () => {
     try {
       await sendPasswordResetEmail(email);
       Alert.alert(
-        'メールを送信しました',
-        `${email} にパスワードリセット用のメールを送信しました。メール内のリンクからパスワードを再設定してください。`,
+        t('sent'),
+        t('resetSent', { email }),
         [{ text: 'OK' }]
       );
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getErrorMessage(err, t));
     } finally {
       setIsLoading(false);
     }
@@ -195,6 +197,7 @@ const AuthScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <LanguagePicker />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -204,14 +207,14 @@ const AuthScreen: React.FC = () => {
           <View style={styles.header}>
             <Text style={styles.title}>PivotLog</Text>
             <Text style={styles.subtitle}>
-              {mode === 'login' ? 'おかえりなさい' : 'はじめまして'}
+              {mode === 'login' ? t('hello') : t('newUser')}
             </Text>
           </View>
 
           {/* フォーム */}
           <View style={styles.form}>
             <View style={styles.inputContainer}>
-              <Text style={styles.label}>メールアドレス</Text>
+              <Text style={styles.label}>{t('email')}</Text>
               <TextInput
                 style={styles.input}
                 value={email}
@@ -226,12 +229,12 @@ const AuthScreen: React.FC = () => {
             </View>
 
             <View style={styles.inputContainer}>
-              <Text style={styles.label}>パスワード</Text>
+              <Text style={styles.label}>{t('password')}</Text>
               <TextInput
                 style={styles.input}
                 value={password}
                 onChangeText={setPassword}
-                placeholder="6文字以上"
+                placeholder={t('six')}
                 placeholderTextColor={colors.text.secondary}
                 secureTextEntry
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
@@ -241,12 +244,12 @@ const AuthScreen: React.FC = () => {
 
             {mode === 'signup' && (
               <View style={styles.inputContainer}>
-                <Text style={styles.label}>パスワード（確認）</Text>
+                <Text style={styles.label}>{t('passwordAgain')}</Text>
                 <TextInput
                   style={styles.input}
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
-                  placeholder="もう一度入力"
+                  placeholder={t('again')}
                   placeholderTextColor={colors.text.secondary}
                   secureTextEntry
                   autoComplete="new-password"
@@ -263,12 +266,12 @@ const AuthScreen: React.FC = () => {
                 disabled={isLoading}
                 style={styles.forgotPasswordButton}
               >
-                <Text style={styles.forgotPasswordText}>パスワードを忘れた場合</Text>
+                <Text style={styles.forgotPasswordText}>{t('forgot')}</Text>
               </TouchableOpacity>
             )}
 
             <Button
-              title={isLoading ? '' : mode === 'login' ? 'ログイン' : 'アカウント作成'}
+              title={isLoading ? '' : mode === 'login' ? t('login') : t('create')}
               onPress={handleSubmit}
               disabled={isLoading}
               style={styles.submitButton}
@@ -284,11 +287,11 @@ const AuthScreen: React.FC = () => {
           {/* 切り替えリンク */}
           <View style={styles.switchContainer}>
             <Text style={styles.switchText}>
-              {mode === 'login' ? 'アカウントをお持ちでない方は' : 'すでにアカウントをお持ちの方は'}
+              {mode === 'login' ? t('noAccount') : t('hasAccount')}
             </Text>
             <TouchableOpacity onPress={toggleMode} disabled={isLoading}>
               <Text style={styles.switchLink}>
-                {mode === 'login' ? '新規登録' : 'ログイン'}
+                {mode === 'login' ? t('signup') : t('login')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -297,7 +300,7 @@ const AuthScreen: React.FC = () => {
           <View style={styles.anonymousContainer}>
             <View style={styles.divider}>
               <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>または</Text>
+              <Text style={styles.dividerText}>{t('or')}</Text>
               <View style={styles.dividerLine} />
             </View>
 
@@ -312,7 +315,7 @@ const AuthScreen: React.FC = () => {
               ) : (
                 <>
                   <GoogleIcon size={20} />
-                  <Text style={styles.googleButtonText}>Googleでログイン</Text>
+                  <Text style={styles.googleButtonText}>{t('google')}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -329,7 +332,7 @@ const AuthScreen: React.FC = () => {
                 ) : (
                   <>
                     <AppleIcon size={20} color="#FFFFFF" />
-                    <Text style={styles.appleButtonText}>Appleでログイン</Text>
+                    <Text style={styles.appleButtonText}>{t('apple')}</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -343,7 +346,7 @@ const AuthScreen: React.FC = () => {
                 disabled={isLoading || isGoogleLoading || isAppleLoading}
               >
                 <Text style={styles.anonymousButtonText}>
-                  戻る
+                  {t('back')}
                 </Text>
               </TouchableOpacity>
             ) : (
@@ -355,12 +358,12 @@ const AuthScreen: React.FC = () => {
                   disabled={isLoading || isGoogleLoading || isAppleLoading}
                 >
                   <Text style={styles.anonymousButtonText}>
-                    ログインせずに始める
+                    {t('guest')}
                   </Text>
                 </TouchableOpacity>
 
                 <Text style={styles.anonymousNote}>
-                  ※ 後からアカウントを作成してデータを引き継げます
+                  {t('later')}
                 </Text>
               </>
             )}

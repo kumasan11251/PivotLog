@@ -1,3 +1,4 @@
+import { translate, useCopy } from '../i18n';
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   View,
@@ -31,23 +32,24 @@ import {
 const MAX_CUSTOM_TEXT_LENGTH = 100;
 const HELP_EXPANDED_KEY = '@pivot_log_widget_help_expanded';
 
-// メッセージソースの選択肢
-const MESSAGE_SOURCE_OPTIONS: { value: MessageSource; label: string; description: string }[] = [
-  { value: 'custom', label: 'カスタム', description: '自分で入力したメッセージ' },
-  { value: 'perspective', label: '視点', description: '日替わりの視点メッセージ' },
-  { value: 'todayFocus', label: '今日大切に', description: '昨日の日記に書いた「明日、大切にしたいこと」が表示されます' },
-];
-
-// カウントダウンモードの選択肢
-const COUNTDOWN_MODE_OPTIONS: { value: WidgetCountdownMode; label: string; preview: string; icon: string }[] = [
-  { value: 'detailed', label: '年+日', preview: '46年 128日', icon: '📅' },
-  { value: 'yearsOnly', label: '年数のみ', preview: '46年', icon: '⏳' },
-  { value: 'weeksOnly', label: '週数のみ', preview: '2,418週', icon: '📆' },
-  { value: 'daysOnly', label: '日数のみ', preview: '16,928日', icon: '🔢' },
-];
-
 const WidgetSettingsScreen: React.FC = () => {
   const navigation = useNavigation<WidgetSettingsScreenNavigationProp>();
+  const { t } = useCopy();
+  // メッセージソースの選択肢
+  const MESSAGE_SOURCE_OPTIONS: { value: MessageSource; label: string; description: string }[] = [
+    { value: 'custom', label: t('widgetCustom'), description: t('widgetCustomBody') },
+    { value: 'perspective', label: t('widgetPerspective'), description: t('widgetPerspectiveBody') },
+    { value: 'todayFocus', label: t('widgetFocus'), description: t('widgetFocusBody') },
+  ];
+
+  // カウントダウンモードの選択肢
+  const COUNTDOWN_MODE_OPTIONS: { value: WidgetCountdownMode; label: string; preview: string; icon: string }[] = [
+    { value: 'detailed', label: t('widgetDetail'), preview: t('widgetDetailEg'), icon: '📅' },
+    { value: 'yearsOnly', label: t('widgetYears'), preview: t('widgetYearsEg'), icon: '⏳' },
+    { value: 'weeksOnly', label: t('widgetWeeks'), preview: t('widgetWeeksEg'), icon: '📆' },
+    { value: 'daysOnly', label: t('widgetDays'), preview: t('widgetDaysEg'), icon: '🔢' },
+  ];
+
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const [isLoading, setIsLoading] = useState(true);
@@ -118,7 +120,7 @@ const WidgetSettingsScreen: React.FC = () => {
       });
     } catch (error) {
       console.error('ウィジェット設定の読み込みに失敗:', error);
-      Alert.alert('エラー', '設定の読み込みに失敗しました');
+      Alert.alert(translate('genericError'), translate('reminderLoad'));
     } finally {
       setIsLoading(false);
     }
@@ -160,7 +162,7 @@ const WidgetSettingsScreen: React.FC = () => {
       navigation.goBack();
     } catch (error) {
       console.error('保存エラー:', error);
-      Alert.alert('エラー', '設定の保存に失敗しました。もう一度お試しください。');
+      Alert.alert(t('genericError'), t('reminderSave'));
     } finally {
       setIsSaving(false);
     }
@@ -169,11 +171,11 @@ const WidgetSettingsScreen: React.FC = () => {
   const handleCancel = () => {
     if (hasChanges) {
       Alert.alert(
-        '変更を破棄',
-        '変更内容が保存されていません。破棄してもよろしいですか？',
+        t('reminderDiscard'),
+        t('reminderConfirm'),
         [
-          { text: 'キャンセル', style: 'cancel' },
-          { text: '破棄', style: 'destructive', onPress: () => navigation.goBack() },
+          { text: t('cancel'), style: 'cancel' },
+          { text: t('reminderDiscardAction'), style: 'destructive', onPress: () => navigation.goBack() },
         ]
       );
     } else {
@@ -196,7 +198,7 @@ const WidgetSettingsScreen: React.FC = () => {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top', 'left', 'right']}>
         <ScreenHeader
-          title="ウィジェット設定"
+          title={t('widgetSettings')}
           leftAction={{
             type: 'backIcon',
             onPress: handleCancel,
@@ -212,14 +214,14 @@ const WidgetSettingsScreen: React.FC = () => {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top', 'left', 'right']}>
       <ScreenHeader
-        title="ウィジェット設定"
+        title={t('widgetSettings')}
         leftAction={{
           type: 'backIcon',
           onPress: handleCancel,
         }}
         rightAction={{
           type: 'text',
-          label: isSaving ? '保存中...' : '保存',
+          label: isSaving ? t('saving') : t('save'),
           onPress: handleSave,
           color: hasChanges ? themeColors.primary : themeColors.text.secondary,
         }}
@@ -233,7 +235,7 @@ const WidgetSettingsScreen: React.FC = () => {
       >
         {/* メッセージ表示ソース */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>メッセージ</Text>
+          <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>{t('widgetMessage')}</Text>
           <View style={[styles.segmentContainer, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
             {MESSAGE_SOURCE_OPTIONS.map((option) => {
               const isSelected = messageSource === option.value;
@@ -268,7 +270,7 @@ const WidgetSettingsScreen: React.FC = () => {
         {messageSource === 'custom' && (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>カスタムメッセージ</Text>
+              <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>{t('widgetCustomMessage')}</Text>
               <Text style={[styles.charCount, { color: themeColors.text.secondary }]}>
                 {customText.length} / {MAX_CUSTOM_TEXT_LENGTH}
               </Text>
@@ -288,20 +290,20 @@ const WidgetSettingsScreen: React.FC = () => {
                   setCustomText(text);
                 }
               }}
-              placeholder="ウィジェットに表示するメッセージを入力..."
+              placeholder={t('widgetPrompt')}
               placeholderTextColor={themeColors.text.secondary}
               multiline
               maxLength={MAX_CUSTOM_TEXT_LENGTH}
             />
             <Text style={[styles.inputHint, { color: themeColors.text.secondary }]}>
-              空欄の場合は日替わり視点メッセージが表示されます
+              {t('widgetBlank')}
             </Text>
           </View>
         )}
 
         {/* カウントダウン表示モード */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>カウントダウン表示</Text>
+          <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>{t('widgetCountdown')}</Text>
           <View style={styles.countdownGrid}>
             {COUNTDOWN_MODE_OPTIONS.map((option) => {
               const isSelected = countdownMode === option.value;
@@ -350,13 +352,13 @@ const WidgetSettingsScreen: React.FC = () => {
 
         {/* 表示要素 */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>表示要素</Text>
+          <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>{t('widgetElements')}</Text>
           <View style={[styles.toggleCard, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
             <View style={[styles.toggleItem, { borderBottomColor: themeColors.border }]}>
               <View style={styles.toggleLabelContainer}>
-                <Text style={[styles.toggleLabel, { color: themeColors.text.primary }]}>日付</Text>
+                <Text style={[styles.toggleLabel, { color: themeColors.text.primary }]}>{t('widgetDate')}</Text>
                 <Text style={[styles.toggleDescription, { color: themeColors.text.secondary }]}>
-                  今日の日付と曜日を表示
+                  {t('widgetDateBody')}
                 </Text>
               </View>
               <Switch
@@ -371,9 +373,9 @@ const WidgetSettingsScreen: React.FC = () => {
             </View>
             <View style={[styles.toggleItem, { borderBottomColor: themeColors.border }]}>
               <View style={styles.toggleLabelContainer}>
-                <Text style={[styles.toggleLabel, { color: themeColors.text.primary }]}>日記の記入状態</Text>
+                <Text style={[styles.toggleLabel, { color: themeColors.text.primary }]}>{t('widgetDiary')}</Text>
                 <Text style={[styles.toggleDescription, { color: themeColors.text.secondary }]}>
-                  今日の日記を書いたか表示
+                  {t('widgetDiaryBody')}
                 </Text>
               </View>
               <Switch
@@ -388,9 +390,9 @@ const WidgetSettingsScreen: React.FC = () => {
             </View>
             <View style={styles.toggleItemLast}>
               <View style={styles.toggleLabelContainer}>
-                <Text style={[styles.toggleLabel, { color: themeColors.text.primary }]}>連続記録</Text>
+                <Text style={[styles.toggleLabel, { color: themeColors.text.primary }]}>{t('widgetStreak')}</Text>
                 <Text style={[styles.toggleDescription, { color: themeColors.text.secondary }]}>
-                  連続記録日数を表示
+                  {t('widgetStreakBody')}
                 </Text>
               </View>
               <Switch
@@ -413,7 +415,7 @@ const WidgetSettingsScreen: React.FC = () => {
             onPress={toggleHelp}
             activeOpacity={0.7}
           >
-            <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>ウィジェットの追加方法</Text>
+            <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>{t('widgetHelp')}</Text>
             <Ionicons
               name={isHelpExpanded ? 'chevron-up' : 'chevron-down'}
               size={18}
@@ -426,7 +428,7 @@ const WidgetSettingsScreen: React.FC = () => {
                 <View style={[styles.stepNumber, { backgroundColor: themeColors.primary }]}>
                   <Text style={[styles.stepNumberText, { color: themeColors.background }]}>1</Text>
                 </View>
-                <Text style={[styles.stepText, { color: themeColors.text.primary }]}>ホーム画面を長押しします</Text>
+                <Text style={[styles.stepText, { color: themeColors.text.primary }]}>{t('widgetHold')}</Text>
               </View>
               <View style={styles.stepItem}>
                 <View style={[styles.stepNumber, { backgroundColor: themeColors.primary }]}>
@@ -434,21 +436,21 @@ const WidgetSettingsScreen: React.FC = () => {
                 </View>
                 <Text style={[styles.stepText, { color: themeColors.text.primary }]}>
                   {Platform.OS === 'ios'
-                    ? '左上の「編集」→「ウィジェットを追加」をタップ'
-                    : '「ウィジェット」を選択'}
+                    ? t('widgetIOS')
+                    : t('widgetAndroid')}
                 </Text>
               </View>
               <View style={styles.stepItem}>
                 <View style={[styles.stepNumber, { backgroundColor: themeColors.primary }]}>
                   <Text style={[styles.stepNumberText, { color: themeColors.background }]}>3</Text>
                 </View>
-                <Text style={[styles.stepText, { color: themeColors.text.primary }]}>「PivotLog」を検索して選択</Text>
+                <Text style={[styles.stepText, { color: themeColors.text.primary }]}>{t('widgetSearch')}</Text>
               </View>
               <View style={styles.stepItem}>
                 <View style={[styles.stepNumber, { backgroundColor: themeColors.primary }]}>
                   <Text style={[styles.stepNumberText, { color: themeColors.background }]}>4</Text>
                 </View>
-                <Text style={[styles.stepText, { color: themeColors.text.primary }]}>好みのサイズを選んで追加</Text>
+                <Text style={[styles.stepText, { color: themeColors.text.primary }]}>{t('widgetAdd')}</Text>
               </View>
             </View>
           )}

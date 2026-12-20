@@ -136,3 +136,15 @@ test('生成の行の右側の状態文字（ready は空。行はどの状態�
   assert.equal(review.getGenerateStepDetail('insufficient', 2, 3), '記録が2/3日分');
   assert.equal(review.getGenerateStepDetail('free_used', 5, 3), '今月の無料分は使用済み');
 });
+
+test('English copy preserves weekend review state, counts and generation eligibility', () => {
+  const { en } = load('src/i18n/messages.ts');
+  const t = (key, params) => en[key].replace(/{{(\w+)}}/g, (_, name) => String(params[name]));
+  const input = { ...baseInput(), habits: { completed: 1, total: 2 } };
+  const steps = review.buildWeekendReviewSteps(input, t);
+  const state = ({ key, status }) => [key, status];
+  assert.deepEqual(steps.map(state), review.buildWeekendReviewSteps(input).map(state));
+  assert.equal(byKey(steps).habits.detail, '1/2 done');
+  assert.equal(review.getGenerateStepDetail('insufficient', 1, 3, t), '1/3 days');
+  assert.doesNotMatch(JSON.stringify(steps), /[ぁ-龥]/);
+});

@@ -1,3 +1,5 @@
+import { EN_WEEKDAYS } from '../../i18n/dates';
+import { useCopy } from '../../i18n';
 import React, { useMemo, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated } from 'react-native';
 import { useHorizontalSwipe } from '../../hooks/useHorizontalSwipe';
@@ -17,7 +19,7 @@ import { fonts, spacing, textBase, getColors } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 
 // 月曜始まり（記録一覧のカレンダー・週の目標・週次インサイトと同じ区切り）
-const WEEKDAYS = WEEKDAY_LABELS_FROM_MONDAY;
+
 const SUNDAY_COLOR = '#E57373';
 const SATURDAY_COLOR = '#64B5F6';
 /** 一部達成が絡む鎖の淡さ */
@@ -75,6 +77,8 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
     },
     ref
   ) => {
+    const { t, english, locale } = useCopy();
+    const WEEKDAYS = english ? EN_WEEKDAYS : WEEKDAY_LABELS_FROM_MONDAY;
     const { isDark } = useTheme();
     const themeColors = useMemo(() => getColors(isDark), [isDark]);
     const isMonthMode = mode === 'month';
@@ -196,8 +200,8 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
         level === 'none'
           ? ''
           : isFull
-            ? ` ${day.total}件すべて達成`
-            : ` ${day.total}件中${day.completed}件達成`;
+            ? (english ? ` All ${day.total} complete` : ` ${day.total}件すべて達成`)
+            : (english ? ` ${day.completed} of ${day.total} complete` : ` ${day.total}件中${day.completed}件達成`);
 
       return (
         <Pressable
@@ -206,7 +210,7 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
           onPress={() => onSelectDate(date)}
           accessibilityRole="button"
           accessibilityState={{ selected: isSelected }}
-          accessibilityLabel={`${monthNumber}月${dayNumber}日 ${WEEKDAYS[weekdayIndex]}曜日${isToday ? ' 今日' : ''}${achievementLabel}`}
+          accessibilityLabel={(english ? `${parsed?.toLocaleDateString(locale, { weekday: 'long', month: 'short', day: 'numeric' })}${isToday ? ' Today' : ''}${achievementLabel}` : `${monthNumber}月${dayNumber}日 ${WEEKDAYS[weekdayIndex]}曜日${isToday ? ' 今日' : ''}${achievementLabel}`)}
         >
           {!compact && <Text style={[styles.weekdayText, { color: weekdayColor }]}>{WEEKDAYS[weekdayIndex]}</Text>}
           <View style={[styles.circleRow, compact && styles.circleRowCompact]}>
@@ -316,8 +320,8 @@ const HabitCalendar = forwardRef<HabitCalendarHandle, HabitCalendarProps>(
         {/* 下段: 今日以外を見ているときだけ「今日に戻る」を右寄せで出す */}
         {!isViewingToday && (
           <View style={styles.footerRow}>
-            <Pressable onPress={onGoToToday} hitSlop={8} accessibilityRole="button" accessibilityLabel="今日に戻る">
-              <Text style={[styles.todayLink, { color: themeColors.primary }]}>今日に戻る</Text>
+            <Pressable onPress={onGoToToday} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('habitReturn')}>
+              <Text style={[styles.todayLink, { color: themeColors.primary }]}>{t('habitReturn')}</Text>
             </Pressable>
           </View>
         )}

@@ -1,3 +1,4 @@
+import { translate as t, useCopy } from '../i18n';
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { Animated, Alert } from 'react-native';
 import type { AIReflectionData, AIReflectionState } from '../types/aiReflection';
@@ -65,6 +66,7 @@ export const useAIReflection = ({
   onLimitReached,
   onUpgrade,
 }: UseAIReflectionProps): UseAIReflectionReturn => {
+  const { t } = useCopy();
   const { isPremium } = useSubscription();
 
   // Contextから状態と関数を取得
@@ -80,7 +82,13 @@ export const useAIReflection = ({
   const [reflection, setReflection] = useState<AIReflectionData | null>(null);
   const [lastLimitReason, setLastLimitReason] = useState<UsageLimitReason | null>(null);
   const [localError, setLocalError] = useState<boolean>(false);
-  const [reflectionError, setReflectionError] = useState<ReflectionError | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const reflectionError: ReflectionError | null = errorCode ? {
+    code: errorCode,
+    message: t(errorCode === 'MODEL_SAFETY_BLOCKED' ? 'aiSafety'
+      : errorCode === 'AI_SERVICE_UNAVAILABLE' ? 'aiUnavailable' : 'aiTryLater'),
+    retryable: errorCode !== 'MODEL_SAFETY_BLOCKED',
+  } : null;
   const [fadeAnim] = useState(() => new Animated.Value(0));
 
   // Contextから現在の生成状態を取得
@@ -102,7 +110,7 @@ export const useAIReflection = ({
     setReflection(null);
     setLastLimitReason(null);
     setLocalError(false);
-    setReflectionError(null);
+    setErrorCode(null);
     fadeAnim.setValue(0);
   }, [fadeAnim]);
 
@@ -110,7 +118,7 @@ export const useAIReflection = ({
   const showReflection = useCallback((data: AIReflectionData) => {
     setReflection(data);
     setLocalError(false);
-    setReflectionError(null);
+    setErrorCode(null);
     fadeAnim.setValue(1); // 保存済みは即座に表示
   }, [fadeAnim]);
 
@@ -203,25 +211,7 @@ export const useAIReflection = ({
         });
       } else if (error) {
         setLocalError(true);
-        if (error === 'MODEL_SAFETY_BLOCKED') {
-          setReflectionError({
-            code: 'MODEL_SAFETY_BLOCKED',
-            message: '安全性フィルタにより生成できませんでした。日記の内容を変更してお試しください。',
-            retryable: false,
-          });
-        } else if (error === 'AI_SERVICE_UNAVAILABLE') {
-          setReflectionError({
-            code: 'AI_SERVICE_UNAVAILABLE',
-            message: 'ただいまAI機能をご利用いただけません。時間をおいてもう一度お試しください。',
-            retryable: true,
-          });
-        } else {
-          setReflectionError({
-            code: error,
-            message: '生成に失敗しました。もう一度お試しください。',
-            retryable: true,
-          });
-        }
+        setErrorCode(error);
       }
     });
 
@@ -232,7 +222,7 @@ export const useAIReflection = ({
   const getReflection = useCallback(async () => {
     fadeAnim.setValue(0);
     setLocalError(false);
-    setReflectionError(null);
+    setErrorCode(null);
     setLastLimitReason(null);
 
     try {
@@ -285,7 +275,7 @@ export const useAIReflection = ({
 
 interface ShowLimitAlertOptions {
   monthlyLimit?: number;
-  featureName?: string;
+  weekly?: boolean;
   onUpgrade?: () => void;
 }
 
@@ -296,44 +286,43 @@ export function showLimitAlert(
   limitReason: UsageLimitReason,
   options: ShowLimitAlertOptions = {},
 ): void {
-  const { monthlyLimit, featureName = 'AIふりかえり', onUpgrade } = options;
+  const { monthlyLimit, weekly, onUpgrade } = options;
+  const feature = t(weekly ? 'aiFeatureWeekly' : 'aiFeatureDaily');
   const buttons: { text: string; style?: 'cancel' | 'default' | 'destructive'; onPress?: () => void }[] = [
-    { text: '閉じる', style: 'cancel' },
+    { text: t('close'), style: 'cancel' },
   ];
   if (onUpgrade) {
-    buttons.push({ text: 'プレミアムを見る', onPress: onUpgrade });
+    buttons.push({ text: t('notePremium'), onPress: onUpgrade });
   }
 
   switch (limitReason) {
     case 'MONTHLY_LIMIT_REACHED':
       Alert.alert(
-        '今月の利用上限に達しました',
+        t('aiMonthLimit'),
         monthlyLimit != null
-          ? `無料プランでは月${monthlyLimit}回まで${featureName}機能をご利用いただけます。プレミアムでは月の無料枠を超えてご利用いただけます。`
-          : `${featureName}の今月の利用上限に達しました。`,
+          ? t('aiMonthLimitBody', { n: monthlyLimit, feature })
+          : t('aiMonthlyEnd', { feature }),
         buttons,
       );
       break;
 
     case 'REGENERATE_NOT_ALLOWED':
       Alert.alert(
-        '再生成はプレミアム機能です',
-        featureName === 'AIふりかえり'
-          ? '無料プランでは同じ日記のAIふりかえりを再生成することはできません。'
-          : `無料プランでは${featureName}の再生成はご利用いただけません。`,
+        t('aiRegenerate'),
+        t(weekly ? 'aiRegenWeekly' : 'aiRegenDaily'),
         buttons,
       );
       break;
 
     case 'DAILY_LIMIT_REACHED':
       Alert.alert(
-        '本日の利用上限に達しました',
-        '明日以降に再度お試しください。',
-        [{ text: '閉じる', style: 'cancel' }],
+        t('aiDayLimit'),
+        t('aiDayLimitBody'),
+        [{ text: t('close'), style: 'cancel' }],
       );
       break;
 
     default:
-      Alert.alert('エラー', 'AIの生成に失敗しました。もう一度お試しください。');
+      Alert.alert(t('genericError'), t('aiTryLater'));
   }
 }

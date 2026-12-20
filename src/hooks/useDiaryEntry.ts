@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   saveDiaryEntry,
@@ -8,7 +9,7 @@ import {
   loadUserSettings,
 } from '../utils/storage';
 import { calculateStreakFromEntries } from '../utils/streakCalculator';
-import { PLACEHOLDERS, ENCOURAGEMENT_MESSAGES, getDailyElement } from '../constants/diaryEntry';
+import { getDiaryPrompts } from '../constants/diaryEntry';
 import { getEffectiveToday } from '../utils/dateUtils';
 import { cancelTodayReminderAndReschedule, clearBadge } from '../services/notification';
 import { getCurrentUser, logAnalyticsEvent } from '../services/firebase';
@@ -84,12 +85,8 @@ export const useDiaryEntry = (
     onFormStateChangeRef.current = onFormStateChange;
   }, [onFormStateChange]);
 
-  const encouragement = useMemo(() => getDailyElement(ENCOURAGEMENT_MESSAGES, new Date()), []);
-  const placeholders = useMemo(() => ({
-    goodTime: getDailyElement(PLACEHOLDERS.goodTime, new Date(), 0),
-    wastedTime: getDailyElement(PLACEHOLDERS.wastedTime, new Date(), 1),
-    tomorrow: getDailyElement(PLACEHOLDERS.tomorrow, new Date(), 2),
-  }), []);
+  const { english } = useCopy();
+  const { encouragement, placeholders } = useMemo(() => getDiaryPrompts(new Date(), english), [english]);
 
   const progress = useMemo(() => {
     let count = 0;

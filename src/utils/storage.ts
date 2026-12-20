@@ -640,6 +640,7 @@ const removeDiary = async (id: string): Promise<void> => {
 };
 
 // 削除するアカウントのキーを明示する。旧共有キューと別ユーザーのデータは残す。
+// 表示言語（@pivot_log_language）も残す。消すと次の起動で既存端末とみなされ、英語の人に日本語が出る。
 export const clearAllLocalUserData = async (uid: string): Promise<void> => {
   await clearWeeklyGoals(uid);
   const keys = [

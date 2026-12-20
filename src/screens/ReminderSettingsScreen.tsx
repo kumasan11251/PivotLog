@@ -1,3 +1,4 @@
+import { translate, useCopy } from '../i18n';
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   View,
@@ -84,6 +85,7 @@ const TimePickerItem: React.FC<TimePickerItemProps> = ({
 
 const ReminderSettingsScreen: React.FC = () => {
   const navigation = useNavigation<ReminderSettingsScreenNavigationProp>();
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const [isLoading, setIsLoading] = useState(true);
@@ -114,7 +116,7 @@ const ReminderSettingsScreen: React.FC = () => {
       setOriginalValues(settings);
     } catch (error) {
       console.error('リマインダー設定の読み込みに失敗:', error);
-      Alert.alert('エラー', '設定の読み込みに失敗しました');
+      Alert.alert(translate('genericError'), translate('reminderLoad'));
     } finally {
       setIsLoading(false);
     }
@@ -157,7 +159,7 @@ const ReminderSettingsScreen: React.FC = () => {
       if (enabled) {
         // 再スケジュールで既存の通知を組み直す
         // （引用OFFに変えた場合、スケジュール済みの引用入り通知もここで消える）
-        await scheduleDailyReminder(hour, minute);
+        if (!await scheduleDailyReminder(hour, minute)) throw new Error('Reminder scheduling failed');
       } else {
         await cancelDailyReminder();
       }
@@ -165,7 +167,7 @@ const ReminderSettingsScreen: React.FC = () => {
       navigation.goBack();
     } catch (error) {
       console.error('保存エラー:', error);
-      Alert.alert('エラー', '設定の保存に失敗しました。もう一度お試しください。');
+      Alert.alert(t('genericError'), t('reminderSave'));
     } finally {
       setIsSaving(false);
     }
@@ -174,11 +176,11 @@ const ReminderSettingsScreen: React.FC = () => {
   const handleCancel = () => {
     if (hasChanges) {
       Alert.alert(
-        '変更を破棄',
-        '変更内容が保存されていません。破棄してもよろしいですか？',
+        t('reminderDiscard'),
+        t('reminderConfirm'),
         [
-          { text: 'キャンセル', style: 'cancel' },
-          { text: '破棄', style: 'destructive', onPress: () => navigation.goBack() },
+          { text: t('cancel'), style: 'cancel' },
+          { text: t('reminderDiscardAction'), style: 'destructive', onPress: () => navigation.goBack() },
         ]
       );
     } else {
@@ -194,12 +196,12 @@ const ReminderSettingsScreen: React.FC = () => {
       const granted = await requestNotificationPermissions();
       if (!granted) {
         Alert.alert(
-          '通知の許可が必要です',
-          'リマインダーを受け取るには、通知の許可が必要です。設定アプリから許可してください。',
+          t('reminderPermission'),
+          t('reminderPermissionBody'),
           [
-            { text: 'キャンセル', style: 'cancel' },
+            { text: t('cancel'), style: 'cancel' },
             {
-              text: '設定を開く',
+              text: t('reminderOpen'),
               onPress: openNotificationSettings,
             },
           ]
@@ -251,7 +253,7 @@ const ReminderSettingsScreen: React.FC = () => {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top', 'left', 'right']}>
         <ScreenHeader
-          title="リマインダー"
+          title={t('reminder')}
           leftAction={{
             type: 'backIcon',
             onPress: handleCancel,
@@ -267,14 +269,14 @@ const ReminderSettingsScreen: React.FC = () => {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['top', 'left', 'right']}>
       <ScreenHeader
-        title="リマインダー"
+        title={t('reminder')}
         leftAction={{
           type: 'backIcon',
           onPress: handleCancel,
         }}
         rightAction={{
           type: 'text',
-          label: isSaving ? '保存中...' : '保存',
+          label: isSaving ? t('saving') : t('save'),
           onPress: handleSave,
           color: hasChanges ? themeColors.primary : themeColors.text.secondary,
         }}
@@ -293,11 +295,11 @@ const ReminderSettingsScreen: React.FC = () => {
                 <View style={styles.toggleLabelRow}>
                   <Ionicons name="notifications-outline" size={22} color={themeColors.primary} />
                   <Text style={[styles.toggleLabel, { color: themeColors.text.primary }]}>
-                    毎日のリマインダー
+                    {t('reminderDaily')}
                   </Text>
                 </View>
                 <Text style={[styles.toggleDescription, { color: themeColors.text.secondary }]}>
-                  設定した時刻に振り返りを促す通知を受け取る
+                  {t('reminderDailyHelp')}
                 </Text>
               </View>
               <Switch
@@ -315,7 +317,7 @@ const ReminderSettingsScreen: React.FC = () => {
           <>
             {/* 現在の設定時刻 */}
             <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>通知時刻</Text>
+              <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>{t('reminderTime')}</Text>
               <TouchableOpacity
                 style={[styles.timeDisplayCard, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}
                 onPress={() => setShowTimePicker(!showTimePicker)}
@@ -326,7 +328,7 @@ const ReminderSettingsScreen: React.FC = () => {
                     {formatTime(hour, minute)}
                   </Text>
                   <Text style={[styles.timeDisplaySubtext, { color: themeColors.text.secondary }]}>
-                    毎日この時刻に通知
+                    {t('reminderEveryDay')}
                   </Text>
                 </View>
                 <Ionicons
@@ -342,7 +344,7 @@ const ReminderSettingsScreen: React.FC = () => {
               <>
                 {/* 時間選択 */}
                 <View style={styles.section}>
-                  <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>時</Text>
+                  <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>{t('reminderHour')}</Text>
                   <View style={styles.pickerGrid}>
                     {HOUR_OPTIONS.map((h) => (
                       <TimePickerItem
@@ -350,7 +352,7 @@ const ReminderSettingsScreen: React.FC = () => {
                         value={h}
                         isSelected={hour === h}
                         onPress={() => handleHourSelect(h)}
-                        suffix="時"
+                        suffix={english ? '' : t('reminderHour')}
                         themeColors={themeColors}
                       />
                     ))}
@@ -359,7 +361,7 @@ const ReminderSettingsScreen: React.FC = () => {
 
                 {/* 分選択 */}
                 <View style={styles.section}>
-                  <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>分</Text>
+                  <Text style={[styles.sectionTitle, { color: themeColors.text.secondary }]}>{t('reminderMinute')}</Text>
                   <View style={styles.pickerGrid}>
                     {MINUTE_OPTIONS.map((m) => (
                       <TimePickerItem
@@ -367,7 +369,7 @@ const ReminderSettingsScreen: React.FC = () => {
                         value={m}
                         isSelected={minute === m}
                         onPress={() => handleMinuteSelect(m)}
-                        suffix="分"
+                        suffix={english ? '' : t('reminderMinute')}
                         themeColors={themeColors}
                         displayValue={m.toString().padStart(2, '0')}
                       />
@@ -385,11 +387,11 @@ const ReminderSettingsScreen: React.FC = () => {
                     <View style={styles.toggleLabelRow}>
                       <Ionicons name="chatbubble-ellipses-outline" size={22} color={themeColors.primary} />
                       <Text style={[styles.toggleLabel, { color: themeColors.text.primary }]}>
-                        昨日の言葉を通知に表示
+                        {t('reminderQuote')}
                       </Text>
                     </View>
                     <Text style={[styles.toggleDescription, { color: themeColors.text.secondary }]}>
-                      前日に書いた「明日、大切にしたいこと」の一部が通知（ロック画面）に表示されます
+                      {t('reminderPrivacy')}
                     </Text>
                   </View>
                   <Switch
@@ -412,10 +414,9 @@ const ReminderSettingsScreen: React.FC = () => {
           <View style={[styles.infoCard, { backgroundColor: `${themeColors.primary}08`, borderColor: `${themeColors.primary}20` }]}>
             <Ionicons name="information-circle-outline" size={20} color={themeColors.primary} />
             <View style={styles.infoContent}>
-              <Text style={[styles.infoTitle, { color: themeColors.text.primary }]}>習慣化のコツ</Text>
+              <Text style={[styles.infoTitle, { color: themeColors.text.primary }]}>{t('reminderTip')}</Text>
               <Text style={[styles.infoText, { color: themeColors.text.secondary }]}>
-                毎日同じ時間にリマインダーを受け取ることで、振り返りが習慣になりやすくなります。
-                就寝前や夕食後など、リラックスできる時間帯がおすすめです。
+                {t('reminderAdvice')}
               </Text>
             </View>
           </View>

@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 /**
  * LifeNoteListScreen - 人生ノートの1冊（気づき／やりたいこと）の中身（設計: plans/notes-feature-design.md）
  *
@@ -28,7 +29,6 @@ import { useLifeNotes } from '../hooks/useLifeNotes';
 import { logAnalyticsEvent } from '../services/firebase/analytics';
 import { getNoteQuota, sortNotesForDisplay } from '../utils/lifeNotes';
 import { loadInsightPerspectiveState, setInsightPerspectiveEnabled } from '../utils/insightPerspectiveStorage';
-import { NOTE_EMPTY_EXAMPLES, NOTE_KIND_LABELS } from '../constants/lifeNotes';
 import type { LifeNoteListScreenNavigationProp, RootStackParamList } from '../types/navigation';
 import type { Note } from '../types/note';
 import { getColors, fonts, spacing, textBase } from '../theme';
@@ -40,6 +40,7 @@ type LifeNoteListRoute = RouteProp<RootStackParamList, 'LifeNoteList'>;
 const LifeNoteListScreen: React.FC = () => {
   const navigation = useNavigation<LifeNoteListScreenNavigationProp>();
   const { kind } = useRoute<LifeNoteListRoute>().params;
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   const { isPremium, isLoading: isSubscriptionLoading } = useSubscription();
@@ -72,8 +73,8 @@ const LifeNoteListScreen: React.FC = () => {
     logAnalyticsEvent('insight_perspective_toggled', { enabled: value ? 1 : 0, locked: 0 });
   };
 
-  const label = NOTE_KIND_LABELS[kind];
-  const emptyExample = NOTE_EMPTY_EXAMPLES[kind];
+  const label = t(kind === 'wish' ? 'noteWishes' : 'noteInsights');
+  const emptyExample = t(kind === 'wish' ? 'noteWishExample' : 'noteInsightExample');
 
   const handleAdd = () => {
     if (!quota.canAdd) {
@@ -98,7 +99,7 @@ const LifeNoteListScreen: React.FC = () => {
       setEditingNote(undefined);
       return true;
     } catch {
-      Alert.alert('変更を保存できませんでした', '入力内容は残っています。端末の空き容量を確認して、もう一度お試しください。');
+      Alert.alert(t('noteSaveError'), t('noteSaveHelp'));
       return false;
     } finally {
       savingRef.current = false;
@@ -109,7 +110,7 @@ const LifeNoteListScreen: React.FC = () => {
   const handleSubmit = async ({ input, targetAge, doneAt, nextStep, steps, cover }: NoteEditorResult) => {
     const note = editingNote;
     if (!note && !quota.canAdd) {
-      Alert.alert('無料枠がいっぱいです', '保存済みのノートが増えたため追加できません。入力内容はこの画面に残っています。');
+      Alert.alert(t('noteAtLimit'), t('noteAtLimitHelp'));
       return false;
     }
     return persist(async () => {
@@ -151,8 +152,8 @@ const LifeNoteListScreen: React.FC = () => {
         {quota.limit !== null && (
           <Text style={[styles.quotaText, { color: themeColors.text.secondary }]}>
             {quota.count > quota.limit
-              ? `保存済み ${quota.count}件（無料枠は${quota.limit}件）`
-              : `無料枠  ${quota.count} / ${quota.limit}件`}
+              ? (english ? `Saved: ${quota.count} (free limit: ${quota.limit})` : `保存済み ${quota.count}件（無料枠は${quota.limit}件）`)
+              : (english ? `Free plan: ${quota.count} / ${quota.limit}` : `無料枠  ${quota.count} / ${quota.limit}件`)}
           </Text>
         )}
 
@@ -165,13 +166,13 @@ const LifeNoteListScreen: React.FC = () => {
           <View style={[styles.perspectiveRow, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
             <View style={styles.perspectiveText}>
               <View style={styles.perspectiveTitleRow}>
-                <Text style={[styles.perspectiveTitle, { color: themeColors.text.primary }]}>今日の視点に出す</Text>
+                <Text style={[styles.perspectiveTitle, { color: themeColors.text.primary }]}>{t('notePerspective')}</Text>
                 {!isPremium && !isSubscriptionLoading && (
                   <Ionicons name="lock-closed-outline" size={14} color={themeColors.text.secondary} />
                 )}
               </View>
               <Text style={[styles.perspectiveSub, { color: themeColors.text.secondary }]}>
-                書いた気づきから毎日ひとつを、ホームの「今日の視点」に出します
+                {t('notePerspectiveHelp')}
               </Text>
             </View>
             <Switch
@@ -180,7 +181,7 @@ const LifeNoteListScreen: React.FC = () => {
               onValueChange={handleTogglePerspective}
               trackColor={{ false: themeColors.border, true: themeColors.primary }}
               thumbColor="#FFFFFF"
-              accessibilityLabel="気づきを今日の視点に出す"
+              accessibilityLabel={t('notePerspectiveA11y')}
             />
           </View>
         )}
@@ -188,8 +189,8 @@ const LifeNoteListScreen: React.FC = () => {
         {!isLoading && visibleNotes.length === 0 && (
           <View style={styles.empty}>
             {/* 入力欄に見えないよう、枠を付けずに文字だけで例を出す */}
-            <Text style={[styles.exampleLabel, { color: themeColors.text.secondary }]}>たとえば</Text>
-            <Text style={[styles.exampleText, { color: themeColors.text.secondary }]}>「{emptyExample}」</Text>
+            <Text style={[styles.exampleLabel, { color: themeColors.text.secondary }]}>{t('noteExample')}</Text>
+            <Text style={[styles.exampleText, { color: themeColors.text.secondary }]}>{english ? `“${emptyExample}”` : `「${emptyExample}」`}</Text>
           </View>
         )}
 
@@ -248,7 +249,7 @@ const LifeNoteListScreen: React.FC = () => {
           onPress={handleAdd}
           activeOpacity={0.85}
           accessibilityRole="button"
-          accessibilityLabel={`${label}を書く`}
+          accessibilityLabel={(english ? `Add a note` : `${label}を書く`)}
         >
           <Ionicons name="add" size={34} color={themeColors.text.inverse} />
         </TouchableOpacity>

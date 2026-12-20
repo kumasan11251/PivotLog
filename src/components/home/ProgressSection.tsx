@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useMemo } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
 import ProgressBar from './ProgressBar';
@@ -46,6 +47,7 @@ const ProgressSection: React.FC<ProgressSectionProps> = ({
   contentOpacity,
   overlay,
 }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
 
@@ -87,7 +89,7 @@ const ProgressSection: React.FC<ProgressSectionProps> = ({
   return (
     <View style={[styles.container, { backgroundColor: themeColors.card, borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0, 0, 0, 0.04)' }]}>
       <SectionHeader
-        title="人生の進捗"
+        title={t('progress')}
         onToggle={onToggleMode}
         icon="sprout"
       />

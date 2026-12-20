@@ -85,7 +85,27 @@ export const getLifeNotePreviewKind = (source: PaywallSource) => {
 };
 
 // 割引が取得できなかった場合、通常価格に半額の見出しを出さない。
-export const getPaywallHeroCopy = (source: PaywallSource, hasWelcomeOffer = false): PaywallHeroCopy => {
+const englishHeroes: Record<NonNullable<PaywallSource>, PaywallHeroCopy> = {
+  settings: { title: 'Make time for what matters', subtitle: 'Look back on your journal and choose your next step in Life Notes.' },
+  welcome_offer: { title: 'Get your first year at half price', subtitle: 'Add photos, reflect with AI every day and keep unlimited Life Notes.' },
+  limit_reached: { title: 'Reflect on today’s entry', subtitle: `You’ve used all ${freeMonthlyReflectionLimit} free reflections this month. Get daily reflections with Premium.` },
+  regenerate: { title: 'See your day from another angle', subtitle: 'Ask AI to take a fresh look at the same entry.' },
+  weekly_insight: { title: 'Choose a step for next week', subtitle: `AI suggests a next step based on your entries. Free monthly limit: ${freeWeeklyInsightLimit}. Premium includes every week.` },
+  weekly_insight_teaser: { title: 'Look back on your week', subtitle: 'Let AI help you notice patterns and plan a small step for next week.' },
+  monthly_insight: { title: 'What changed this month?', subtitle: 'See how small changes add up as AI brings your month of entries together.' },
+  monthly_insight_teaser: { title: 'See your month as a story', subtitle: 'Look back on your journal from the beginning of the month to the end.' },
+  diary_photo: { title: 'Remember the view', subtitle: 'Add one photo per day to your journal, from your camera or photo library.' },
+  note_cover: { title: 'Put a picture to your wish', subtitle: 'Choose a cover photo to remind you what you’re working toward.' },
+  insight_perspective: { title: 'Rediscover your own ideas', subtitle: 'Turn on Today’s perspective to see one of your insights on Home each day.' },
+  wish_limit: { title: 'Make room for more wishes', subtitle: 'Add as many wishes as you like, each with its own photo.' },
+  notes_limit: { title: 'Keep every insight', subtitle: 'Save unlimited insights and revisit one each day in Today’s perspective.' },
+};
+
+export const getPaywallHeroCopy = (source: PaywallSource, hasWelcomeOffer = false, english = false): PaywallHeroCopy => {
+  if (english) {
+    const general = !source || source === 'settings' || source === 'welcome_offer';
+    return englishHeroes[general ? (hasWelcomeOffer ? 'welcome_offer' : 'settings') : source];
+  }
   if (!source || source === 'settings' || source === 'welcome_offer') {
     return hasWelcomeOffer ? HERO_BY_SOURCE.welcome_offer : DEFAULT_HERO;
   }
@@ -127,4 +147,16 @@ export const PAYWALL_COMPARISON_ROWS: PaywallComparisonRow[] = [
   { key: 'cover', label: '叶えたいことの表紙写真', free: '—', premium: '追加可能' },
   { key: 'perspective', label: '気づきを今日の視点に', free: '—', premium: '毎日1件' },
   { key: 'photo', label: '今日の1枚（写真）', free: '—', premium: '毎日1枚' },
+];
+
+
+export const EN_COMPARISON_ROWS: PaywallComparisonRow[] = [
+  { key: 'reflection', label: 'Daily reflection', free: `${freeMonthlyReflectionLimit}/month`, premium: 'Daily' },
+  { key: 'regenerate', label: 'Another perspective', free: '—', premium: 'Regenerate' },
+  { key: 'weekly', label: 'Weekly reflection', free: `${freeWeeklyInsightLimit}/month`, premium: 'Weekly' },
+  { key: 'monthly', label: 'Monthly reflection', free: '—', premium: 'Monthly' },
+  { key: 'notes', label: 'Wishes and insights', free: `${FREE_NOTE_LIMITS.insight} each`, premium: 'Unlimited' },
+  { key: 'cover', label: 'Wish cover photos', free: '—', premium: 'Included' },
+  { key: 'perspective', label: 'Your insights on Home', free: '—', premium: '1/day' },
+  { key: 'photo', label: 'Journal photos', free: '—', premium: '1/day' },
 ];

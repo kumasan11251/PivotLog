@@ -1,3 +1,4 @@
+import { ja } from '../i18n/messages';
 /**
  * 週末のふりかえり（日曜のホームに出すステップカード）の判定を集めた純粋関数。
  *
@@ -59,7 +60,9 @@ export interface WeekendReviewInput {
   viewedSteps: WeekendReviewStepKey[];
 }
 
-const formatCount = (count: { completed: number; total: number }) => `${count.completed}/${count.total} 完了`;
+type ReviewCopy = (key: keyof typeof ja, params?: Record<string, number>) => string;
+const japanese: ReviewCopy = (key, params) =>
+  ja[key].replace(/{{(\w+)}}/g, (_, name) => String(params?.[name]));
 
 /**
  * 「チェックする」系のステップの状態。
@@ -67,46 +70,47 @@ const formatCount = (count: { completed: number; total: number }) => `${count.co
  */
 const checklistStatus = (
   count: { completed: number; total: number },
-  viewed: boolean
+  viewed: boolean,
+  t: ReviewCopy
 ): { status: WeekendReviewStepStatus; detail: string } => {
   if (count.total === 0) return { status: 'none', detail: '' };
-  if (count.completed === count.total || viewed) return { status: 'done', detail: formatCount(count) };
-  return { status: 'todo', detail: formatCount(count) };
+  if (count.completed === count.total || viewed) return { status: 'done', detail: t('checkCount', count) };
+  return { status: 'todo', detail: t('checkCount', count) };
 };
 
 /** 5ステップの状態を組み立てる（表示順） */
-export const buildWeekendReviewSteps = (input: WeekendReviewInput): WeekendReviewStep[] => {
+export const buildWeekendReviewSteps = (input: WeekendReviewInput, t: ReviewCopy = japanese): WeekendReviewStep[] => {
   const viewed = new Set(input.viewedSteps);
-  const habits = checklistStatus(input.habits, viewed.has('habits'));
-  const goals = checklistStatus(input.weeklyGoals, viewed.has('weeklyGoals'));
+  const habits = checklistStatus(input.habits, viewed.has('habits'), t);
+  const goals = checklistStatus(input.weeklyGoals, viewed.has('weeklyGoals'), t);
 
   const nextWeek = ((): { status: WeekendReviewStepStatus; detail: string } => {
     const { goalCount, candidateCount, unresolvedCandidateCount } = input.nextWeek;
-    if (goalCount > 0) return { status: 'done', detail: `${goalCount}つ決めました` };
+    if (goalCount > 0) return { status: 'done', detail: t('pickedCount', { n: goalCount }) };
     if (input.hasInsight && candidateCount > 0 && unresolvedCandidateCount === 0) {
-      return { status: 'done', detail: '候補を選びました' };
+      return { status: 'done', detail: t('picked') };
     }
-    if (input.hasInsight && unresolvedCandidateCount > 0) return { status: 'todo', detail: `候補が${unresolvedCandidateCount}つ` };
-    if (input.hasInsight) return { status: 'todo', detail: 'ひとつからでも' };
-    return { status: 'todo', detail: '生成のあとで' };
+    if (input.hasInsight && unresolvedCandidateCount > 0) return { status: 'todo', detail: t('optionsCount', { n: unresolvedCandidateCount }) };
+    if (input.hasInsight) return { status: 'todo', detail: t('oneGoal') };
+    return { status: 'todo', detail: t('after') };
   })();
 
   return [
     {
       key: 'diary',
       status: input.hasDiaryEntry ? 'done' : 'todo',
-      title: '今日の日記を書く',
-      detail: input.hasDiaryEntry ? '書きました' : '',
+      title: t('writeToday'),
+      detail: input.hasDiaryEntry ? t('written') : '',
     },
-    { key: 'habits', status: habits.status, title: '今日の習慣をチェック', detail: habits.status === 'none' ? '項目なし' : habits.detail },
+    { key: 'habits', status: habits.status, title: t('checkHabits'), detail: habits.status === 'none' ? t('noItems') : habits.detail },
     {
       key: 'weeklyGoals',
       status: goals.status,
-      title: '今週の目標をチェック',
-      detail: goals.status === 'none' ? '目標なし' : goals.detail,
+      title: t('checkGoals'),
+      detail: goals.status === 'none' ? t('noGoals') : goals.detail,
     },
-    { key: 'generate', status: input.hasInsight ? 'done' : 'todo', title: '1週間をふりかえる', detail: input.hasInsight ? '生成しました' : '' },
-    { key: 'nextWeek', status: nextWeek.status, title: '来週の目標を決める', detail: nextWeek.detail },
+    { key: 'generate', status: input.hasInsight ? 'done' : 'todo', title: t('reviewWeek'), detail: input.hasInsight ? t('generated') : '' },
+    { key: 'nextWeek', status: nextWeek.status, title: t('planWeek'), detail: nextWeek.detail },
   ];
 };
 
@@ -148,16 +152,16 @@ export const getGenerateAvailability = (input: GenerateAvailabilityInput): Gener
  * 生成の行の右側に添える短い状態。行はどの状態でもタップで週間ふりかえり画面へ進める
  * （足りない・使い切ったときの説明と生成ボタンは、その画面がまとめて持つ）
  */
-export const getGenerateStepDetail = (availability: GenerateAvailability, entryCount: number, minEntries: number): string => {
+export const getGenerateStepDetail = (availability: GenerateAvailability, entryCount: number, minEntries: number, t: ReviewCopy = japanese): string => {
   switch (availability) {
     case 'done':
-      return '生成しました';
+      return t('generated');
     case 'generating':
-      return 'AIが読んでいます…';
+      return t('generating');
     case 'insufficient':
-      return `記録が${entryCount}/${minEntries}日分`;
+      return t('entryCount', { n: entryCount, min: minEntries });
     case 'free_used':
-      return '今月の無料分は使用済み';
+      return t('freeUsed');
     case 'ready':
       return '';
   }

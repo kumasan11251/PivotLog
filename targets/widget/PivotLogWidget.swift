@@ -65,6 +65,7 @@ struct WidgetDiaryTomorrow: Codable {
 }
 
 struct PivotLogWidgetData: Codable {
+    var language: String? = nil
     var birthday: String
     var targetLifespan: Int
     var lifeProgress: Double
@@ -173,7 +174,7 @@ enum WidgetDateHelpers {
 
     /// "5月23日(土)" 形式。dayStartHour=9 の 00:01〜08:59 は前日ラベルを維持するため
     /// referenceDate ではなく effectiveToday を format する。
-    static func todayDateLabel(referenceDate: Date, dayStartHour: Int) -> String {
+    static func todayDateLabel(referenceDate: Date, dayStartHour: Int, english: Bool = false) -> String {
         let calendar = jaCalendar
         let todayStr = effectiveToday(referenceDate: referenceDate, dayStartHour: dayStartHour)
         let parts = todayStr.split(separator: "-").map { Int($0) ?? 0 }
@@ -183,6 +184,13 @@ enum WidgetDateHelpers {
         comps.month = parts[1]
         comps.day = parts[2]
         guard let date = calendar.date(from: comps) else { return "" }
+        if english {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US")
+            formatter.timeZone = calendar.timeZone
+            formatter.dateFormat = "EEE, MMM d"
+            return formatter.string(from: date)
+        }
         let weekday = calendar.component(.weekday, from: date) // 1 = Sunday
         let weekdayIndex = max(0, min(6, weekday - 1))
         return "\(parts[1])月\(parts[2])日(\(weekdayLabels[weekdayIndex]))"
@@ -492,6 +500,15 @@ struct DiaryStatusIndicator: View {
 
 struct PivotLogWidgetEntryView: View {
     var entry: PivotLogProvider.Entry
+    private var english: Bool {
+        if let data = entry.widgetData { return data.language == "en" }
+        return Locale.preferredLanguages.first?.hasPrefix("ja") != true
+    }
+
+    private var journalStatus: String {
+        if english { return computedHasTodayEntry ? "Entry written" : "No entry yet" }
+        return computedHasTodayEntry ? "日記記入済み" : "日記未記入"
+    }
     @Environment(\.widgetFamily) var widgetFamily
     @Environment(\.colorScheme) var systemColorScheme
 
@@ -551,7 +568,7 @@ struct PivotLogWidgetEntryView: View {
     }
 
     var computedTodayDateLabel: String {
-        WidgetDateHelpers.todayDateLabel(referenceDate: entry.date, dayStartHour: dayStartHour)
+        WidgetDateHelpers.todayDateLabel(referenceDate: entry.date, dayStartHour: dayStartHour, english: english)
     }
 
     var computedHasTodayEntry: Bool {
@@ -726,7 +743,7 @@ struct PivotLogWidgetEntryView: View {
                     .font(.system(size: primarySize, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(primaryColor)
-                Text("日")
+                Text(english ? "d" : "日")
                     .font(.system(size: secondarySize * 0.7, weight: .medium))
                     .foregroundColor(textPrimaryColor)
             }
@@ -737,7 +754,7 @@ struct PivotLogWidgetEntryView: View {
                     .font(.system(size: primarySize, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(primaryColor)
-                Text("週")
+                Text(english ? "wk" : "週")
                     .font(.system(size: secondarySize * 0.7, weight: .medium))
                     .foregroundColor(textPrimaryColor)
             }
@@ -748,7 +765,7 @@ struct PivotLogWidgetEntryView: View {
                     .font(.system(size: primarySize, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(primaryColor)
-                Text("年")
+                Text(english ? "yr" : "年")
                     .font(.system(size: secondarySize * 0.7, weight: .medium))
                     .foregroundColor(textPrimaryColor)
             }
@@ -760,7 +777,7 @@ struct PivotLogWidgetEntryView: View {
                     .monospacedDigit()
                     .foregroundColor(primaryColor)
                     .minimumScaleFactor(0.8)
-                Text("年")
+                Text(english ? "yr" : "年")
                     .font(.system(size: secondarySize * 0.7, weight: .medium))
                     .foregroundColor(textPrimaryColor)
                 Text("\(yearsAndDays.days)")
@@ -768,7 +785,7 @@ struct PivotLogWidgetEntryView: View {
                     .monospacedDigit()
                     .foregroundColor(primaryColor)
                     .minimumScaleFactor(0.8)
-                Text("日")
+                Text(english ? "d" : "日")
                     .font(.system(size: secondarySize * 0.6, weight: .medium))
                     .foregroundColor(textPrimaryColor)
             }
@@ -793,15 +810,15 @@ struct PivotLogWidgetEntryView: View {
         let mode = data.countdownMode ?? "detailed"
         switch mode {
         case "daysOnly":
-            return lockScreenCountdownSegment(number: formatNumber(computedRemainingDays), unit: "日")
+            return lockScreenCountdownSegment(number: formatNumber(computedRemainingDays), unit: english ? "d" : "日")
         case "weeksOnly":
-            return lockScreenCountdownSegment(number: formatNumber(computedTotalWeeks), unit: "週")
+            return lockScreenCountdownSegment(number: formatNumber(computedTotalWeeks), unit: english ? "wk" : "週")
         case "yearsOnly":
-            return lockScreenCountdownSegment(number: "\(Int(computedRemainingYears))", unit: "年")
+            return lockScreenCountdownSegment(number: "\(Int(computedRemainingYears))", unit: english ? "yr" : "年")
         default:
             let yearsAndDays = computedRemainingYearsAndDays
-            return lockScreenCountdownSegment(number: "\(yearsAndDays.years)", unit: "年")
-                + lockScreenCountdownSegment(number: "\(yearsAndDays.days)", unit: "日")
+            return lockScreenCountdownSegment(number: "\(yearsAndDays.years)", unit: english ? "yr" : "年")
+                + lockScreenCountdownSegment(number: "\(yearsAndDays.days)", unit: english ? "d" : "日")
         }
     }
 
@@ -911,6 +928,7 @@ struct PivotLogWidgetEntryView: View {
                             primaryColor: primaryColor,
                             textSecondaryColor: textSecondaryColor
                         )
+                        .accessibilityLabel(Text(journalStatus))
                     }
                 }
             }
@@ -934,7 +952,7 @@ struct PivotLogWidgetEntryView: View {
                 HStack(spacing: 3) {
                     Text(computedStreakEmoji)
                         .font(.system(size: 12))
-                    Text("\(computedStreakDays)日連続")
+                    Text(english ? "\(computedStreakDays)-day streak" : "\(computedStreakDays)日連続")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(textEmphasisColor)
                 }
@@ -969,12 +987,13 @@ struct PivotLogWidgetEntryView: View {
                             primaryColor: primaryColor,
                             textSecondaryColor: textSecondaryColor
                         )
+                        .accessibilityLabel(Text(journalStatus))
                     }
                     if data.showStreak != false, computedStreakDays > 0 {
                         HStack(spacing: 3) {
                             Text(computedStreakEmoji)
                                 .font(.system(size: 13))
-                            Text("\(computedStreakDays)日連続")
+                            Text(english ? "\(computedStreakDays)-day streak" : "\(computedStreakDays)日連続")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(textEmphasisColor)
                         }
@@ -1061,7 +1080,7 @@ struct PivotLogWidgetEntryView: View {
                 .font(.system(size: 16, weight: .bold))
                 .foregroundColor(textPrimaryColor)
 
-            Text("アプリを開いて\n設定を完了してください")
+            Text(english ? "Open PivotLog to finish setup" : "アプリを開いて\n設定を完了してください")
                 .font(.system(size: 12))
                 .foregroundColor(textSecondaryColor)
                 .multilineTextAlignment(.center)
@@ -1077,7 +1096,7 @@ struct PivotLogWidgetEntryView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(.primary)
                 .lineLimit(1)
-            Text("アプリで設定してください")
+            Text(english ? "Set up in PivotLog" : "アプリで設定してください")
                 .font(.system(size: 12, weight: .regular))
                 .foregroundColor(.primary)
                 .lineLimit(2)
@@ -1096,7 +1115,7 @@ struct PivotLogWidget: Widget {
             PivotLogWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("PivotLog")
-        .description("残りの人生時間を表示します")
+        .description(Text(Locale.preferredLanguages.first?.hasPrefix("ja") == true ? "残りの人生時間を表示します" : "See the time to your target age."))
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
         .contentMarginsDisabled()
     }

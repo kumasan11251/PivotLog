@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useEffect, useMemo } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,6 +7,7 @@ import { getColors, fonts, spacing } from '../../theme';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
 
 export const OfflineBanner: React.FC = () => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const insets = useSafeAreaInsets();
@@ -36,7 +38,7 @@ export const OfflineBanner: React.FC = () => {
       ]}
       pointerEvents="none"
     >
-      <Text style={styles.text}>インターネットに接続されていません</Text>
+      <Text style={styles.text}>{t('offline')}</Text>
     </Animated.View>
   );
 };

@@ -9,7 +9,7 @@ export const useWeeklyGoals = (uid: string | null, week: string, isActive: boole
   const [previous, setPrevious] = useState<WeeklyGoals>(emptyWeeklyGoals);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<'goalsReadError' | 'goalsSaveError' | null>(null);
   const busy = useRef(false);
   const mounted = useRef(false);
   const generation = useRef(0);
@@ -24,7 +24,7 @@ export const useWeeklyGoals = (uid: string | null, week: string, isActive: boole
   }, [uid, week]);
   const refresh = useCallback(() => {
     void reload().catch(() => {
-      if (mounted.current) setError('週の目標を読み込めませんでした。再読み込みしてください。');
+      if (mounted.current) setError('goalsReadError');
     });
   }, [reload]);
   useEffect(() => {
@@ -50,7 +50,7 @@ export const useWeeklyGoals = (uid: string | null, week: string, isActive: boole
       void syncWeeklyGoals(uid).catch(() => {});
       return changed;
     } catch {
-      if (mounted.current) setError('保存できませんでした。入力内容を確認して、もう一度お試しください。');
+      if (mounted.current) setError('goalsSaveError');
       return false;
     } finally {
       busy.current = false;

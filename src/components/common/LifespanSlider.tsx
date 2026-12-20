@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useState, useMemo, useCallback, useRef } from 'react';
 import {
   View,
@@ -63,6 +64,7 @@ const LifespanSlider: React.FC<LifespanSliderProps> = ({
   currentAge,
   forceLightMode = false,
 }) => {
+  const { t, english } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(forceLightMode ? false : isDark), [isDark, forceLightMode]);
   const [sliderWidth, setSliderWidth] = useState(SLIDER_WIDTH);
@@ -149,14 +151,14 @@ const LifespanSlider: React.FC<LifespanSliderProps> = ({
       {/* 現在の値表示 */}
       <View style={styles.valueContainer}>
         <Text style={[styles.valueNumber, { color: themeColors.primary }]}>{value}</Text>
-        <Text style={[styles.valueUnit, { color: themeColors.text.secondary }]}>歳</Text>
+        <Text style={[styles.valueUnit, { color: themeColors.text.secondary }]}>{t('ageUnit')}</Text>
       </View>
 
       {/* 残り年数表示 */}
       <View style={[styles.remainingContainer, { backgroundColor: `${themeColors.primary}1a` }]}>
-        <Text style={[styles.remainingLabel, { color: themeColors.text.secondary }]}>残り約</Text>
+        <Text style={[styles.remainingLabel, { color: themeColors.text.secondary }]}>{t('remaining')}</Text>
         <Text style={[styles.remainingValue, { color: themeColors.primary }]}>{remainingYears}</Text>
-        <Text style={[styles.remainingUnit, { color: themeColors.text.secondary }]}>年</Text>
+        <Text style={[styles.remainingUnit, { color: themeColors.text.secondary }]}>{english ? (remainingYears === 1 ? 'year left' : 'years left') : t('yr')}</Text>
       </View>
 
       {/* スライダー */}
@@ -203,8 +205,8 @@ const LifespanSlider: React.FC<LifespanSliderProps> = ({
 
       {/* 最小・最大値ラベル */}
       <View style={styles.rangeLabels}>
-        <Text style={[styles.rangeLabel, { color: themeColors.text.secondary }]}>{minValue}歳</Text>
-        <Text style={[styles.rangeLabel, { color: themeColors.text.secondary }]}>{maxValue}歳</Text>
+        <Text style={[styles.rangeLabel, { color: themeColors.text.secondary }]}>{minValue}{english ? '' : '歳'}</Text>
+        <Text style={[styles.rangeLabel, { color: themeColors.text.secondary }]}>{maxValue}{english ? '' : '歳'}</Text>
       </View>
 
       {/* プリセットボタン */}
@@ -227,7 +229,7 @@ const LifespanSlider: React.FC<LifespanSliderProps> = ({
                 value === preset && { color: themeColors.text.inverse, fontFamily: fonts.family.bold },
               ]}
             >
-              {preset}歳
+              {preset}{english ? '' : '歳'}
             </Text>
           </TouchableOpacity>
         ))}

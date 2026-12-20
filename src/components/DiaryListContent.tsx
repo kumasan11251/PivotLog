@@ -1,3 +1,4 @@
+import { useCopy } from '../i18n';
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, StyleSheet, FlatList, ScrollView } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -36,6 +37,7 @@ interface DiaryListContentProps {
  */
 const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh, isActive = false }) => {
   const navigation = useNavigation<HomeScreenNavigationProp>();
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const { isPremium } = useSubscription();
@@ -192,7 +194,7 @@ const DiaryListContent: React.FC<DiaryListContentProps> = ({ shouldRefresh, isAc
   return (
     <View style={[styles.container, { backgroundColor: themeColors.background }]}>
       <ScreenHeader
-        title="記録一覧"
+        title={t('journalTitle')}
         rightAction={{
           type: 'settings',
           onPress: handleNavigateToSettings,

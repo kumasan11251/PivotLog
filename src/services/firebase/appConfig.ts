@@ -81,6 +81,8 @@ export const fetchAppVersionConfig = async (): Promise<AppVersionConfig | null> 
       ios,
       android,
       message: normalizeString(data.message),
+      messageEn: normalizeString(data.messageEn)?.trim() || undefined,
+      forcedMessageEn: normalizeString(data.forcedMessageEn)?.trim() || undefined,
       forcedMessage: normalizeString(data.forcedMessage),
       updatedAt: normalizeString(data.updatedAt),
     };

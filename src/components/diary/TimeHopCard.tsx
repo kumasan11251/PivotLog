@@ -1,3 +1,4 @@
+import { useCopy } from '../../i18n';
 import React, { useState, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,14 +10,14 @@ import type { TimeHop, TimeHopDistance } from '../../hooks/useTimeHop';
 interface TimeHopCardProps {
   /** 表示する過去エントリ。呼び出し側で null の場合は描画しないこと */
   timeHop: TimeHop;
-  /** 「この日の日記を読む」タップ時にその日付へ移動する */
+  /** 「この日を読む」タップ時にその日付へ移動する */
   onNavigateToDate: (dateString: string) => void;
 }
 
-const DISTANCE_LABELS: Record<TimeHopDistance, string> = {
-  week: '1週間前',
-  month: '1ヶ月前',
-  year: '1年前',
+const DISTANCE_LABELS: Record<TimeHopDistance, 'weekAgo' | 'monthAgo' | 'yearAgo'> = {
+  week: 'weekAgo',
+  month: 'monthAgo',
+  year: 'yearAgo',
 };
 
 // 抜粋の最大文字数（長文はぼかして本文への再会はタップ先に譲る）
@@ -30,6 +31,7 @@ const EXCERPT_MAX_LENGTH = 80;
  * - 展開でその日の記録に再会し、さらにタップでその日の日記へ移動できる
  */
 const TimeHopCard: React.FC<TimeHopCardProps> = ({ timeHop, onNavigateToDate }) => {
+  const { t } = useCopy();
   const { isDark } = useTheme();
   const themeColors = useMemo(() => getColors(isDark), [isDark]);
   // 別日付の表示では key（timeHop.dateString）でリマウントされるため、常に閉じた状態から始まる
@@ -43,7 +45,7 @@ const TimeHopCard: React.FC<TimeHopCardProps> = ({ timeHop, onNavigateToDate }) 
       : singleLine;
   }, [timeHop.entry]);
 
-  const distanceLabel = DISTANCE_LABELS[timeHop.distance];
+  const distanceLabel = t(DISTANCE_LABELS[timeHop.distance]);
 
   const handleToggle = () => {
     setExpanded((prev) => {
@@ -69,12 +71,12 @@ const TimeHopCard: React.FC<TimeHopCardProps> = ({ timeHop, onNavigateToDate }) 
         accessibilityRole="button"
         accessibilityLabel={
           expanded
-            ? `${distanceLabel}の今日の記録を閉じる`
-            : `${distanceLabel}の今日の記録を開く`
+            ? t('hideOld', { when: distanceLabel })
+            : t('showOld', { when: distanceLabel })
         }
       >
         <Text style={[styles.title, { color: themeColors.text.secondary }]}>
-          {distanceLabel}の今日、あなたはこう書いていました
+          {t('oldEntry', { when: distanceLabel })}
         </Text>
         <Ionicons
           name={expanded ? 'chevron-up' : 'chevron-down'}
@@ -88,12 +90,12 @@ const TimeHopCard: React.FC<TimeHopCardProps> = ({ timeHop, onNavigateToDate }) 
           onPress={() => onNavigateToDate(timeHop.dateString)}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="この日の日記へ移動"
+          accessibilityLabel={t('goOld')}
         >
           <Text style={[styles.body, { color: themeColors.text.primary }]}>{excerpt}</Text>
           <View style={styles.footer}>
             <Text style={[styles.footerText, { color: themeColors.primary }]}>
-              この日の日記を読む
+              {t('readOld')}
             </Text>
             <Ionicons name="chevron-forward" size={12} color={themeColors.primary} />
           </View>

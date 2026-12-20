@@ -1,3 +1,4 @@
+import { ja } from '../i18n/messages';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 /**
  * 写真を選ぶ・縮める・端末に置く・クラウドと同期する
@@ -114,13 +115,16 @@ const storeLocally = async (
   return { id, width: full.width, height: full.height, updatedAt: new Date().toISOString() };
 };
 
-const showPermissionAlert = (target: string) => {
+type PhotoTranslator = (key: keyof typeof ja) => string;
+const japanese: PhotoTranslator = key => ja[key];
+
+const showPermissionAlert = (t: PhotoTranslator) => {
   Alert.alert(
-    `${target}を使えません`,
-    `設定アプリで、PivotLog の${target}へのアクセスを許可してください。`,
+    t('cameraUnavailable'),
+    t('enableCamera'),
     [
-      { text: 'キャンセル', style: 'cancel' },
-      { text: '設定を開く', onPress: () => { void Linking.openSettings(); } },
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('openSettings'), onPress: () => { void Linking.openSettings(); } },
     ]
   );
 };
@@ -131,7 +135,8 @@ const showPermissionAlert = (target: string) => {
  */
 export const pickDiaryPhoto = async (
   source: DiaryPhotoSource,
-  album: PhotoAlbum = 'diary'
+  album: PhotoAlbum = 'diary',
+  t: PhotoTranslator = japanese
 ): Promise<DiaryPhoto | null> => {
   const owner = getCurrentUser()?.uid;
   const options: ImagePicker.ImagePickerOptions = {
@@ -144,7 +149,7 @@ export const pickDiaryPhoto = async (
   if (source === 'camera') {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      showPermissionAlert('カメラ');
+      showPermissionAlert(t);
       return null;
     }
     result = await ImagePicker.launchCameraAsync(options);
@@ -159,23 +164,24 @@ export const pickDiaryPhoto = async (
 /** 「写真を選ぶ」「写真を撮る」のシートを出し、選ばれたほうを返す */
 export const chooseDiaryPhotoSource = (
   title?: string,
-  message = 'その日の写真を1枚、日記に添えられます。'
+  message?: string,
+  t: PhotoTranslator = japanese
 ): Promise<DiaryPhotoSource | null> =>
   new Promise(resolve => {
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
-        { title, options: ['写真を選ぶ', '写真を撮る', 'キャンセル'], cancelButtonIndex: 2 },
+        { title, options: [t('selectPhoto'), t('takePhoto'), t('cancel')], cancelButtonIndex: 2 },
         index => resolve(index === 0 ? 'library' : index === 1 ? 'camera' : null)
       );
       return;
     }
     Alert.alert(
-      title ?? '今日の1枚',
-      message,
+      title ?? t('photo'),
+      message ?? t('photoHelp'),
       [
-        { text: '写真を選ぶ', onPress: () => resolve('library') },
-        { text: '写真を撮る', onPress: () => resolve('camera') },
-        { text: 'キャンセル', style: 'cancel', onPress: () => resolve(null) },
+        { text: t('selectPhoto'), onPress: () => resolve('library') },
+        { text: t('takePhoto'), onPress: () => resolve('camera') },
+        { text: t('cancel'), style: 'cancel', onPress: () => resolve(null) },
       ],
       { cancelable: true, onDismiss: () => resolve(null) }
     );

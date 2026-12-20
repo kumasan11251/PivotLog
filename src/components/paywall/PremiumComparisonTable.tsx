@@ -1,6 +1,7 @@
+import { useCopy } from '../../i18n';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { PAYWALL_COMPARISON_ROWS, type PaywallFeatureKey } from '../../constants/paywall';
+import { EN_COMPARISON_ROWS, PAYWALL_COMPARISON_ROWS, type PaywallFeatureKey } from '../../constants/paywall';
 import { fonts, spacing, textBase, getColors } from '../../theme';
 import { useTheme } from '../../contexts/ThemeContext';
 
@@ -11,11 +12,12 @@ import { useTheme } from '../../contexts/ThemeContext';
  * 無料の値とプレミアムの値を横に並べる。
  */
 export const PremiumComparisonTable = ({ feature }: { feature?: PaywallFeatureKey }) => {
+  const { english } = useCopy();
   const priority = feature && ['notes', 'cover', 'perspective'].includes(feature)
     ? [feature, 'notes', 'cover', 'perspective']
     : feature ? [feature] : [];
   const rank = (key: PaywallFeatureKey) => priority.includes(key) ? priority.indexOf(key) : priority.length;
-  const rows = [...PAYWALL_COMPARISON_ROWS].sort((a, b) => rank(a.key) - rank(b.key));
+  const rows = [...(english ? EN_COMPARISON_ROWS : PAYWALL_COMPARISON_ROWS)].sort((a, b) => rank(a.key) - rank(b.key));
   const { isDark } = useTheme();
   const themeColors = getColors(isDark);
   const accent = isDark ? themeColors.primary : '#47654F';
@@ -25,10 +27,10 @@ export const PremiumComparisonTable = ({ feature }: { feature?: PaywallFeatureKe
       <View style={[styles.row, styles.headerRow, { borderBottomColor: themeColors.border }]}>
         <View style={styles.labelCell} />
         <Text style={[styles.headerText, styles.freeCell, { color: themeColors.text.secondary }, textBase]}>
-          無料
+          {english ? 'Free' : '無料'}
         </Text>
         <Text style={[styles.headerText, styles.premiumCell, { color: accent }, textBase]}>
-          プレミアム
+          {english ? 'Premium' : 'プレミアム'}
         </Text>
       </View>
       {rows.map((row, index) => {
@@ -38,7 +40,7 @@ export const PremiumComparisonTable = ({ feature }: { feature?: PaywallFeatureKe
           <View
             key={row.key}
             accessible
-            accessibilityLabel={`${row.label}。無料は${isFreeUnavailable ? '利用できません' : row.free}、プレミアムは${row.premium}`}
+            accessibilityLabel={(english ? `${row.label}. Free: ${isFreeUnavailable ? 'Not included' : row.free}. Premium: ${row.premium}` : `${row.label}。無料は${isFreeUnavailable ? '利用できません' : row.free}、プレミアムは${row.premium}`)}
             style={[
               styles.row,
               row.key === feature && { backgroundColor: `${accent}10` },

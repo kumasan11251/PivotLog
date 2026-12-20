@@ -91,3 +91,10 @@ test('見出しの一行: 0日とは言わず、やさしく伝える', () => {
   assert.equal(formatHabitStreakLine({ current: 3, totalAchievedDays: 3 }), '3日つづいています');
   assert.equal(formatHabitStreakLine({ current: 3, totalAchievedDays: 8 }), '3日つづいています ・ これまで8日達成');
 });
+
+test('英語の連続達成表示は未達成の0日を出さず、累計1日を単数形にする', () => {
+  assert.equal(formatHabitStreakLine({ current: 0, totalAchievedDays: 0 }, true), null);
+  assert.equal(formatHabitStreakLine({ current: 0, totalAchievedDays: 1 }, true), 'Start again today · 1 day in total');
+  assert.equal(formatHabitStreakLine({ current: 1, totalAchievedDays: 1 }, true), '1-day streak');
+  assert.equal(formatHabitStreakLine({ current: 2, totalAchievedDays: 5 }, true), '2-day streak · 5 days in total');
+});
