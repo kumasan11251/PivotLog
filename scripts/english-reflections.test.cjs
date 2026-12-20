@@ -15,15 +15,20 @@ function load(name, mocks = {}) {
 
 const english = load('functions/src/englishReflections');
 const errors = load('src/utils/reflectionErrorCode');
+class HttpsError extends Error {
+  constructor(code, message, details) { super(message); this.code = code; this.details = details; }
+}
 let generation;
+let failure;
 const server = load('functions/src/index', {
   './englishReflections': english,
-  'firebase-functions/v2/https': { onCall: (_, fn) => fn },
+  'firebase-functions/v2/https': { onCall: (_, fn) => fn, HttpsError },
   'firebase-functions/params': { defineSecret: () => ({ value: () => '' }) },
   'firebase-admin/firestore': { getFirestore: () => ({}) },
   'firebase-admin/app': { getApps: () => [{}] },
   './llm': { hasLlmApiKey: () => true, generateJson: async req => {
     generation = req;
+    if (failure) throw failure;
     return { content: '{}', finishReason: 'STOP' };
   } },
   './wishStep': {}, './accountDeletion': {},
@@ -88,10 +93,27 @@ test('月次Callableの英語スキーマはdescriptionフィールドを保持�
   assert.match(legacy.summary, /2026年12月/);
 });
 
+test('月次はAIの停止（402）だけエラーで返し、それ以外の失敗は代替文を使う', async (t) => {
+  t.after(() => { failure = undefined; });
+  const entries = Array.from({ length: 10 }, (_, i) => ({ ...entry, date: '2026-12-' + String(i + 1).padStart(2, '0') }));
+  const data = { entries, currentAge: 30, remainingYears: 50, remainingDays: 18000, yearMonth: '2026-12',
+    monthStartDate: '2026-12-01', monthEndDate: '2026-12-31' };
+  for (const locale of [undefined, 'en']) {
+    const call = () => server.generateMonthlyInsight({ auth: { uid: 'fake' }, data: { ...data, locale } });
+    failure = new HttpsError('unavailable', 'stopped', { code: 'AI_SERVICE_UNAVAILABLE' });
+    await assert.rejects(call, error => errors.reflectionErrorCode(error) === 'AI_SERVICE_UNAVAILABLE');
+    failure = new Error('timeout');
+    assert.equal((await call()).modelVersion, 'fallback');
+  }
+});
+
 test('AIエラーは記録不足・上限・安全性を区別して生のエラーメッセージを隠す', () => {
-  for (const code of ['MONTHLY_LIMIT_REACHED', 'DAILY_LIMIT_REACHED', 'REGENERATE_NOT_ALLOWED', 'MODEL_SAFETY_BLOCKED']) {
+  for (const code of ['MONTHLY_LIMIT_REACHED', 'DAILY_LIMIT_REACHED', 'REGENERATE_NOT_ALLOWED', 'MODEL_SAFETY_BLOCKED', 'AI_SERVICE_UNAVAILABLE']) {
     assert.equal(errors.reflectionErrorCode({ details: { code } }), code);
   }
   assert.equal(errors.reflectionErrorCode(new Error('INSUFFICIENT_DATA')), 'INSUFFICIENT_DATA');
   assert.equal(errors.reflectionErrorCode(new Error('private')), 'AI_GENERATION_FAILED');
+  // AI側の停止（402）を通信環境のせいにしない
+  assert.equal(errors.reflectionErrorMessageKey('AI_SERVICE_UNAVAILABLE'), 'aiUnavailable');
+  assert.equal(errors.reflectionErrorMessageKey('AI_GENERATION_FAILED'), 'noteNetwork');
 });

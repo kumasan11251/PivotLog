@@ -1,4 +1,5 @@
 import { useCopy } from '../i18n';
+import { reflectionErrorMessageKey } from '../utils/reflectionErrorCode';
 /**
  * WeeklyInsightScreen - 週次インサイト詳細画面
  *
@@ -222,10 +223,7 @@ const WeeklyInsightScreen: React.FC = () => {
             {t('reflectionFailed')}
           </Text>
           <Text style={[styles.errorSubtext, { color: themeColors.text.secondary }]}>
-            {error === 'MONTHLY_LIMIT_REACHED' ? t('aiMonthLimit')
-              : error === 'REGENERATE_NOT_ALLOWED' ? t('aiRegenerate')
-              : error === 'DAILY_LIMIT_REACHED' ? t('aiDayLimit')
-              : error === 'MODEL_SAFETY_BLOCKED' ? t('aiSafety') : t('noteNetwork')}
+            {t(reflectionErrorMessageKey(error))}
           </Text>
           <TouchableOpacity
             style={[styles.retryButton, { backgroundColor: themeColors.primary }, isCheckingConsent && styles.buttonDisabled]}

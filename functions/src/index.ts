@@ -4781,6 +4781,10 @@ export const generateMonthlyInsight = onCall(
       return parsed;
     } catch (error) {
       console.error('[generateMonthlyInsight] Error:', error instanceof Error ? error.name : 'unknown');
+      // 402（課金停止）は定型文で埋めない（再生成のとき、保存済みのふりかえりが定型文で上書きされるため）
+      if (error instanceof HttpsError) {
+        throw error;
+      }
       return generateFallbackMonthlyInsight(data);
     }
   }
