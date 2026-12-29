@@ -98,7 +98,7 @@ export function EnglishLegalPage({ path }: { path: keyof typeof pages }) {
   return (
     <main lang="en" className="min-h-screen bg-canvas text-ink">
       <article className="mx-auto max-w-3xl px-gutter py-12">
-        <a href="/" className="font-display text-lg font-semibold">PivotLog</a>
+        <a href={SITE_PATHS.homeEn} className="font-display text-lg font-semibold">PivotLog</a>
         <h1 className="mt-10 font-display text-3xl font-semibold">{title}</h1>
         <p className="mt-3 text-sm text-muted">Japanese version updated {date} · <a href={path.slice(3)} lang="ja">日本語</a></p>
         <div className="mt-8 space-y-7 text-[15px] leading-8"><Content /></div>

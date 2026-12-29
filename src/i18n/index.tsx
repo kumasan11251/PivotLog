@@ -1,5 +1,4 @@
 import { requireOptionalNativeModule } from 'expo';
-import * as Updates from 'expo-updates';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, AppState, Pressable, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,7 +8,6 @@ import { formatLocale, readPreference, resolveLanguage, savePreference, type Pre
 import { setAnalyticsLanguage } from '../services/firebase/analytics';
 import { en, ja } from './messages';
 
-const enabled = __DEV__ || Updates.channel === 'preview';
 const i18n = createInstance();
 void i18n.use(initReactI18next).init({
   lng: 'ja', fallbackLng: 'ja', initAsync: false, showSupportNotice: false, interpolation: { escapeValue: false },
@@ -17,15 +15,12 @@ void i18n.use(initReactI18next).init({
 });
 
 function locales() {
-  if (enabled) {
-    // Metro reports a missing native module even inside try/catch on older clients.
-    if (requireOptionalNativeModule('ExpoLocalization')) {
-      return (require('expo-localization') as typeof import('expo-localization')).getLocales();
-    }
-    const languageTag = Intl.DateTimeFormat().resolvedOptions().locale;
-    return [{ languageTag, regionCode: languageTag.split('-')[1] }];
+  // Metro reports a missing native module even inside try/catch on older clients.
+  if (requireOptionalNativeModule('ExpoLocalization')) {
+    return (require('expo-localization') as typeof import('expo-localization')).getLocales();
   }
-  return [{ languageTag: 'ja', regionCode: 'JP' }];
+  const languageTag = Intl.DateTimeFormat().resolvedOptions().locale;
+  return [{ languageTag, regionCode: languageTag.split('-')[1] }];
 }
 
 let preference: Preference = 'ja';
@@ -40,11 +35,10 @@ async function applyLanguage(newInstall = false) {
 }
 
 export function useLanguageReady() {
-  const [ready, setReady] = useState(!enabled);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (!enabled) return;
     let newInstall = false;
-    startup ??= readPreference(true, AsyncStorage, () => { newInstall = true; }).then(value => {
+    startup ??= readPreference(AsyncStorage, () => { newInstall = true; }).then(value => {
       preference = value;
       return applyLanguage(newInstall);
     });
@@ -77,7 +71,6 @@ export function useCopy() {
 
 export function LanguagePicker({ dark = false, compact = false }: { dark?: boolean; compact?: boolean }) {
   const { t } = useCopy();
-  if (!enabled) return null;
   const select = (value: Preference) => {
     preference = value;
     writes = writes.then(() => savePreference(AsyncStorage, value));

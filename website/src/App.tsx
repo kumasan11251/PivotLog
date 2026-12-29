@@ -1,3 +1,4 @@
+import { EnglishPage } from './pages/EnglishPage';
 import { EnglishLegalPage } from './pages/legal/EnglishLegalPage';
 import { LandingPage } from './components/landing/LandingPage';
 import { PrivacyPage, TermsPage, TokushohoPage, AccountDeletionPage } from './pages/legal';
@@ -33,6 +34,10 @@ export default function App({ path }: AppProps) {
     case SITE_PATHS.termsEn:
     case SITE_PATHS.accountDeletionEn:
       return <EnglishLegalPage path={path} />;
+    case SITE_PATHS.homeEn:
+    case SITE_PATHS.toolEn:
+    case SITE_PATHS.articlesEn:
+      return <EnglishPage path={path} />;
     case SITE_PATHS.privacy:
       return <PrivacyPage />;
     case SITE_PATHS.terms:
@@ -44,6 +49,7 @@ export default function App({ path }: AppProps) {
     case SITE_PATHS.lifeCountdownTool:
       return <LifeCountdownToolPage />;
     default:
+      if (path.startsWith(SITE_PATHS.articlesEn + '/')) return <EnglishPage path={path} />;
       return <LandingPage />;
   }
 }

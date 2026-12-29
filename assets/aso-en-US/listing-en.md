@@ -1,6 +1,6 @@
 # PivotLog 英語（en-US）ストア掲載文案
 
-未公開の下書き。英語表示を有効にした版と同時に出す（英語掲載だけを先に公開しない）。
+App Store 1.2.2 の en-US に登録済み。Google Play は保存時に自動審査となるため未確定。英語表示を有効にした版と同時に出す（英語掲載だけを先に公開しない）。
 文字数の上限は `node --test scripts/store-listing-en.test.cjs` で確認する。
 
 ## App Store
@@ -72,7 +72,7 @@ PivotLog now speaks English. You can switch between English and Japanese in Sett
 
 ## Screenshots
 
-`app-store/`（1320×2868）と `google-play/`（1080×1920）。`source/` のアプリ画面から `node scripts/store-screenshots-en.cjs` で合成する。
+`app-store/`（1320×2868）と `google-play/`（1080×1920）。Google Play の横長画像は `featureGraphic.png`（1024×500）。`source/` のアプリ画面から `node scripts/store-screenshots-en.cjs` で合成する。
 日記は架空の内容、AIの文章は本番のAIが実際に返したもの。
 
 1. 2,245 weeks left. What matters most?（ホームの人生時計・週表示）

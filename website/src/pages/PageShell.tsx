@@ -1,17 +1,18 @@
 import type { ReactNode } from 'react';
 import { Logo, SiteHeader } from '../components/common';
-import { LEGAL_URLS } from '../lib/site';
+import { LEGAL_URLS, SITE_PATHS } from '../lib/site';
 
 type PageShellProps = {
   children: ReactNode;
+  tool?: boolean;
 };
 
 // ツールページ・記事ページ共通の header/footer レイアウト。
 // LandingPage / LegalLayout の footer マークアップを踏襲する（既存2箇所のリファクタはしない）。
-export function PageShell({ children }: PageShellProps) {
+export function PageShell({ children, tool }: PageShellProps) {
   return (
     <main className="min-h-screen overflow-x-hidden bg-canvas text-ink">
-      <SiteHeader />
+      <SiteHeader englishPath={tool ? SITE_PATHS.toolEn : SITE_PATHS.articlesEn} />
 
       {children}
 
@@ -25,6 +26,7 @@ export function PageShell({ children }: PageShellProps) {
           <a className="transition hover:text-brand-700" href={LEGAL_URLS.accountDeletion}>アカウント削除</a>
         </nav>
         <p>© 2026 PivotLog</p>
+        <small className="block w-full text-center text-xs">当サイトは訪問者IDを使わず、ページ表示とストアへのクリックを流入元別に集計します。このタブには流入元の分類だけを一時保存します。</small>
       </footer>
     </main>
   );

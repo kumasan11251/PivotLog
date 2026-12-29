@@ -24,3 +24,8 @@ export const STORE_LABELS = {
     qrAlt: 'Google PlayでPivotLogを開くQRコード',
   },
 } as const satisfies Record<StorePlatform, { eyebrow: string; name: string; aria: string; qrAlt: string }>;
+
+export const EN_STORE_URLS = {
+  ios: 'https://apps.apple.com/app/id6760384852',
+  android: STORE_URLS.android + '&hl=en',
+};

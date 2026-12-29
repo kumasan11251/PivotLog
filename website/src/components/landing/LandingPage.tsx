@@ -133,6 +133,7 @@ export function LandingPage() {
           <a href={SITE_PATHS.accountDeletion}>アカウント削除</a>
         </nav>
         <small>© 2026 PivotLog</small>
+        <small className="block w-full text-center text-xs">当サイトは訪問者IDを使わず、ページ表示とストアへのクリックを流入元別に集計します。このタブには流入元の分類だけを一時保存します。</small>
       </footer>
     </div>
   );

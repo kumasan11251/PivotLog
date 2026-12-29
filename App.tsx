@@ -36,11 +36,15 @@ import UpdateModal from './src/components/common/UpdateModal';
 import { useUpdateCheck } from './src/hooks/useUpdateCheck';
 import { getEffectiveToday } from './src/utils/dateUtils';
 import { logAnalyticsEvent, logScreenView } from './src/services/firebase';
+import { initCrashlytics } from './src/services/firebase/crashlytics';
 import { useWidgetAppStateSync, useWidgetInsightSync } from './src/hooks/useWidgetSync';
 import { syncWidgetData } from './src/utils/widgetStorage';
 import { useFonts, NotoSansJP_400Regular, NotoSansJP_700Bold } from '@expo-google-fonts/noto-sans-jp';
 import { colors, fonts, getColors } from './src/theme';
 import type { RootStackParamList } from './src/types/navigation';
+
+// クラッシュ・エラーの記録を最初に始める（起動中のエラーも拾うため）
+initCrashlytics();
 
 // フォント読み込み完了までネイティブスプラッシュを表示し続ける
 SplashScreen.preventAutoHideAsync();

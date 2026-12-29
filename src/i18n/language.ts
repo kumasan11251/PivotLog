@@ -26,8 +26,7 @@ interface Storage {
   setItem(key: string, value: string): Promise<void>;
 }
 
-export async function readPreference(enabled: boolean, storage: Storage, onNewInstall?: () => void): Promise<Preference> {
-  if (!enabled) return 'ja';
+export async function readPreference(storage: Storage, onNewInstall?: () => void): Promise<Preference> {
   try {
     const saved = await storage.getItem(languageKey);
     if (saved === 'ja' || saved === 'en' || saved === 'system') return saved;

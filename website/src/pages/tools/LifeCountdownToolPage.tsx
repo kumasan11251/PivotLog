@@ -410,7 +410,7 @@ export function LifeCountdownToolPage() {
   const isOk = result?.status === 'ok';
 
   return (
-    <PageShell>
+    <PageShell tool>
       <article className="mx-auto max-w-3xl px-gutter pb-16 pt-2">
         <h1 className="font-display text-3xl font-semibold leading-tight text-ink md:text-4xl">
           人生の残り時間を計算する

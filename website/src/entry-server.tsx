@@ -9,6 +9,9 @@ import {
 import { ROUTES, canonicalFor } from './lib/routes';
 import { ARTICLES, getArticleBySlug } from './data/articles';
 
+export { languagePairs } from './data/english';
+export { renderEnglishData } from './lib/english-data';
+
 export function render(path: string) {
   return renderToString(<App path={path} />);
 }

@@ -50,6 +50,7 @@ cd functions && npm run deploy         # デプロイ
 - **スタイリング**: StyleSheet API（CSS-in-JSライブラリ不使用）
 - **フォント**: Noto Sans JP / プライマリカラー: `#8B9D83`
 - **通知**: expo-notifications（ローカル通知・リマインダー）
+- **クラッシュ記録**: Firebase Crashlytics（`src/services/firebase/crashlytics.ts`、`App.tsx` の先頭で `initCrashlytics()`）。ネイティブのクラッシュと JS の未処理エラーは自動で送る。本番では `console.error` に Error を渡すと「落ちないエラー」として送る（圏外などは除外、手動報告は既知の例外種別と発生位置に限定）。開発ビルドでは送らない（`firebase.json` の `react-native`）。iOS の dSYM は pod install が足すビルドフェーズで上がる
 - **リント**: ESLint flat config + TypeScript, React, React Hooks, React Native plugins
 
 ## アーキテクチャ
@@ -127,7 +128,7 @@ android/.../pivotlog/    # Androidネイティブ（ウィジェット, ブリ�
 
 ### 多言語対応（日本語・英語）
 
-- **英語表示は開発ビルドと preview チャネルだけで有効**（`src/i18n/index.tsx` の `enabled`）。本番ビルドは日本語固定で、言語キーも書かない。公開するときはここを変える
+- **英語表示は 1.2.2 からすべてのビルドで有効**（1.2.1 までは日本語だけ）。新規は端末の言語に従い（日本語・英語以外は英語）、1.2.1 以前からの更新は日本語のまま。設定の「Language / 言語」で切り替える
 - 画面の文言は `src/i18n/messages.ts` の `ja`／`en` に足し、`useCopy()` の `t()` で出す（React の外は `translate()`）。文言を直書きしない。件数で形が変わる文は `_one`／`_other` も足す
 - 一覧ものは別ファイル：視点 `perspectives.ts`、お祝い・節目 `celebrations.ts`、AIのサンプル `sampleInsights.ts`。日本語側に足したら英語も同じ順番で足す（テストで数を照合）
 - AI は生成を始めた時点の言語（`generationLanguage()`）を `locale` で渡す。省略時は日本語（旧版アプリ）。英語のプロンプトは `functions/src/englishReflections.ts`。利用回数は言語で分けない

@@ -1,0 +1,163 @@
+.english {
+  width: min(90%, 1120px);
+  margin: auto;
+  color: #203f35;
+  font:
+    17px/1.65 system-ui,
+    sans-serif;
+}
+.english :is(header, nav, footer, .wordmark, .more, .guide) {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+.english header,
+.english footer {
+  padding: 24px 0;
+  flex-wrap: wrap;
+  font-size: 15px;
+}
+.english header,
+.english .guide {
+  justify-content: space-between;
+}
+.english .wordmark {
+  font:
+    bold 27px Georgia,
+    serif;
+  gap: 10px;
+}
+.english .wordmark img {
+  border-radius: 10px;
+}
+.english .english-hero,
+.features-en {
+  display: grid;
+  gap: 4%;
+  padding: 64px 0;
+  align-items: center;
+}
+.english .english-hero {
+  grid-template-columns: 1.6fr 1fr;
+}
+.english .screen {
+  width: 92%;
+  margin: auto;
+  border-radius: 9%;
+  box-shadow: var(--shadow-phone);
+}
+.english :is(h1, h2) {
+  font:
+    500 clamp(36px, 5vw, 62px)/1.1 Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  margin: 18px 0;
+}
+.english h2 {
+  font-size: clamp(27px, 3vw, 34px);
+  margin-top: 34px;
+}
+.english em {
+  color: #347362;
+}
+.english p {
+  margin: 14px 0;
+  max-width: 58ch;
+}
+.english .eyebrow {
+  font: bold 12px/1.6 system-ui;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: #367161;
+}
+.english .more {
+  gap: 8px;
+  margin-top: 24px;
+  font-weight: 600;
+  font-size: 16px;
+}
+.english a:hover,
+.english summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.english svg {
+  flex-shrink: 0;
+}
+.english :is(.features-en, footer, details, .guide, .reading + .reading) {
+  border-top: 1px solid #c7d2c8;
+}
+.english .features-en {
+  grid-template-columns: repeat(3, 1fr);
+  align-items: start;
+}
+.features-en img {
+  width: 100%;
+  height: 280px;
+  object-fit: contain;
+  padding: 16px;
+  border-radius: 22px;
+  background: #e4ece5;
+}
+.english .reading {
+  max-width: 700px;
+  padding: 38px 0 58px;
+  margin: auto;
+}
+.english details,
+.english .guide {
+  padding: 18px 0;
+}
+.english summary,
+.english .guide {
+  cursor: pointer;
+  font-weight: 600;
+}
+.english .calculation {
+  margin: 36px 0;
+  padding: clamp(16px, 4vw, 38px);
+  background: #e2ece4;
+  border-radius: 22px;
+}
+.english input,
+.english progress {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  accent-color: #28584d;
+}
+.english input {
+  border-radius: 10px;
+  margin: 6px 0 16px;
+  padding: 10px;
+  height: 50px;
+}
+.english label {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .english .english-hero,
+  .english .features-en {
+    grid-template-columns: 1fr;
+    gap: 36px;
+    padding: 32px 0;
+  }
+  .english .screen {
+    max-width: 340px;
+  }
+  .english header,
+  .english nav {
+    gap: 14px;
+    font-size: 14px;
+  }
+  .english .wordmark {
+    font-size: 22px;
+  }
+  .english .wordmark img {
+    width: 28px;
+  }
+  .english .english-hero h1 {
+    font-size: clamp(36px, 9vw, 52px);
+  }
+}

@@ -4,7 +4,7 @@
  */
 
 import type { DiaryEntry } from './storage';
-import { getEffectiveTodayDate } from './dateUtils';
+import { getEffectiveToday, addDaysToDateString } from './dateUtils';
 
 /**
  * ストリーク計算の結果
@@ -29,38 +29,14 @@ export const calculateStreakFromEntries = (
     return { streakDays: 0, totalDays: 0 };
   }
 
-  // 日付でソート（降順）
-  const sortedDiaries = [...diaries].sort((a, b) =>
-    new Date(b.date).getTime() - new Date(a.date).getTime()
-  );
-
-  // dayStartHour を考慮した「今日」を取得
-  const today = getEffectiveTodayDate(dayStartHour);
-
-  const yesterday = new Date(today);
-  yesterday.setDate(yesterday.getDate() - 1);
-
-  // 最新の日記が今日か昨日でなければストリークは0
-  const latestDate = new Date(sortedDiaries[0].date);
-  latestDate.setHours(0, 0, 0, 0);
-
-  if (latestDate.getTime() !== today.getTime() && latestDate.getTime() !== yesterday.getTime()) {
-    return { streakDays: 0, totalDays };
-  }
-
+  // 日記の日付は現地の暦日。UTC として解釈すると米国などでは前日にずれる。
+  const dates = new Set(diaries.map(entry => entry.date));
+  const today = getEffectiveToday(dayStartHour);
+  let day = dates.has(today) ? today : addDaysToDateString(today, -1);
   let streak = 0;
-  let checkDate = latestDate;
-
-  for (const diary of sortedDiaries) {
-    const diaryDate = new Date(diary.date);
-    diaryDate.setHours(0, 0, 0, 0);
-
-    if (diaryDate.getTime() === checkDate.getTime()) {
-      streak++;
-      checkDate.setDate(checkDate.getDate() - 1);
-    } else if (diaryDate.getTime() < checkDate.getTime()) {
-      break;
-    }
+  while (dates.has(day)) {
+    streak++;
+    day = addDaysToDateString(day, -1);
   }
 
   return { streakDays: streak, totalDays };

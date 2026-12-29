@@ -114,7 +114,7 @@
 .landing footer { display: grid; justify-items: center; gap: 26px; padding: 50px 6%; font-size: 13px }
 .landing footer nav { flex-wrap: wrap; justify-content: center; row-gap: 12px }
 
-@media (max-width: 940px) {
+@media (max-width: 1080px) {
   .site-bar { height: 76px; gap: 12px; width: 92% }
   .site-bar span { font-size: 23px }
   .site-bar img { width: 33px; height: 33px; border-radius: 10px }
@@ -125,6 +125,8 @@
   .menu-toggle summary { cursor: pointer; list-style: none; padding: 8px 0 8px 4px }
   .menu-toggle summary::-webkit-details-marker, .menu-toggle:not([open]) svg:last-child, .menu-toggle[open] svg:first-child { display: none }
   .download-link { font-size: 12px; padding: 11px 14px; gap: 6px }
+}
+@media (max-width: 940px) {
   .intro { width: 90% }
   .tour { gap: 5% }
 }

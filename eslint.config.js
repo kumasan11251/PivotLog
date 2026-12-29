@@ -11,6 +11,7 @@ module.exports = [
       '.expo/**',
       '.expo-shared/**',
       'dist/**',
+      'website/dist/**',
       'build/**',
       'functions/lib/**',
       '*.config.js',

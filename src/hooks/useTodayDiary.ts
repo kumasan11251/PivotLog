@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { getDiaryByDate, loadDiaryEntries, DiaryEntry } from '../utils/storage';
-import { getEffectiveToday, getEffectiveTodayDate } from '../utils/dateUtils';
+import { getDiaryByDate, loadDiaryEntries } from '../utils/storage';
+import { getEffectiveToday } from '../utils/dateUtils';
+import { calculateStreakFromEntries } from '../utils/streakCalculator';
 
 // マイルストーンの日数（連続記録）
 const STREAK_MILESTONE_DAYS = [3, 7, 14, 30, 100, 365];
@@ -66,48 +67,6 @@ export const useTodayDiary = (options: UseTodayDiaryOptions = {}): TodayDiarySta
     return getEffectiveToday(dayStartHour);
   }, [dayStartHour]);
 
-  const calculateStreak = useCallback((diaries: DiaryEntry[]): number => {
-    if (diaries.length === 0) return 0;
-
-    // 日付でソート（降順）
-    const sortedDiaries = [...diaries].sort((a, b) =>
-      new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-
-    // dayStartHour を考慮した「今日」を取得
-    const today = getEffectiveTodayDate(dayStartHour);
-
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    // 最新の日記が今日か昨日でなければストリークは0
-    const latestDate = new Date(sortedDiaries[0].date);
-    latestDate.setHours(0, 0, 0, 0);
-
-    if (latestDate.getTime() !== today.getTime() && latestDate.getTime() !== yesterday.getTime()) {
-      return 0;
-    }
-
-    let streak = 0;
-    let checkDate = latestDate;
-
-    for (const diary of sortedDiaries) {
-      const diaryDate = new Date(diary.date);
-      diaryDate.setHours(0, 0, 0, 0);
-
-      if (diaryDate.getTime() === checkDate.getTime()) {
-        streak++;
-        checkDate.setDate(checkDate.getDate() - 1);
-      } else if (diaryDate.getTime() < checkDate.getTime()) {
-        // 日付が飛んでいたらストリーク終了
-        break;
-      }
-      // 同じ日付は無視（重複の場合）
-    }
-
-    return streak;
-  }, [dayStartHour]);
-
   const refresh = useCallback(async ({ silentIfSameDay = false }: RefreshOptions = {}) => {
     const todayString = getTodayDateString();
     const isSameDay = loadedDayRef.current === todayString;
@@ -122,7 +81,7 @@ export const useTodayDiary = (options: UseTodayDiaryOptions = {}): TodayDiarySta
 
       // 全日記を取得してストリーク計算
       const allDiaries = await loadDiaryEntries();
-      const streak = calculateStreak(allDiaries);
+      const streak = calculateStreakFromEntries(allDiaries, dayStartHour).streakDays;
       const total = allDiaries.length;
 
       // 前回は記録がなく、今回記録がある場合 = 今記録が完了した
@@ -168,7 +127,7 @@ export const useTodayDiary = (options: UseTodayDiaryOptions = {}): TodayDiarySta
     } finally {
       setIsLoading(false);
     }
-  }, [getTodayDateString, calculateStreak]);
+  }, [getTodayDateString, dayStartHour]);
 
   const clearJustCompleted = useCallback(() => {
     setJustCompleted(false);

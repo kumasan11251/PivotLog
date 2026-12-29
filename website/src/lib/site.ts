@@ -8,6 +8,7 @@ const LEGAL_BASE_URL = SITE_URL;
 
 export const SITE_PATHS = {
   home: '/',
+  homeEn: '/en', toolEn: '/en/tools/life-countdown', articlesEn: '/en/articles',
   privacyEn: '/en/privacy',
   termsEn: '/en/terms',
   accountDeletionEn: '/en/account-deletion',

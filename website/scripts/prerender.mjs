@@ -10,7 +10,7 @@ const entryPath = resolve(ssrDir, 'entry-server.js');
 
 const template = await readFile(templatePath, 'utf8');
 const {
-  render,
+  render, renderEnglishData, languagePairs,
   renderStructuredData,
   renderLegalStructuredData,
   renderToolStructuredData,
@@ -50,6 +50,7 @@ function replaceOrThrow(html, regex, replacement, label) {
 
 function buildStructuredData(route) {
   const url = canonicalFor(route.path);
+  if (route.path === '/en' || route.path.startsWith('/en/')) return renderEnglishData(route);
   switch (route.structuredData) {
     case 'home':
       return renderStructuredData();
@@ -83,7 +84,7 @@ function buildStructuredData(route) {
 
 // home 以外の全ルートの head メタを route 値で差し替える（home はテンプレの値を維持）。
 function applyPageHead(html, route) {
-  if (route.path.startsWith('/en/')) {
+  if (route.path === '/en' || route.path.startsWith('/en/')) {
     html = replaceOrThrow(html, /<html lang="ja">/, '<html lang="en">', 'lang');
     html = html.replace('content="ja_JP"', 'content="en_US"');
   }
@@ -179,6 +180,10 @@ function applyPageHead(html, route) {
         'twitter:image:alt',
       );
     }
+    if (route.ogImageAlt) {
+      html = html.replace(/(<meta name="twitter:image:alt" content=")[^"]*(")/,
+        `$1${escapeAttr(route.ogImageAlt)}$2`);
+    }
     if (route.ogImageType) {
       html = replaceOrThrow(
         html,
@@ -266,6 +271,15 @@ for (const route of ROUTES) {
     html = stripClientScripts(html, route);
   }
 
+  if (route.indexable && route.structuredData !== 'legal') {
+    html = html.replace('</head>', '<script defer src="/site-events.js"></script></head>');
+  }
+  const pair = languagePairs.find(paths => paths.includes(route.path));
+  if (pair) {
+    const links = pair.map((path, i) =>
+      `<link rel="alternate" hreflang="${i ? 'en' : 'ja'}" href="${canonicalFor(path)}" />`);
+    html = html.replace('</head>', links.join('\n') + '</head>');
+  }
   const outPath = route.outDir
     ? resolve(distDir, route.outDir, 'index.html')
     : templatePath;

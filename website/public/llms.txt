@@ -29,3 +29,15 @@
 - Terms of Use: https://pivotlog.app/terms
 - Specified Commercial Transactions Act Notice: https://pivotlog.app/tokushoho
 - Account Deletion: https://pivotlog.app/account-deletion
+
+## English
+
+PivotLog combines a countdown to a target age with a three-question journal for iPhone and Android. It does not predict lifespan.
+
+- [PivotLog, pricing and FAQ](https://pivotlog.app/en)
+- [Free life countdown calculator](https://pivotlog.app/en/tools/life-countdown)
+- [Guides](https://pivotlog.app/en/articles)
+- [life-in-weeks](https://pivotlog.app/en/articles/life-in-weeks)
+- [memento-mori-app](https://pivotlog.app/en/articles/memento-mori-app)
+- [daily-reflection-questions](https://pivotlog.app/en/articles/daily-reflection-questions)
+- [bucket-list-to-action](https://pivotlog.app/en/articles/bucket-list-to-action)

@@ -26,24 +26,18 @@ function storage(keys = []) {
   };
 }
 
-test('production gate bypasses all language storage', async () => {
-  let touches = 0;
-  const db = new Proxy({}, { get() { touches++; } });
-  assert.equal(await readPreference(false, db), 'ja');
-  assert.equal(touches, 0);
-});
 test('first launch persists system before anonymous login', async () => {
   const db = storage(['unrelated']);
-  assert.equal(await readPreference(true, db), 'system');
+  assert.equal(await readPreference(db), 'system');
   db.data.set('@pivot_log_has_signed_in', 'true');
-  assert.equal(await readPreference(true, db), 'system');
+  assert.equal(await readPreference(db), 'system');
   db.data.set(languageKey, 'en');
-  assert.equal(await readPreference(true, db), 'en');
+  assert.equal(await readPreference(db), 'en');
 });
 test('legacy, signed out and cached users stay in Japanese', async () => {
   for (const suffix of ['has_signed_in', 'cache_user_settings', 'settings', 'diaries', 'onboarding_complete']) {
     const db = storage(['@pivot_log_' + suffix]);
-    assert.equal(await readPreference(true, db), 'ja');
+    assert.equal(await readPreference(db), 'ja');
     assert.equal(db.data.get(languageKey), 'ja');
   }
 });
@@ -51,13 +45,13 @@ test('failed reads never persist a guess, failed writes retry', async () => {
   for (const method of ['getItem', 'getAllKeys']) {
     const db = storage();
     db[method] = async () => { throw Error('offline'); };
-    assert.equal(await readPreference(true, db), 'ja');
+    assert.equal(await readPreference(db), 'ja');
     assert.equal(db.data.size, 0);
   }
   const db = storage();
   let attempts = 0;
   db.setItem = async () => { if (++attempts === 1) throw Error('busy'); };
-  assert.equal(await readPreference(true, db), 'system');
+  assert.equal(await readPreference(db), 'system');
   assert.equal(attempts, 2);
 });
 test('first supported language wins independently of region', () => {
@@ -222,30 +216,32 @@ test('初回起動と24時間以内の保存は端末ごとに各1回。言語�
     '@react-native-async-storage/async-storage': { default: db },
     '@react-native-firebase/analytics': { getAnalytics() {}, logEvent: (_, name, params) => events.push({ name, params }) },
   };
-  const init = async (activated, language) => {
+  const init = async (language) => {
     const source = fs.readFileSync(path.join(__dirname, '../src/services/firebase/analytics.ts'), 'utf8');
     const exports = {};
     new Function('exports', 'require', ts.transpile(source, {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
     }))(exports, key => modules[key]);
     let fresh = false;
-    await readPreference(activated, db, () => { fresh = true; });
-    if (activated) exports.setAnalyticsLanguage(language, fresh);
+    // 言語が決まる前（language なし）は、端末に何も書かない
+    if (!language) return exports;
+    await readPreference(db, () => { fresh = true; });
+    exports.setAnalyticsLanguage(language, fresh);
     return exports;
   };
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const entry = { is_new: 1, filled_fields: 2, has_photo: 0 };
-  const production = await init(false, 'ja');
-  production.logAnalyticsEvent('diary_saved', entry);
+  const pending = await init();
+  pending.logAnalyticsEvent('diary_saved', entry);
   await flush();
   assert.equal(db.data.size, 0);
   assert.deepEqual(events.pop().params, entry);
-  const app = await init(true, 'en');
+  const app = await init('en');
   app.setAnalyticsLanguage('ja');
   app.logAnalyticsEvent('diary_saved', entry);
   app.logAnalyticsEvent('diary_saved', { ...entry, is_new: 0 });
   await flush();
-  const restarted = await init(true, 'ja');
+  const restarted = await init('ja');
   restarted.logAnalyticsEvent('diary_saved', entry);
   restarted.logAnalyticsEvent('paywall_viewed', { source: 'settings' });
   restarted.logAnalyticsEvent('purchase_completed', { source: 'settings', plan: 'annual' });
@@ -259,12 +255,12 @@ test('初回起動と24時間以内の保存は端末ごとに各1回。言語�
   db.data.clear();
   events.length = 0;
   db.data.set('@pivot_log_has_signed_in', 'true');
-  const legacy = await init(true, 'ja');
+  const legacy = await init('ja');
   legacy.logAnalyticsEvent('diary_saved', entry);
   await flush();
   assert.deepEqual(events.map(e => e.name), ['diary_saved']);
   db.data.set('@pivot_log_language_cohort', JSON.stringify({ language: 'en', startedAt: Date.now() - 86400000 }));
-  const expired = await init(true, 'en');
+  const expired = await init('en');
   expired.logAnalyticsEvent('diary_saved', entry);
   await flush();
   assert.deepEqual(events.map(e => e.name), ['diary_saved', 'diary_saved']);

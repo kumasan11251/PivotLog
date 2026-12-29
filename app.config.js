@@ -6,7 +6,7 @@ const path = require('path');
 // version を上げるときはこの定数だけを更新すれば OK（runtimeVersion も自動追随）。
 // ※ version と runtimeVersion を意図的に分けたいケース（OTA で旧 native に新 JS を配信したい等）
 // が出てきた場合は、このポリシーを見直すこと。
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.3';
 
 // .envファイルを読み込む
 const envPath = path.resolve(__dirname, '.env');
@@ -38,7 +38,7 @@ module.exports = {
     ios: {
       supportsTablet: false,
       bundleIdentifier: 'com.kumasan11251.pivotlog',
-      buildNumber: '3',
+      buildNumber: '1',
       googleServicesFile: './GoogleService-Info.plist',
       usesAppleSignIn: true,
       appleTeamId: '4823HQK9AB',
@@ -80,7 +80,7 @@ module.exports = {
       },
     },
     android: {
-      versionCode: 50,
+      versionCode: 74,
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#8B9D83',
@@ -111,6 +111,9 @@ module.exports = {
           ios: { disableSPM: true },
         },
       ],
+      // クラッシュとアプリ内のエラーを Firebase Crashlytics に送る（設定は firebase.json の react-native）。
+      // iOS の dSYM アップロードは pod install が足す「[CP-User] [RNFB] Crashlytics Configuration」ビルドフェーズ
+      '@react-native-firebase/crashlytics',
       [
         '@react-native-google-signin/google-signin',
         {

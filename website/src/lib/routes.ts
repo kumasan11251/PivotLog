@@ -1,11 +1,12 @@
 import { SITE_PATHS, SITE_URL, SITE_METADATA, articlePath } from './site';
+import { guides, guidePath } from '../data/english';
 import { ARTICLES, type Article } from '../data/articles';
 
 // SSG が出力する全ルートの単一ソース。
 // URL は site.ts の SITE_URL/SITE_PATHS を参照し、ここでハードコードしない。
 // prerender.mjs はこの定義をループして dist/<outDir>/index.html を生成する。
 
-export type StructuredDataKind = 'home' | 'legal' | 'tool' | 'article' | 'none';
+export type StructuredDataKind = 'home' | 'legal' | 'tool' | 'article' | 'none' | 'english';
 
 export type RouteMeta = {
   // 正規パス（末尾スラッシュなし、`/` のみ例外）。SITE_PATHS と一致させる。
@@ -30,12 +31,19 @@ export type RouteMeta = {
   articleSlug?: string;
 };
 
+const englishImage = {
+  ogImage: SITE_URL + '/images/en/share.png',
+  ogImageAlt: 'PivotLog Life Clock and Journal',
+  ogImageWidth: 1024,
+  ogImageHeight: 500,
+};
+
 const englishLegalRoutes: RouteMeta[] = [
   { path: SITE_PATHS.privacyEn, title: 'Privacy Policy', description: 'How PivotLog uses your data, including optional AI features.' },
   { path: SITE_PATHS.termsEn, title: 'Terms of Use', description: 'Terms for using PivotLog, Premium subscriptions and AI features.' },
   { path: SITE_PATHS.accountDeletionEn, title: 'Delete your account', description: 'Delete your PivotLog account and data in the app or by email.' },
 ].map(({ path, title, description }) => ({
-  path, title: `${title} | PivotLog`, description, outDir: path.slice(1),
+  ...englishImage, path, title: `${title} | PivotLog`, description, outDir: path.slice(1),
   indexable: false, structuredData: 'legal', staticPage: true,
 }));
 
@@ -133,7 +141,18 @@ const articleToRoute = (article: Article): RouteMeta => ({
 const articleRoutes: RouteMeta[] =
   ARTICLES.length > 0 ? [articlesIndexRoute, ...ARTICLES.map(articleToRoute)] : [];
 
-export const ROUTES: RouteMeta[] = [...baseRoutes, ...englishLegalRoutes, toolRoute, ...articleRoutes];
+const englishRoutes: RouteMeta[] = [
+  { path: SITE_PATHS.homeEn, title: 'PivotLog: Life Clock & Journal | Life Countdown App', description: 'See the weeks to an age you choose, answer three daily journal questions and turn wishes into weekly goals. Free to start on iPhone and Android.' },
+  { path: SITE_PATHS.toolEn, title: 'Life Countdown Calculator – How Many Weeks Do I Have Left? | PivotLog', description: 'Calculate full weeks, days and life progress to a target birthday. Free, private and calculated in your browser.' },
+  { path: SITE_PATHS.articlesEn, title: 'Life Countdown and Journaling Guides | PivotLog', description: 'Explore life in weeks, memento mori, journal prompts and a practical way to turn bucket list ideas into weekly goals.' },
+  ...guides.map(({ slug, title, description }) => ({ path: guidePath(slug), title: title + ' | PivotLog', description })),
+].map(page => ({
+  ...englishImage, ...page, outDir: page.path.slice(1), indexable: true, structuredData: 'english',
+  staticPage: page.path !== SITE_PATHS.toolEn,
+  ogType: page.path.startsWith(SITE_PATHS.articlesEn + '/') ? 'article' : undefined,
+}));
+
+export const ROUTES: RouteMeta[] = [...baseRoutes, ...englishRoutes, ...englishLegalRoutes, toolRoute, ...articleRoutes];
 
 // 正規URL。home は末尾スラッシュ付き（既存の canonical / og:url と一致）。
 export const canonicalFor = (path: string): string =>

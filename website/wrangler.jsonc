@@ -1,9 +1,17 @@
 {
-  // pivotlog.app の配信を担うアセット専用 Worker（スクリプト不要）。
+  // pivotlog.app の配信を担う静的サイトと集計API。
   // GitHub 連携なしの手動アップロード運用（npm run deploy）。
   "name": "pivotlog-web",
   "compatibility_date": "2026-06-29",
+  "main": "worker.js",
+  "d1_databases": [{
+    "binding": "STATS",
+    "database_name": "pivotlog-web-stats",
+    "database_id": "59cc5306-5135-481e-b0a6-5551b8c906af"
+  }],
   "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/stats"],
     "directory": "./dist",
     // `/privacy`（末尾スラッシュなし、SITE_PATHS / canonical と整合）を
     // dist/privacy/index.html に解決し、`/privacy/` はスラッシュなしへリダイレクト。

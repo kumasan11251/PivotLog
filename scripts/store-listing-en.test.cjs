@@ -16,3 +16,18 @@ test('英語のストア掲載文が各ストアの文字数に収まる', () =>
   ]) assert.ok(value.length > 0 && value.length <= max, `${value.length}/${max}: ${value.slice(0, 60)}`);
   assert.doesNotMatch(section('Description'), /[ぁ-ヿ一-龥]/u);
 });
+
+test('英語の掲載画像は各ストアの提出サイズで揃っている', () => {
+  const root = path.join(__dirname, '../assets/aso-en-US');
+  function checkSize(file, width, height) {
+    const png = fs.readFileSync(path.join(root, file));
+    assert.equal(png.toString('ascii', 1, 4), 'PNG', file);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [width, height], file);
+  }
+  checkSize('featureGraphic.png', 1024, 500);
+  for (const [dir, width, height] of [['app-store', 1320, 2868], ['google-play', 1080, 1920]]) {
+    const files = fs.readdirSync(path.join(root, dir)).filter(file => file.endsWith('.png')).sort();
+    assert.deepEqual(files.map(file => file.slice(0, 2)), ['01', '02', '03', '04', '05']);
+    for (const file of files) checkSize(path.join(dir, file), width, height);
+  }
+});
