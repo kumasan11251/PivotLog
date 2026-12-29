@@ -10,7 +10,7 @@ import { en, ja } from './messages';
 
 const i18n = createInstance();
 void i18n.use(initReactI18next).init({
-  lng: 'ja', fallbackLng: 'ja', initAsync: false, showSupportNotice: false, interpolation: { escapeValue: false },
+  lng: 'ja', fallbackLng: 'ja', initAsync: false, interpolation: { escapeValue: false },
   resources: { ja: { translation: ja }, en: { translation: en } },
 });
 
